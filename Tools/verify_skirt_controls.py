@@ -100,6 +100,12 @@ check("gain 0.5 lands between", 0.15 * full < half < 0.9 * full, f"{half:.1f} mm
 check("gain 2.0 goes past the cap through the extra slot", doubled > 1.4 * full,
       f"{doubled:.1f} mm against {full:.1f}")
 
+# the lift channel has its own above-1 slot: the gain has to scale the flare too, not only the transfer
+lifted_doubled = (pose(amount=2.0, lift=0.05) - rest).length * 1000
+say("  lift +5 cm: gain 2.0 %6.1f mm against %6.1f at gain 1" % (lifted_doubled, lifted))
+check("gain 2.0 doubles the lift as well", lifted_doubled > 1.4 * lifted,
+      f"{lifted_doubled:.1f} mm against {lifted:.1f}")
+
 say("")
 say("Links - the hinge count the bend is a sum over")
 counts, bend = {}, {}
