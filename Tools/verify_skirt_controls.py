@@ -8,6 +8,7 @@ the wiring alone:
     gain (the master's scale) 0.5 / 1.0 / 2.0   how much, and past the influence cap through the extra slot
     Links 0 (the model's own) against 6         the hinge count the bend is a sum over
     top / step                                  where along the chain the bend goes - the curl's shape
+    sectors 0 and 4                             the ring cut in four: the front lifts without the back
 
 The constant-flare offset bone is retired (2.35.32) - the master's own Z travel moves the panels and the scale scales
 them - so the only thing checked about it is that a re-run leaves nothing of it behind.
@@ -144,10 +145,12 @@ def slots_of(name):
     """The **transfer** slots on one bone: the copies that turn the panel, not the lift channel beside them.
 
     The root carries both channels and an above-1 slot for each, so summing every constraint named for the master
-    would count the lift twice and read 2.0 for a link that takes exactly one.
+    would count the lift twice and read 2.0 for a link that takes exactly one. The sector slot is excluded too: it
+    is at influence 1 by design, and the sector's own rotation is the setting, not a share of the master.
     """
     return [c for c in arm.pose.bones[name].constraints
-            if c.name.startswith("UMA_skirt") and c.type == 'COPY_ROTATION']
+            if c.name.startswith("UMA_skirt") and c.type == 'COPY_ROTATION'
+            and c.name != P.QUADRANT_CONSTRAINT]
 
 
 def levels(step, top=1.0, amount=1.0):
@@ -193,6 +196,101 @@ check("the shape and the gain compose instead of multiplying each other",
 
 master[P.TOP_PROP] = 1.0
 master[P.STEP_PROP] = 0.0
+
+say("")
+say("Sectors - the ring cut in four, so the front can lift without the back")
+arm = load()
+bpy.ops.uma.skirt_master_plain(Links=0, Quadrants=4)
+panels = P.skirt_panels(arm)
+master = arm.pose.bones[P.NUMBERS.SKIRT_MASTER_NAME]
+hem_of = {root: hem for root, hem, _chain in panels}
+sector_of = {root: next((c.subtarget for c in arm.pose.bones[root].constraints
+                         if c.name == P.QUADRANT_CONSTRAINT), "")
+             for root, _hem, _chain in panels}
+sector_bones = sorted(bone.name for bone in arm.data.bones if bone.name.startswith(P.QUADRANT_PREFIX))
+say("  %d sector bone(s): %s" % (len(sector_bones), ", ".join(sector_bones)))
+say("  " + ", ".join("%s -> %s" % (root, (sector or "-").rsplit("_", 1)[-1])
+                     for root, sector in sector_of.items()))
+check("the ring has four sector controls", len(sector_bones) == 4, str(len(sector_bones)))
+check("every panel root follows a sector", all(sector_of.values()),
+      "%d of %d panels" % (sum(1 for value in sector_of.values() if value), len(panels)))
+in_use = sorted({sector.rsplit("_", 1)[-1] for sector in sector_of.values() if sector})
+check("no sector is left with nothing to move", len(in_use) == 4, str(in_use))
+
+
+def clear_pose():
+    """Rest pose for every control this gate touches, master and sectors alike."""
+    for bone in arm.pose.bones:
+        if bone.name == P.NUMBERS.SKIRT_MASTER_NAME or bone.name.startswith(P.QUADRANT_PREFIX):
+            bone.rotation_mode = 'XYZ'
+            bone.rotation_euler = (0.0, 0.0, 0.0)
+            bone.location = (0.0, 0.0, 0.0)
+            bone.scale = (1.0, 1.0, 1.0)
+    arm.update_tag()
+    bpy.context.view_layer.update()
+
+
+def hems():
+    return {root: arm.pose.bones[hem].tail.copy() for root, hem in hem_of.items()}
+
+
+def travel(bone_name, euler):
+    """Hem displacement per panel after turning one control, from the rest pose."""
+    clear_pose()
+    rest = hems()
+    bone = arm.pose.bones[bone_name]
+    bone.rotation_mode = 'XYZ'
+    bone.rotation_euler = euler
+    arm.update_tag()
+    bpy.context.view_layer.update()
+    return {root: (arm.pose.bones[hem].tail - rest[root]).length * 1000 for root, hem in hem_of.items()}
+
+
+front_panels = [root for root, sector in sector_of.items() if sector.endswith("_F")]
+others = [root for root in hem_of if root not in front_panels]
+front = travel(P.QUADRANT_PREFIX + "F", (math.radians(10.0), 0.0, 0.0))
+say("  front sector 10 deg: its panels %s mm, the rest %s mm"
+    % ([round(front[root], 1) for root in front_panels], [round(front[root], 2) for root in others]))
+check("a sector moves its own panels", min(front[root] for root in front_panels) > 5.0,
+      "%.1f mm" % min(front[root] for root in front_panels))
+check("and leaves the other sectors alone", max(front[root] for root in others) < 0.5,
+      "%.2f mm" % max(front[root] for root in others))
+
+# the sector is a copy, not an amplifier: turning it 10 deg has to do what turning the panel's own root 10 deg does
+root = front_panels[0]
+direct = travel(root, (math.radians(10.0), 0.0, 0.0))[root]
+say("  the same 10 deg on %s itself: %.1f mm" % (root, direct))
+check("a sector delivers the angle it is given", abs(front[root] - direct) < 0.15 * max(direct, 1.0),
+      f"{front[root]:.1f} mm against {direct:.1f} mm")
+
+clear_pose()
+rest = hems()
+master.rotation_mode = 'XYZ'
+master.rotation_euler = (0.0, 0.0, math.radians(10.0))
+arm.update_tag()
+bpy.context.view_layer.update()
+master_only = {root: (arm.pose.bones[hem].tail - rest[root]).length * 1000 for root, hem in hem_of.items()}
+arm.pose.bones[P.QUADRANT_PREFIX + "F"].rotation_euler = (math.radians(10.0), 0.0, 0.0)
+arm.update_tag()
+bpy.context.view_layer.update()
+both = {root: (arm.pose.bones[hem].tail - rest[root]).length * 1000 for root, hem in hem_of.items()}
+say("  master 10 deg alone: front %s mm, back %s mm"
+    % (round(master_only[front_panels[0]], 1), round(master_only[others[0]], 1)))
+say("  master + front sector: front %s mm, back %s mm"
+    % (round(both[front_panels[0]], 1), round(both[others[0]], 1)))
+check("a sector adds to the master instead of replacing it", both[front_panels[0]] > master_only[front_panels[0]] * 1.2,
+      f"{both[front_panels[0]]:.1f} mm against {master_only[front_panels[0]]:.1f}")
+check("and the sectors the master alone drives do not move",
+      abs(both[others[0]] - master_only[others[0]]) < 0.5,
+      f"{both[others[0]]:.2f} mm against {master_only[others[0]]:.2f}")
+
+clear_pose()
+bpy.ops.uma.skirt_master_plain(Links=0, Quadrants=0)
+left_bones = [bone.name for bone in arm.data.bones if bone.name.startswith(P.QUADRANT_PREFIX)]
+left_links = [panel for panel in hem_of
+              if arm.pose.bones[panel].constraints.get(P.QUADRANT_CONSTRAINT)]
+check("sectors off removes the controls", not left_bones and not left_links,
+      "%d bone(s), %d link(s) left" % (len(left_bones), len(left_links)))
 
 say("")
 say("=" * 100)
