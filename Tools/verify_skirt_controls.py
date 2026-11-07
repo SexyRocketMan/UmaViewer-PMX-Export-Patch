@@ -2,10 +2,12 @@
 
     blender -b --factory-startup -P Tools/verify_skirt_controls.py -- <file.pmx> <out.txt>
 
-Two controls, both measured on the hem's world position rather than on the wiring:
+Three controls, all measured on the hem's world position and on what each link is allowed to take, rather than on
+the wiring alone:
 
-    gain (the master's scale) 0.5 / 1.0 / 1.5 / 2.0   the bend, and past the influence cap through the extra slot
-    Links 0 (the model's own) against 6               the hinge count the bend is a sum over
+    gain (the master's scale) 0.5 / 1.0 / 2.0   how much, and past the influence cap through the extra slot
+    Links 0 (the model's own) against 6         the hinge count the bend is a sum over
+    top / step                                  where along the chain the bend goes - the curl's shape
 
 The constant-flare offset bone is retired (2.35.32) - the master's own Z travel moves the panels and the scale scales
 them - so the only thing checked about it is that a re-run leaves nothing of it behind.
@@ -67,8 +69,8 @@ check("nothing named for the offset is left on a panel root",
       not [root for root, _hem, _chain in panels
            if arm.pose.bones[root].constraints.get("UMA_skirt_master_offset")])
 gain_driver = [curve for curve in (arm.animation_data.drivers if arm.animation_data else [])
-               if curve.driver.variables
-               and "scale" in str(curve.driver.variables[0].targets[0].data_path)]
+               if any("scale" in str(variable.targets[0].data_path)
+                      for variable in curve.driver.variables if variable.targets)]
 check("the gain is the master's scale", bool(gain_driver), f"{len(gain_driver)} driver(s) read scale")
 
 
@@ -123,6 +125,74 @@ say("  Links=0 -> %s (%.1f mm at 10 deg)   Links=6 -> %s (%.1f mm at 10 deg)"
 check("Links=0 leaves the chains the model has alone", counts[0] and max(counts[0]) <= 4, str(counts[0]))
 check("Links=6 really gives six hinges per panel", counts[6] == [6], str(counts[6]))
 check("more hinges is more bend", bend[6] > bend[0] * 1.2, f"{bend[6]:.1f} mm against {bend[0]:.1f}")
+
+say("")
+say("Shape - where along the chain the bend happens (master turned 10 deg)")
+arm = load()
+bpy.ops.uma.skirt_master_plain(Links=6)
+panels = P.skirt_panels(arm)
+master = arm.pose.bones[P.NUMBERS.SKIRT_MASTER_NAME]
+hem = panels[0][1]
+chain = list(panels[0][2])
+check("the shape settings are on the master bone",
+      P.TOP_PROP in master.keys() and P.STEP_PROP in master.keys(),
+      f"top={master[P.TOP_PROP]:.2f} step={master[P.STEP_PROP]:+.2f}"
+      if P.TOP_PROP in master.keys() else "missing")
+
+
+def slots_of(name):
+    """The **transfer** slots on one bone: the copies that turn the panel, not the lift channel beside them.
+
+    The root carries both channels and an above-1 slot for each, so summing every constraint named for the master
+    would count the lift twice and read 2.0 for a link that takes exactly one.
+    """
+    return [c for c in arm.pose.bones[name].constraints
+            if c.name.startswith("UMA_skirt") and c.type == 'COPY_ROTATION']
+
+
+def levels(step, top=1.0, amount=1.0):
+    """How much of the master each link of the first chain takes, root first, as a pose, plus the hem's travel."""
+    master[P.TOP_PROP] = top
+    master[P.STEP_PROP] = step
+    rest = pose(amount=amount)
+    moved = (pose(amount=amount, turn=10.0) - rest).length * 1000
+    taken = [round(sum(c.influence for c in slots_of(name)), 3) for name in chain]
+    return taken, moved
+
+
+flat, flat_mm = levels(0.0)
+loose, loose_mm = levels(-0.15)
+looser, looser_mm = levels(-0.3)
+stiff, stiff_mm = levels(0.15)
+say("  step  0.00: %s  (%6.1f mm)" % (flat, flat_mm))
+say("  step -0.15: %s  (%6.1f mm)" % (loose, loose_mm))
+say("  step -0.30: %s  (%6.1f mm)" % (looser, looser_mm))
+say("  step +0.15: %s  (%6.1f mm)" % (stiff, stiff_mm))
+check("step 0 gives every link the whole master", [round(t, 3) for t in flat] == [1.0] * len(chain), str(flat))
+check("a negative step takes less from each link below the root",
+      all(a > b for a, b in zip(loose, loose[1:])) and loose[0] > 0.99, str(loose))
+check("a positive step cannot take more than the whole master",
+      max(stiff) <= 1.0 and min(stiff) > 0.99, str(stiff))
+check("the shape moves the hem, not only the wiring", abs(looser_mm - flat_mm) > 3.0,
+      f"{looser_mm:.1f} mm at step -0.30 against {flat_mm:.1f} mm at step 0")
+
+half, half_mm = levels(0.0, top=0.5)
+say("  top   0.50: %s  (%6.1f mm)" % (half, half_mm))
+check("top asks every link for half of the master",
+      all(abs(t - 0.5) < 0.01 for t in half), str(half))
+check("and the hem answers with less bend",
+      0.15 * flat_mm < half_mm < 0.8 * flat_mm, f"{half_mm:.1f} mm of {flat_mm:.1f}")
+
+shaped, shaped_mm = levels(0.0, top=0.75, amount=2.0)
+plain, plain_mm = levels(0.0, top=1.0, amount=1.0)
+say("  top 0.75 at gain 2: %s  (%6.1f mm) against %s (%6.1f mm)"
+    % (shaped, shaped_mm, flat, plain_mm))
+check("the shape and the gain compose instead of multiplying each other",
+      abs(shaped[0] - 1.5) < 0.02 and shaped_mm > 1.25 * plain_mm,
+      f"top 0.75 * gain 2 = {shaped[0]:.2f}, {shaped_mm:.1f} mm against {plain_mm:.1f}")
+
+master[P.TOP_PROP] = 1.0
+master[P.STEP_PROP] = 0.0
 
 say("")
 say("=" * 100)
