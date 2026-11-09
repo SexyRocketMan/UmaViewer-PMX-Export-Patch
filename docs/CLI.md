@@ -194,8 +194,11 @@ move of more than a pixel or two, since a correction applies to the *next* rende
 names, its pack with `--packs`, its preview with `--thumbs`. The skip test re-reads the PMX, so deleting one texture
 from a finished dump and re-running re-exports exactly that model.
 
-**One family at a time.** `--dump-props-filter` keeps props whose manifest path contains the text (`toon_prop`,
-`rich_prop`, `chr_prop`, or one prop's folder); the index is keyed by model path, so several runs compose into one dump.
+**Pick with one filter, or several.** `--dump-props-filter` keeps props whose manifest path contains the text
+(`toon_prop`, `rich_prop`, `chr_prop`, or one prop's folder such as `prop1079_00`). Give it a comma-separated list,
+or repeat the flag, to select several in **one** run: `--dump-props-filter prop1079_00,prop1265_`. That matters
+because a boot costs seconds of database and scene before the first prop is loaded - a selection of ten props is
+one run, not ten. The index is keyed by model path, so runs also compose into one dump.
 `-DryRun` prints the argument vector the wrapper would pass, which `Tools/check_wrapper_args.py` asserts on.
 
 **The size comes from the model's vertices.** `Renderer.bounds` on a skinned mesh is the box of its *bones* - one stray
@@ -655,7 +658,7 @@ Run `Get-Help ./Tools/headless_export.ps1 -Detailed` for the same list from Powe
 | `-ScanExport` | off | With `-ScanProps`: export each scene instead of reporting it, and continue past the ones that throw |
 | `-ScanOut <dir>` | `<project>/HeadlessExports/scan` | Where `-ScanExport` writes its `.pmx` files and the shared `Texture2D/` folder |
 | `-DumpProps <dir>` | - | Export **every prop** into its own folder - `&lt;family&gt;/&lt;prop folder&gt;/&lt;prefab&gt;.pmx` with its own `Texture2D/` - and write an `index.json` describing all of them: name, family, manifest path, relative paths, bytes, bone count, hand bone count and bounds. Re-running resumes: a model already on disk is skipped and the index keeps what was written. About 1 377 models, roughly 180 MB and 15-25 minutes. See [PROP_DUMP](PROP_DUMP.md) |
-| `-DumpPropsFilter <substring>` | - | Only dump props whose manifest path contains this: `rich_prop`, `toon_prop`, `chr_prop`, or a single prop's folder |
+| `-DumpPropsFilter <substring>` | - | Only dump props whose manifest path contains this: `rich_prop`, `toon_prop`, `chr_prop`, or a single prop's folder. A comma-separated list (or repeating the flag) selects several in one run: `prop1079_00,prop1265_` |
 | `-DumpPropsCount <n>` | 0 | How many props to dump; 0 means all of them |
 | `-Transcript <sheet>` | - | Print the dialogue a story voice sheet carries, and what the viewer would label each clip of that asset, then exit |
 | `-ExportAudio <sheet>` | - | Write a sound asset to an mp3 (with `-Out`) carrying its transcript in the ID3 tag |

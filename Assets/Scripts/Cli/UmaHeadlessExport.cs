@@ -284,7 +284,8 @@ public static class UmaHeadlessExport
         new Flag { Long = "--dump-props", Internal = "-umaDumpProps", Kind = FlagKind.Value, Group = "scanning",
                    Help = "dump every prop into this folder with an index.json (docs/PROP_DUMP.md)" },
         new Flag { Long = "--dump-props-filter", Internal = "-umaDumpPropsFilter", Kind = FlagKind.Optional, Group = "scanning",
-                   Help = "with a dump: only props whose path contains this, e.g. rich_prop" },
+                   Help = "with a dump: only props whose path contains this - a family (toon_prop), one prop (prop1079_00), "
+                        + "or several, comma-separated (1079,1265) or by repeating the flag" },
         new Flag { Long = "--dump-props-count", Internal = "-umaDumpPropsCount", Kind = FlagKind.Value, Group = "scanning",
                    Help = "how many props to dump; 0 is all of them" },
         new Flag { Long = "--probe-morphs", Internal = "-umaProbeMorphs", Kind = FlagKind.Switch, Group = "scanning",
@@ -1081,8 +1082,19 @@ public static class UmaHeadlessExport
                     case "-umaScanExport": options.ScanExport = true; break;
                 case "-umaDumpProps": options.DumpProps = Next(); break;
                 case "-umaDumpPropsFilter":
-                    // optional value: a script that passes an empty filter must not swallow the next switch as the filter
-                    if (i + 1 < normalised.Length && !normalised[i + 1].StartsWith("-")) options.DumpPropsFilter = normalised[++i];
+                    // optional value: a script that passes an empty filter must not swallow the next switch as the filter.
+                    // Repeating the flag, or comma-separating the value, unions the selections - one boot is seconds of
+                    // database and scene before the first prop loads, so picking five props must not cost five boots.
+                    if (i + 1 < normalised.Length && !normalised[i + 1].StartsWith("-"))
+                    {
+                        string filter = normalised[++i];
+                        if (!string.IsNullOrEmpty(filter))
+                        {
+                            options.DumpPropsFilter = string.IsNullOrEmpty(options.DumpPropsFilter)
+                                ? filter
+                                : options.DumpPropsFilter + "," + filter;
+                        }
+                    }
                     break;
                 case "-umaDumpPropsCount": options.DumpPropsCount = int.Parse(Next()); break;
                     case "-umaScanOut": options.ScanOutDir = Next(); break;
@@ -2199,16 +2211,29 @@ public static class UmaHeadlessExport
     /// <summary>The three prop families, by manifest path prefix. `attach` and `sweat` are not props (docs/ASSET_FAMILIES.md), nor are their `clothes` variants.</summary>
     private static readonly string[] PropPrefixes = { "pfb_chr_prop", "pfb_toon_prop", "pfb_rich_prop" };
 
-    /// <summary>Every prop the manifest holds, in path order, optionally filtered and capped.</summary>
+    /// <summary>
+    /// Every prop the manifest holds, in path order, optionally filtered and capped.
+    ///
+    /// The filter is a comma-separated list of path substrings, and a prop is kept when any of them matches. One
+    /// boot costs seconds of database and scene before the first prop is loaded, so a selection of a few specific
+    /// props (`prop1079_00,prop1265_`) has to be one run, not one run per prop.
+    /// </summary>
     private static List<UmaDatabaseEntry> DumpCandidates(string filter, int count)
     {
         var main = UmaViewerMain.Instance;
         if (main == null || main.AbList == null) return new List<UmaDatabaseEntry>();
 
+        string[] filters = (filter ?? "")
+            .Split(',')
+            .Select(part => part.Trim())
+            .Where(part => part.Length > 0)
+            .ToArray();
+
         var all = main.AbList.Values
             .Where(entry => IsPropPath(entry.Name))
             // a dump is meant to be complete: a prop whose bundle is not cached yet is downloaded as it is loaded (Config.DownloadMissingResources)
-            .Where(entry => string.IsNullOrEmpty(filter) || entry.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+            .Where(entry => filters.Length == 0
+                            || filters.Any(f => entry.Name.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0))
             .OrderBy(entry => entry.Name, StringComparer.Ordinal)
             .ToList();
 
