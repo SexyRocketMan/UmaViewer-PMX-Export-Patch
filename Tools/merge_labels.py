@@ -19,7 +19,7 @@ import os
 import sys
 
 GROUPS = ["Drink", "Food", "Book", "Toy", "Tool", "Furniture", "Clothing", "Ball", "Animal",
-          "Sign", "Container", "Weapon", "Sport", "Instrument", "Plant", "Unclear"]
+          "Sign", "Container", "Weapon", "Sport", "Instrument", "Plant", "Nature", "Unclear"]
 FIELDS = ("name", "aliases", "groups", "tags", "description", "confidence")
 
 

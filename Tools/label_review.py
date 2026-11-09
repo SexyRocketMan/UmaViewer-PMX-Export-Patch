@@ -37,7 +37,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 GROUPS = ["Drink", "Food", "Book", "Toy", "Tool", "Furniture", "Clothing",
-          "Ball", "Animal", "Sign", "Container", "Weapon", "Unclear"]
+          "Ball", "Animal", "Sign", "Container", "Weapon", "Sport", "Instrument", "Plant", "Nature", "Unclear"]
 
 FIELD_WEIGHTS = [
     ("name", 10.0),
@@ -94,15 +94,18 @@ def score(card, label, query):
                 best = max(best, weight)
             elif len(token) >= 3 and any(t.startswith(token) for t in field_tokens):
                 best = max(best, weight * 0.85)          # a prefix: "taik" for "taiki"
-            elif len(token) >= 3 and token in field_compact:
-                best = max(best, weight * 0.6)            # inside a word: "shuttle" in "taikishuttle"
+            elif len(token) >= 4 and token in field_compact:
+                # a joined word only: "taikishuttle" holds "taiki". The four-character floor keeps a short
+                # query out of the middle of an unrelated word - "somethinGUNclear" matched every unclear
+                # label before this, and they trailed the revolver on every gun search.
+                best = max(best, weight * 0.6)
         if best == 0.0:
             missing += 1
         total += best
 
     if missing:
         # every token has to land somewhere, but a query that misses one word still beats nothing
-        return total * 0.35 / len(q_tokens) * len(q_tokens) / max(1, len(q_tokens))
+        return total * 0.35 / len(q_tokens)
 
     phrase = norm(query)
     if phrase and phrase in norm(fields["name"]):
@@ -120,6 +123,46 @@ def rank(cards, labels, query):
             scored.append((s, card))
     scored.sort(key=lambda pair: (-pair[0], (labels.get(pair[1]["id"], {}) or {}).get("name", pair[1]["id"])))
     return scored
+
+
+def selftest(dump):
+    """The search behaviour as assertions: what a user types, and what has to come first.
+
+    It runs against a dump that has labels, so it is a property of the data as much as of the matcher - which
+    is the point. The first case is the one that found the substring bug: `gun` used to match inside
+    "somethinGUNclear", so every unclear label trailed the revolver.
+    """
+    cards = load_json(os.path.join(dump, "review", "cards.json"), {}).get("cards", [])
+    labels = load_json(os.path.join(dump, "labels.json"), {}).get("labels", {})
+    if not labels:
+        sys.exit(f"no labels.json in {dump} to test against")
+
+    # query, the prop that has to be there, how deep it may sit, and why. Depth is part of the case rather
+    # than a fudge: "weapon" genuinely matches the rapier (an alias) above the revolver (a group), and one
+    # character's name matches all of that character's props at once, ordered by name.
+    cases = [
+        ("gun", "pfb_chr_prop1079_00", 1, "an alias carries the synonym"),
+        ("taiki gun", "pfb_chr_prop1079_00", 1, "a character from derived data plus a synonym"),
+        ("icecream", "pfb_chr_prop1117_00", 1, "a joined word still finds a two-word name"),
+        ("weapon", "pfb_chr_prop1079_00", 3, "a group name"),
+        ("pian", "pfb_toon_prop1021_00", 1, "a prefix of a name"),
+    ]
+    failures = 0
+    for query_text, expected, depth, note in cases:
+        hits = [card["id"] for _, card in rank(cards, labels, query_text)]
+        place = hits.index(expected) + 1 if expected in hits else 0
+        ok = 0 < place <= depth
+        failures += 0 if ok else 1
+        where = f"#{place}" if place else "missing"
+        print(f"{'ok  ' if ok else 'FAIL'}  {query_text:14} -> {expected:24} {where:8} ({note})")
+
+    strays = [card["id"] for _, card in rank(cards, labels, "gun")
+              if str(labels.get(card["id"], {}).get("name", "")).startswith("Something")]
+    print(f"{'ok  ' if not strays else 'FAIL'}  {'gun is not inside a word':14} -> {len(strays)} stray(s)")
+    failures += 0 if not strays else 1
+
+    print(f"\n{len(cases) + 1 - failures} of {len(cases) + 1} check(s) passed")
+    return 1 if failures else 0
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -476,11 +519,16 @@ def main():
     p_query.add_argument("--top", type=int, default=8)
     p_query.add_argument("text")
 
+    p_test = sub.add_parser("selftest", help="assert the queries a user would type land on the right prop")
+    p_test.add_argument("--dump", required=True)
+
     args = parser.parse_args()
     if args.mode == "prepare":
         prepare(args.dump, args.derived or os.path.join(args.dump, "derived.json"), args.size)
     elif args.mode == "serve":
         serve(args.dump, args.port)
+    elif args.mode == "selftest":
+        sys.exit(selftest(args.dump))
     else:
         sys.exit(query(args.dump, args.text, args.top))
 
