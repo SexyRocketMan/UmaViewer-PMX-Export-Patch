@@ -158,10 +158,12 @@ mirror step has to do, the model that exposed it, and the measurement either sid
 
 ## What this needs
 
-A **Unity editor** (2022.3.62f1 or another 2022.3.x) and **the project source**: the CLI is an editor entry point
-(`Assets/Editor/UmaHeadlessExport.cs`) that Unity runs with `-batchmode -executeMethod`, so the released
-`UmaViewer.exe` cannot do it yet. Close the editor first - batch mode refuses to start while the project is open
-elsewhere. [`../docs/CLI.md`](../docs/CLI.md) has the details.
+A **Unity editor** (2022.3.62f1 or another 2022.3.x) and **the project source**: the runner is
+`Assets/Scripts/Cli/UmaHeadlessExport.cs`, which the wrapper reaches through the editor entry point
+(`-batchmode -executeMethod UmaHeadlessExport.Run`). It is runtime code, not editor code, so a **built player is
+itself the CLI** - `UmaViewer.exe --char 1001 --out x.pmx` runs the same job with no Unity installed, which is what
+`BuildDev/uma-cli/` and the released zips contain. Close the editor first when going through Unity: batch mode
+refuses to start while the project is open elsewhere. [`../docs/CLI.md`](../docs/CLI.md) has both paths.
 
 ## Not in here any more
 

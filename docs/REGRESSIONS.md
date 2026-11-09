@@ -37,7 +37,7 @@ Run these before shipping anything that touches the exporter, the add-on's opera
 | **`uma.build_morph_drivers` returning CANCELLED on notes** | the label says `cancelled` for a step that worked (dead morph names after the face split) | decide the contract: `FINISHED` + a warning report, or document CANCELLED as "ran with notes" |
 | **mouth morphs unresolvable in modes 0/1** | latent: nothing looks a mouth morph up today | `naming.parse` must classify `Mouth_2_0`-style names, or the lookup must accept a tag-embedded side |
 | **`naming.parse` misclassifying short names as unified** | `convention()` returns `unified` on a pure mode-1 file, so `target_name()` would write `Ear_Kanasi_L` there | a resolver test over all three spellings (the audit measured the current behaviour) |
-| **texture variants / wet-dirt wiring** | `PmxTextureVariants` is off by default, so a shaded model never exercises `wet=`/`dirt=` binding | export one fixture with variants on, assert the add-on binds the maps and the report has no failed check |
+| **texture variants / wet-dirt wiring** | `PmxTextureVariants` is on by default, so every export carries the rain and dirt maps - but nothing automated shades one and asks whether the add-on bound them, so a binding that silently stops working is only caught by eye | shade one variant-carrying fixture, assert the add-on binds the `wet=`/`dirt=` maps and its report has no failed check |
 | **both shaders** | only one shader is exercised per run | a two-fixture review scene (done: `--fixtures` with a `shader` per fixture), extended into the automated runner |
 
 ## What a review row is for, and what it is not

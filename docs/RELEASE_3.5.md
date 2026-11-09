@@ -20,7 +20,10 @@ Unzip anywhere and run `UmaViewer.exe`. It is a plain standalone build - no Unit
 * `PmxAPoseRestPose` on - exported models rest in A-pose, which is what the viewer wants;
 * `PmxExtraMorphs` on - the exporter's extra morphs (decals, tear scroll, @_@ spin) ride along;
 * `PmxMorphNameMode: Unified` - morph names use the unified spelling, so both the viewer and Blender agree;
-* `PmxTextureVariants` off - the rain/dirt map variants are not written unless you ask for them.
+* `PmxTextureVariants` on - the game's wet/dirt map variants are written beside the dry maps. They roughly double
+  the texture payload of an export (+2.1 MB on a 2.7 MB set for character 1001), so the row exists to turn them
+  off; as shipped the `Config.json` in the package has them on, which is what the packs and the add-on's weather
+  rows expect. Nothing in MMD reads them.
 
 Keybinds are in the same file under `ViewerShortcuts` (each entry is a name and a key): `PanelPrev`/`PanelNext`
 (Left/Right), `ListUp`/`ListDown` (Up/W and Down/S), `ExportModel` (E), `AutoRecord` (A), `RainLook` (R). Nothing is
@@ -80,9 +83,11 @@ reason the two are released together:
 * **Dirt is our maths, not the game's.** The game's shader would use `_GlobalDirtColor` and a per-material rate; the
   mask is the game's, the multiplication is ours (colour × tint by the map's max channel). The face's mask is nearly
   empty in the game data, so faces barely show any - that is the data, not the wiring.
-* **Weather needs texture variants.** `PmxTextureVariants` is off in the shipped `Config.json` because it roughly
-  doubles the texture count. Turn it on in the exporter (or set it in the viewer's scene) to get the rain and dirt
-  sets, then shade in Blender.
+* **Weather needs texture variants.** `PmxTextureVariants` is what writes the rain and dirt sets - the game ships
+  them as separate assets, so nothing can shade weather from a dry-only export. It roughly doubles the texture
+  count (+2.1 MB on a 2.7 MB set), which is why the setting exists; the `Config.json` in this package has it on,
+  so an export from the shipped viewer already carries them and the add-on's Rain and Dirt rows have something to
+  bind. Turn it off only if you want the smaller dry-only file.
 
 ## Where the details are
 
