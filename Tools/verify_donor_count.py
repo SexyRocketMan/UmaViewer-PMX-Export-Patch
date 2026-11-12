@@ -111,8 +111,29 @@ body = next(obj for obj in bpy.context.scene.objects if obj.name.endswith("_mesh
 root = body
 while root.parent is not None:
     root = root.parent
-family = [obj for obj in bpy.context.scene.objects
-          if obj is root or (obj.parent is not None and obj.parent.name == root.name)]
+
+
+def subtree(top):
+    """The character's whole object tree: root empty -> armature -> meshes -> the donor.
+
+    The meshes hang off the **armature**, not off the root empty, so `[root] + root's children` is the root and the
+    armature and nothing else - which duplicated no meshes and left this flow with an empty list (found here by
+    running it: `ValueError: max() iterable argument is empty`).
+    """
+    found = [top]
+    names = {top.name}
+    pending = [top]
+    while pending:
+        node = pending.pop()
+        for obj in bpy.context.scene.objects:
+            if obj.parent is node and obj.name not in names:
+                names.add(obj.name)
+                found.append(obj)
+                pending.append(obj)
+    return found
+
+
+family = subtree(root)
 for obj in bpy.context.view_layer.objects:
     obj.select_set(obj in family)
 bpy.context.view_layer.objects.active = root

@@ -94,13 +94,18 @@ keys = getattr(copy.data, "shape_keys", None)
 blocks = [block.name for block in keys.key_blocks] if keys else []
 say("     copy keys: %s" % (blocks or "none"))
 say("     face keys: %d" % (len(face.data.shape_keys.key_blocks) if face.data.shape_keys else 0))
-check("the copy keeps exactly Basis + the two eyelid keys",
-      sorted(blocks) == sorted(["Basis"] + list(FaceNormals.KEPT_COPY_KEYS)), "%s" % (blocks,))
+# **Asked for by meaning, not by a literal name** (2.35.21): the eyelid keys are found by (group, tag, side, index)
+# because the same key is spelled `Eye_EyeHideA_L` in mode 2, `Eye_22_L(EyeHideA)[M_Face]` in mode 0 and `Eye_22_L`
+# in mode 1. This script used to read `FaceNormals.KEPT_COPY_KEYS`, which that change deleted - so it raised
+# `AttributeError` before its first measurement and the gate was dead from 2.35.21 until it was found here.
+expected = sorted(FaceNormals.kept_key_names(face.data.shape_keys.key_blocks)) if face.data.shape_keys else []
+check("the copy keeps exactly Basis + the eyelid keys this model spells",
+      sorted(blocks) == sorted(["Basis"] + expected), "%s (expected %s)" % (blocks, ["Basis"] + expected))
 check("its other keys are gone", "Mouth_WaraiA" not in blocks)
 
 say()
 say("2. kept keys are driven from the face's own Key")
-for name in FaceNormals.KEPT_COPY_KEYS:
+for name in expected:
     if name not in blocks:
         say("  [SKIP] %s is not on this model" % name)
         continue
@@ -128,10 +133,11 @@ for name in FaceNormals.KEPT_COPY_KEYS:
 
 say()
 say("3. the donor deforms with the lid, and by the same amount as the face")
-lid = "Eye_EyeHideA_L"
 face_keys = face.data.shape_keys.key_blocks
-if lid not in face_keys or lid not in blocks:
-    bail("%s is not on both the face and the copy" % lid)
+# whichever spelling this model carries - the left eyelid key of the set found by meaning above
+lid = next((name for name in expected if name in face_keys and name in blocks and name.endswith("_L")), None)
+if lid is None:
+    bail("no left eyelid key is on both the face and the copy (looked for %s)" % (expected or "none"))
 rest_copy = evaluated_positions(copy)
 face_keys[lid].value = 1.0
 context.view_layer.update()
@@ -180,11 +186,13 @@ copies = [obj for obj in context.scene.objects if obj.get(FaceNormals.COPY_MARKE
 check("still exactly one copy", len(copies) == 1, "%d" % len(copies))
 copy = copies[0]
 blocks_after = [block.name for block in copy.data.shape_keys.key_blocks] if copy.data.shape_keys else []
-check("still Basis + the two eyelid keys", sorted(blocks_after) == sorted(["Basis"] + list(FaceNormals.KEPT_COPY_KEYS)),
+expected_after = sorted(FaceNormals.kept_key_names(face.data.shape_keys.key_blocks)) if face.data.shape_keys else []
+check("still Basis + the eyelid keys", sorted(blocks_after) == sorted(["Basis"] + expected_after),
       "%s" % (blocks_after,))
 drivers_after = [curve.data_path for curve in copy.data.shape_keys.animation_data.drivers] \
     if copy.data.shape_keys and copy.data.shape_keys.animation_data else []
-check("one driver per kept key, no duplicates", len(drivers_after) == len(set(drivers_after)) == 2,
+check("one driver per kept key, no duplicates",
+      len(drivers_after) == len(set(drivers_after)) == len(expected_after),
       "%s" % (drivers_after,))
 check("the copy is not considered a topology mismatch", FaceNormals.copy_topology_mismatch(copy, face) == "",
       FaceNormals.copy_topology_mismatch(copy, face))
@@ -192,6 +200,15 @@ transfer = next((modifier for modifier in face.modifiers
                  if modifier.type == 'DATA_TRANSFER'), None)
 check("the transfer is still on the face", transfer is not None,
       transfer.object.name if transfer is not None and transfer.object else "none")
+# the pairing this file is about: the transfer below the armature, the donor still following the head
+if transfer is not None:
+    armature_indices = [i for i, modifier in enumerate(face.modifiers) if modifier.type == 'ARMATURE']
+    check("the transfer still sits below the armature",
+          bool(armature_indices) and face.modifiers.find(transfer.name) > max(armature_indices),
+          "stack %s" % ", ".join(modifier.type for modifier in face.modifiers))
+    check("the donor still follows the head",
+          copy.parent_type == 'BONE' and copy.parent_bone == "Head",
+          "%r on %r" % (copy.parent_type, copy.parent_bone))
 
 say()
 say("RESULT: %s" % ("all checks passed" if not failures else "FAILED - " + "; ".join(failures)))
