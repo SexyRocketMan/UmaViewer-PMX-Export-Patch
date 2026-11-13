@@ -122,7 +122,15 @@ for row in plan.get("drivers") or ():
               "not on this model")
         continue
     mapped.add(found)
-say("  mapped morphs: %d | shape keys driven by the rig: %d" % (len(mapped), len(driven_by_us)))
+for family in plan.get("families") or ():
+    for side in family.get("sides") or ("L", "R"):
+        for tag in family.get("steps") or ():
+            found = naming.find(keys.key_blocks, family.get("group"), tag, side)
+            if found is not None:
+                mapped.add(found)
+say("  mapped morphs: %d (including %d family step(s)) | shape keys driven by the rig: %d"
+    % (len(mapped), sum(len(f.get("steps") or ()) * len(f.get("sides") or ("L", "R"))
+                        for f in plan.get("families") or ()), len(driven_by_us)))
 check("the two sets are the same", set(driven_by_us) == mapped,
       "extra %s | missing %s" % (sorted(set(driven_by_us) - mapped), sorted(mapped - set(driven_by_us))))
 check("nothing outside the map is driven",
@@ -225,20 +233,71 @@ else:
 
 say()
 say("=" * 104)
-say("6. idempotent, and removable")
+say("6. a second build changes nothing")
 say("=" * 104)
 before = (len(FaceRig.our_bones(armature)), len(FaceRig.our_drivers(armature, [mesh])))
 FaceRig.build(context)
 after = (len(FaceRig.our_bones(armature)), len(FaceRig.our_drivers(armature, [mesh])))
 check("a second build changes nothing", before == after, "%s -> %s" % (before, after))
-result = FaceRig.remove(context)
-check("remove() takes the drivers out", result["removed_drivers"] == after[1],
-      "removed %d of %d" % (result["removed_drivers"], after[1]))
-check("remove() takes the bones out", not FaceRig.our_bones(armature), "%s" % FaceRig.our_bones(armature))
+widgets = [obj.name for obj in bpy.data.objects if obj.name.startswith(FaceRig.WIDGET_PREFIX)]
+check("no widget was duplicated by the second run", len(widgets) == len(set(widgets)),
+      "%d widget(s)" % len(widgets))
 
 say()
 say("=" * 104)
-say("7. the panel draws it, and asking it how many controls there are does not raise")
+say("7. the family selector: one morph at a time, by construction")
+say("=" * 104)
+# Two expressions from the same group do not blend, they fight - so a family is one control with a stepped rotation
+# that picks the member and a location that drives it. What is checked here is the property that makes that worth
+# anything: exactly one member non-zero for each notch, and nothing at rest.
+families = plan.get("families") or ()
+if not families:
+    say("  [SKIP] the table declares no family")
+for family in families:
+    group = family["group"]
+    steps = family["steps"]
+    degrees = float((family.get("selector") or {}).get("step_degrees", 15.0))
+    influence = family.get("influence") or {}
+    gain = float(influence.get("gain", 20.0))
+    amount = float(influence.get("max", 0.05))
+    for side in family.get("sides") or ("L", "R"):
+        control = FaceRig.prefix() + family["control"] + "_" + side
+        pose_bone = armature.pose.bones.get(control)
+        if not check("%s exists" % control, pose_bone is not None):
+            continue
+        check("%s has a widget" % control,
+              pose_bone.custom_shape is not None,
+              pose_bone.custom_shape.name if pose_bone.custom_shape else "none")
+        limits = {constraint.type for constraint in pose_bone.constraints}
+        check("%s is limited on both channels" % control,
+              {'LIMIT_LOCATION', 'LIMIT_ROTATION'} <= limits, "%s" % sorted(limits))
+        names = [naming.find(keys.key_blocks, group, tag, side) for tag in steps]
+        check("%s resolves every step" % control, all(names), "%s" % [n for n in names if n is None])
+        if not all(names):
+            continue
+        pose_bone.rotation_mode = 'XYZ'
+        for index, key_name in enumerate(names):
+            pose_bone.rotation_euler = (0.0, 0.0, math.radians(degrees * index))
+            pose_bone.location = (0.0, 0.0, amount)
+            armature.update_tag()
+            context.scene.frame_set(context.scene.frame_current)
+            context.view_layer.update()
+            values = {name: round(float(keys.key_blocks[name].value), 3) for name in names}
+            expected = {key_name: 1.0}
+            others = {name: value for name, value in values.items() if name != key_name}
+            check("%s at notch %d raises %s alone" % (control, index, key_name),
+                  abs(values[key_name] - 1.0) < 1e-3 and not any(others.values()),
+                  "%s" % values)
+        pose_bone.location = (0.0, 0.0, 0.0)
+        armature.update_tag()
+        context.scene.frame_set(context.scene.frame_current)
+        context.view_layer.update()
+        check("%s drives nothing at rest" % control,
+              not any(float(keys.key_blocks[name].value) for name in names),
+              "%s" % {name: round(float(keys.key_blocks[name].value), 3) for name in names})
+say()
+say("=" * 104)
+say("8. the panel draws it, and asking it how many controls there are does not raise")
 say("=" * 104)
 # `REGRESSIONS.md` already lists "an operator no panel draws" as a guarded failure, and the first version of this
 # panel row was a NameError on every redraw - it used `context` inside a function that never had one. So the draw
@@ -276,6 +335,26 @@ else:
     check("the panel asks for the control count", "Face rig" in {text for _m, text, _a in recorded},
           "labels seen: %s" % sorted({str(text) for _m, text, _a in recorded if text})[:4])
 
+
+say()
+say("=" * 104)
+say("9. remove() takes every driver, bone and widget back out")
+say("=" * 104)
+before_removal = (len(FaceRig.our_bones(armature)),
+                  len(FaceRig.our_drivers(armature, [mesh])) + len(FaceRig.selector_drivers(armature)),
+                  len([obj for obj in bpy.data.objects if obj.name.startswith(FaceRig.WIDGET_PREFIX)]))
+result = FaceRig.remove(context)
+left = (FaceRig.our_bones(armature), FaceRig.our_drivers(armature, [mesh]),
+        [obj.name for obj in bpy.data.objects if obj.name.startswith(FaceRig.WIDGET_PREFIX)])
+check("every control bone is gone", not left[0], "%s" % (left[0],))
+check("every driver of ours is gone",
+      not left[1] and not FaceRig.selector_drivers(armature),
+      "%d morph driver(s), %d selector driver(s) left" % (len(left[1]), len(FaceRig.selector_drivers(armature))))
+check("every widget is gone", not left[2], "%s" % (left[2],))
+check("the removal reported what it did",
+      result["removed_drivers"] == before_removal[1] and result["removed_bones"] == before_removal[0],
+      "removed %d driver(s), %d bone(s), %d widget(s) for %d/%d/%d"
+      % (result["removed_drivers"], result["removed_bones"], result["removed_widgets"], *before_removal))
 say()
 say("RESULT: %s" % ("all checks passed" if not failures else "FAILED - " + "; ".join(failures)))
 with open(out, "w", encoding="utf-8") as handle:
