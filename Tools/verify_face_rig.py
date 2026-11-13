@@ -132,6 +132,41 @@ say()
 say("=" * 104)
 say("3. each control moves its own morph, in both directions")
 say("=" * 104)
+# **A morph that moves nothing is not a morph.** Measured on 1001: `Eye_PupilA/B/C` and `Eye_LidHideB_L/R` move no
+# vertex at all - the game animates the pupil with the eye bone's scale, not with a key. Driving one of those is the
+# quietest failure this feature can have: every number in the panel and in a driver readback looks right and the face
+# never changes. So the vertex count comes first, from the key's own data.
+basis = keys.key_blocks[0].data
+for row in plan.get("drivers") or ():
+    morph = row["morph"]
+    key_name = naming.find(keys.key_blocks, morph.get("group"), morph.get("tag"), morph.get("side"),
+                           morph.get("index"), morph.get("mesh"))
+    if key_name is None:
+        continue
+    block = keys.key_blocks[key_name]
+    moves = sum(1 for index in range(len(block.data))
+                if (block.data[index].co - basis[index].co).length > 1e-6)
+    check("%s actually moves vertices" % key_name, moves > 0, "%d vertex(es)" % moves)
+
+
+def value_at(pose_bone, transform, delta):
+    """The key's value with the control moved by `delta` on its own channel."""
+    pose_bone.location = (0.0, 0.0, 0.0)
+    pose_bone.scale = (1.0, 1.0, 1.0)
+    if transform.startswith("LOC_"):
+        axis = {"LOC_X": 0, "LOC_Y": 1, "LOC_Z": 2}[transform]
+        location = [0.0, 0.0, 0.0]
+        location[axis] = delta
+        pose_bone.location = location
+    else:                       # a scale channel: 1 is rest, so move it by a fraction of 1
+        factor = 1.0 + delta
+        pose_bone.scale = (factor, factor, factor)
+    armature.update_tag()
+    context.scene.frame_set(context.scene.frame_current)
+    context.view_layer.update()
+    return float(block.value)
+
+
 for row in plan.get("drivers") or ():
     morph = row["morph"]
     key_name = naming.find(keys.key_blocks, morph.get("group"), morph.get("tag"), morph.get("side"),
@@ -141,27 +176,9 @@ for row in plan.get("drivers") or ():
     control = FaceRig.prefix() + row["control"]
     pose_bone = armature.pose.bones[control]
     block = keys.key_blocks[key_name]
-
-    def value_at(delta):
-        """The key's value with the control moved by `delta` on its own channel."""
-        pose_bone.location = (0.0, 0.0, 0.0)
-        pose_bone.scale = (1.0, 1.0, 1.0)
-        if row["transform"].startswith("LOC_"):
-            axis = {"LOC_X": 0, "LOC_Y": 1, "LOC_Z": 2}[row["transform"]]
-            location = [0.0, 0.0, 0.0]
-            location[axis] = delta
-            pose_bone.location = location
-        else:                       # a scale channel: 1 is rest, so move it by a fraction of 1
-            factor = 1.0 + delta
-            pose_bone.scale = (factor, factor, factor)
-        armature.update_tag()
-        context.scene.frame_set(context.scene.frame_current)
-        context.view_layer.update()
-        return float(block.value)
-
-    rest = value_at(0.0)
-    up = value_at(1.0)
-    down = value_at(-1.0)
+    rest = value_at(pose_bone, row["transform"], 0.0)
+    up = value_at(pose_bone, row["transform"], 1.0)
+    down = value_at(pose_bone, row["transform"], -1.0)
     pose_bone.location = (0.0, 0.0, 0.0)
     pose_bone.scale = (1.0, 1.0, 1.0)
     armature.update_tag()
