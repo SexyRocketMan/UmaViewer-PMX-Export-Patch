@@ -71,6 +71,12 @@ def is_weather(name):
     return bool(WEATHER.match(name))
 
 
+def in_note(node):
+    """Inside a frame that carries a label, i.e. inside a message somebody wrote rather than layout."""
+    frame = node.parent
+    return frame is not None and frame.bl_idname == "NodeFrame" and bool(frame.label)
+
+
 def out_by_id(node, ident):
     for socket in node.outputs:
         if socket.identifier == ident:
@@ -152,12 +158,15 @@ def strip_tree(tree, where, report):
             if node.bl_idname == "NodeReroute":
                 dangling = (not any(l.to_node == node for l in tree.links)
                             or not any(l.from_node == node for l in tree.links))
-                if dangling:
+                if dangling and not in_note(node):
                     report["pruned"].append("%s/%s" % (where, node.name))
                     tree.nodes.remove(node)
                     changed = True
             elif node.bl_idname == "NodeFrame":
-                if not any(child.parent == node for child in tree.nodes):
+                # A frame's *label* is text a person wrote - the shaders carry messages that way, and one of them
+                # ("If you see this, tell Spork …") was empty and was deleted by the first version of this tool.
+                # Only an unlabelled, empty frame is layout debris.
+                if not node.label and not any(child.parent == node for child in tree.nodes):
                     report["pruned"].append("%s/%s" % (where, node.name))
                     tree.nodes.remove(node)
                     changed = True
