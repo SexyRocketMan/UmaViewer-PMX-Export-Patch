@@ -55,6 +55,9 @@ THRESHOLD = 0.5
 GROUP = "Uma Outlines"
 CUTOUT = "UMA Outline Cutout"
 SURFACE = "Uma Outline Material"
+#: Written by the shading step on the faces whose material carries the mask being cut with. Unmarked faces are
+#: never cut, which is what keeps a body mask from punching holes in the hair at the hair's own UVs.
+MARK = "uma_cutout"
 SUBDIVISIONS = 97      # 97 x 97 faces over the sheet: each face spans ~21 texels of a 2048 map
 RESOLUTION = 256
 #: A cut that hides 4% of the shell must show up as at least this much of a drop, well clear of edge noise.
@@ -175,7 +178,14 @@ def coverage():
     return 100.0 * (alpha > 0.5).mean()
 
 
-def fixture(mask_source, cutout):
+def mark_faces(obj, value):
+    """The attribute the shading step writes: 1 means "this face may be cut", 0 means "leave its shell alone"."""
+    mesh = obj.data
+    attribute = mesh.attributes.get(MARK) or mesh.attributes.new(MARK, 'FLOAT', 'FACE')
+    attribute.data.foreach_set("value", [float(value)] * len(attribute.data))
+
+
+def fixture(mask_source, cutout, marked=1.0):
     """A plane that covers the mask, with only the shell visible, and its covered area in percent."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     append("NodeTree", GROUP)
@@ -198,6 +208,7 @@ def fixture(mask_source, cutout):
     hidden.node_tree.links.new(hidden.node_tree.nodes["Transparent BSDF"].outputs[0],
                                hidden.node_tree.nodes["Material Output"].inputs["Surface"])
     obj.data.materials.append(hidden)                     # the surface draws nothing, so only the shell shows
+    mark_faces(obj, marked)
 
     visible = bpy.data.materials.new("visible shell")
     visible.use_nodes = True
@@ -234,6 +245,115 @@ def surface_branch_links():
     return 0, []
 
 
+def load_shading_module():
+    """The add-on's own shading module, so this gate calls the wiring the operator calls."""
+    try:
+        import addon_utils
+        addon_utils.enable("bl_ext.user_default.uma_addon")
+        import importlib
+        return importlib.import_module(
+            "bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators.Umashader")
+    except Exception as error:                       # noqa: BLE001 - reported as a failed check, not raised
+        print("[cutout] the add-on's shading module did not import: %s: %s" % (type(error).__name__, error))
+        return None
+
+
+def flat_material(name):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    output = next(node for node in material.node_tree.nodes if node.type == 'OUTPUT_MATERIAL')
+    transparent = material.node_tree.nodes.new("ShaderNodeBsdfTransparent")
+    material.node_tree.links.new(transparent.outputs[0], output.inputs["Surface"])
+    return material
+
+
+def wiring_checks(shading, mask_path):
+    """Run the operator's own cutout wiring on a two-slot mesh and report what it did.
+
+    Two slots on purpose: one wears the shader and one does not, so "the mask is scoped to the faces that carry
+    it" is a number rather than a hope - a body mask sampled at the hair's UVs is how holes appear in the hair.
+    """
+    checks = []
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    append("NodeTree", GROUP)
+    append("NodeTree", "Uma Shader")
+    append("Material", SURFACE)
+    image = bpy.data.images.load(os.path.abspath(mask_path), check_existing=False)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=33, y_subdivisions=33)
+    obj = bpy.context.object
+    obj.name = "wiring fixture"
+    mesh = obj.data
+    shaded, bare = flat_material("shaded"), flat_material("bare")
+    mesh.materials.append(shaded)
+    mesh.materials.append(bare)
+    tree = shaded.node_tree
+    group_node = tree.nodes.new("ShaderNodeGroup")
+    group_node.node_tree = bpy.data.node_groups["Uma Shader"]
+    image_node = tree.nodes.new("ShaderNodeTexImage")
+    image_node.image = image
+    tree.links.new(image_node.outputs["Color"], group_node.inputs["Base Texture"])
+    for polygon in mesh.polygons:
+        polygon.material_index = polygon.index % 2            # slot 0 on the even faces, slot 1 on the odd ones
+    on_shader = sum(1 for polygon in mesh.polygons if polygon.material_index == 0)
+    modifier = obj.modifiers.new(GROUP, 'NODES')
+    modifier.node_group = bpy.data.node_groups[GROUP]
+    manifest = {"id": "umashader-0.2.6", "parts": [{"group": "Uma Shader"}], "outline": {"group": GROUP}}
+
+    report = shading.apply_cutout(None, modifier, obj, manifest, GROUP)
+    group = modifier.node_group
+    checks.append(("the shading step binds a mask copy", bool(report) and group is not None
+                   and group.name == "%s [%s]" % (GROUP, image.name),
+                   "%s: %s" % (group.name if group else "no group", report)))
+    inner = [node for node in (group.nodes if group else [])
+             if node.type == 'GROUP' and node.node_tree and node.node_tree.name == shading.CUTOUT_GROUP]
+    bound = bool(inner) and inner[0].inputs["Mask"].default_value == image and not inner[0].inputs["Mask"].is_linked
+    checks.append(("the copy carries the mask on its cutout instance", bound,
+                   "instance(s) %d, masked %s" % (len(inner), inner[0].inputs["Mask"].default_value.name
+                                                  if inner else "none")))
+    attribute = mesh.attributes.get(shading.CUTOUT_ATTRIBUTE)
+    values = [0.0] * len(attribute.data) if attribute is not None else []
+    if values:
+        attribute.data.foreach_get("value", values)
+    marked_shaded = sum(1 for polygon in mesh.polygons if values[polygon.index] and polygon.material_index == 0)
+    marked_bare = sum(1 for polygon in mesh.polygons if values[polygon.index] and polygon.material_index == 1)
+    checks.append(("only the faces that carry the mask are marked", marked_bare == 0 and marked_shaded == on_shader,
+                   "%d of %d marked on the shader slot, %d on the bare slot"
+                   % (marked_shaded, on_shader, marked_bare)))
+
+    shading.apply_cutout(None, modifier, obj, manifest, GROUP)     # a second Shading run must not nest copies
+    copies = [entry.name for entry in bpy.data.node_groups if entry.name.startswith(GROUP + " [")]
+    checks.append(("a second run reuses the copy", len(copies) == 1 and modifier.node_group.name == copies[0],
+                   "copies: %s" % (", ".join(copies) or "none")))
+
+    scene = bpy.context.scene
+    scene.render.engine = 'BLENDER_EEVEE'
+    scene.render.resolution_x = scene.render.resolution_y = RESOLUTION
+    scene.render.film_transparent = True
+    shell = flat_material("shell")
+    shell.node_tree.nodes.clear()
+    shell.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    emission = shell.node_tree.nodes.new("ShaderNodeEmission")
+    shell.node_tree.links.new(emission.outputs[0], shell.node_tree.nodes["Material Output"].inputs["Surface"])
+    bpy.ops.object.camera_add(location=(0.0, 0.0, 5.0))
+    camera = bpy.context.object
+    camera.data.type = 'ORTHO'
+    camera.data.ortho_scale = 2.2
+    scene.camera = camera
+    for item in group.interface.items_tree:
+        if item.item_type == 'SOCKET' and item.in_out == 'INPUT':
+            if item.name == "Camera":
+                item.default_value = camera
+            elif item.name == "Outline Material":
+                item.default_value = shell
+    on = coverage()
+    identifier = shading._outline_socket_candidates(modifier, "Mask Cutout", "Mask Cutout")[0]
+    modifier.properties.inputs[identifier]["value"] = False
+    off = coverage()
+    checks.append(("the wired shell is cut where the mask is a hole", on < off - 0.5,
+                   "%.2f%% wired against %.2f%% with the cut off" % (on, off)))
+    return checks
+
+
 def main():
     out, selftest = arguments()
     report = []
@@ -252,17 +372,21 @@ def main():
 
     if selftest:
         results = {}
-        for label, value, cutout in (("white, cut on", 1.0, True),
-                                     ("black, cut on", 0.0, True),
-                                     ("black, cut off", 0.0, False)):
-            results[label] = fixture(lambda v=value: flat_mask(v), cutout)
+        for label, value, cutout, marked in (("white, cut on", 1.0, True, 1.0),
+                                            ("black, cut on", 0.0, True, 1.0),
+                                            ("black, cut off", 0.0, False, 1.0),
+                                            ("black, unmarked", 0.0, True, 0.0)):
+            results[label] = fixture(lambda v=value: flat_mask(v), cutout, marked=marked)
             say("SELFTEST %-14s shell covers %.2f%% of the frame" % (label, results[label]))
         white, black_on, black_off = (results["white, cut on"], results["black, cut on"], results["black, cut off"])
+        unmarked = results["black, unmarked"]
         return finish([
             ("an all-white mask changes nothing", abs(white - black_off) < 0.5,
              "%.2f%% against %.2f%%" % (white, black_off)),
             ("an all-black mask empties the frame", black_on < 0.5, "%.2f%% covered" % black_on),
             ("a mask with the cut off covers the frame", black_off > 50.0, "%.2f%% covered" % black_off),
+            ("an unmarked face is never cut", abs(unmarked - black_off) < 0.5,
+             "%.2f%% covered against %.2f%% unmarked" % (unmarked, black_off)),
         ])
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -289,10 +413,13 @@ def main():
         % (os.path.basename(MASK), MASK_CHANNEL, share, THRESHOLD))
     off = fixture(lambda: load_mask(MASK), cutout=False)
     on = fixture(lambda: load_mask(MASK), cutout=True)
+    unterminated = fixture(lambda: load_mask(MASK), cutout=True, marked=0.0)
     drop = off - on
-    say("FIXTURE shell covers %.2f%% with the cut off, %.2f%% with it on (drop %.2f points)"
-        % (off, on, drop))
+    say("FIXTURE shell covers %.2f%% with the cut off, %.2f%% with it on (drop %.2f points), "
+        "%.2f%% when the faces are unmarked" % (off, on, drop, unterminated))
     kept = 100.0 * on / off if off else 0.0
+
+    wired = wiring_section(say, MASK)
 
     return finish([
         ("the group offers the cutout path", True, "all four sockets plus " + CUTOUT),
@@ -302,7 +429,18 @@ def main():
         ("the cut-on frame drops by the mask's share", drop >= MIN_DROP and drop <= share * 3 + 1.0,
          "%.2f points against the mask's %.1f%%" % (drop, share)),
         ("the cut is surgical", kept > 80.0, "%.1f%% of the shell kept" % kept),
-    ])
+        ("an unmarked face is never cut", abs(unterminated - off) < 0.5,
+         "%.2f%% covered against %.2f%% off" % (unterminated, off)),
+    ] + wired)
+
+
+def wiring_section(say, mask_path):
+    """The shading step's half: does Shading itself bind the mask and scope it to the right faces."""
+    shading = load_shading_module()
+    if shading is None:
+        return [("the shading step wires the cutout", False,
+                 "the add-on's operators did not import (is it installed as an extension?)")]
+    return wiring_checks(shading, mask_path)
 
 
 if __name__ == "__main__":
