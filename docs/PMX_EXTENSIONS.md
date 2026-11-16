@@ -62,6 +62,36 @@ either.
 `uma1` is the per-material marker of the shader-key line. It is written but **read by nothing**, and it is no substitute
 for the line above: one version for the whole format is what a reader can act on.
 
+## The spare UVs, and the outline normal set that is not in them
+
+The geometry carries three spare UV slots (`extraUV = 3`), written at `ModelExporter.cs:1724-1746`:
+
+| pmx slot | comes from | what it is |
+|---|---|---|
+| extra uv 0 | Unity `mesh.uv2` | a second texture coordinate set |
+| extra uv 1 | Unity `mesh.uv3` | a third texture coordinate set |
+| extra uv 2 | Unity `mesh.colors` | the **vertex colour**, packed `(r, g, b, a)` |
+
+Blender's importer turns those into layers named `UV1`, `UV2`, `UV3` (plus `_UV2`/`_UV3` for the z,w halves), so
+**`UV3` in Blender is the vertex colour**, not a normal set: `additional_uv[2].z` is that colour's blue, verified
+vertex by vertex against the game's own arrays (119 of 120 distinct tuples agree - `GAME_DATA_VS_VIEWER.md` §8 in the
+add-on repository).
+
+**What is missing is the outline normal set.** The game generates its outline by expanding an inverted model along
+normals that have been tuned for that purpose, and parks them in a spare UV of the base mesh so the shading and the
+outline each get the normals they want (Cygames Tech Conference 2021, quoted in the add-on's documentation). The
+game's vertex program feeds a **ninth** texcoord output "which the exporter does not carry into the pmx at all"
+(`FACE_PIXEL_PROGRAM.md`), and both exporters - this fork and upstream `katboi01/UmaViewer`, whose
+`ModelExporter.cs` is identical in this respect (checked 2026-11-16) - stop reading at `mesh.uv3`. So the set is
+simply not in the file, and a reader that scales an inverted hull by `UV3`'s green is scaling by a colour mask whose
+green is bright over only ~24% of the mesh. Measured on a real export: no layer is signed (`UVMap` 0…1,
+`UV1`/`UV2` 18.7% non-zero, `UV3` 22.4%), where a normal set would be centred on 0 and non-zero nearly everywhere.
+
+A `.pmx` supports up to four spare UVs (`ExtraUvNumber`), and the writer already handles the count, so the fix is to
+read the game's channel and write it as extra uv 3 rather than to work around its absence downstream. The add-on's
+side of this story - why its outline group reads `UV3`, and what the "Contain the outline" setting does about it - is
+`docs/OUTLINES.md` in that repository.
+
 ## Where the text goes
 | where | what mmd_tools does with it |
 |---|---|
