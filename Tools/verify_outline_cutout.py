@@ -1,5 +1,13 @@
 """The outline shell covers the texels the character's material cuts away.
 
+**Read this before running it: the route it guards was reverted, so a red run is expected.** The geometry cut
+below (delete shell faces where the mask is a hole) cannot work on this geometry - the hem's scalloped lace is
+an order of magnitude finer than the faces, and subdividing the shell is not wanted - so the add-on's library
+is upstream's again, and the live attempt cuts the shell in the *material* instead. The state of that work, the
+pipeline it uses and the experiment that is still open are in
+`../uma_addon_agemasen/docs/HANDOVER_OUTLINE_CUTOUT.md`; rewrite this gate around the material measurement
+(a pixel inside a known hole must read alpha 0, a pixel on the bodice 1.0) when that is proven.
+
     blender --background --factory-startup --python Tools/verify_outline_cutout.py -- [<out.txt>] [--library <blend>]
                                                                                       [--mask <png>] [--selftest]
 
