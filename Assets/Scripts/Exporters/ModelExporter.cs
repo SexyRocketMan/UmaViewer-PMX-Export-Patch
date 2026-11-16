@@ -1679,6 +1679,69 @@ public class ModelExporter
         return parts.ToArray();
     }
 
+    // --- UMA_MESH_PROBE: every channel the game's mesh carries -----------------------------------------------------
+    //
+    // The pmx gets three spare UVs (see docs/PMX_EXTENSIONS.md): `mesh.uv2`, `mesh.uv3` and the vertex colour. The
+    // game's own vertex program reads more texcoords than that, and the outline normal set this whole project's
+    // outline work keeps looking for is plausibly one of the channels nobody carries - so this prints, for every
+    // renderer the exporter reads, what each `mesh.uvN` actually holds. A UV or a colour is non-negative and lies in
+    // [0,1]; a normal set is a direction, so it is the *signed* channel that matters. Run it with
+    // `$env:UMA_MESH_PROBE='1'` and read the `[mesh-probe]` lines out of the run's log.
+    private static readonly bool MeshProbeEnabled =
+        Environment.GetEnvironmentVariable("UMA_MESH_PROBE") == "1";
+
+    private static void ProbeMeshChannels(string rendererName, Mesh mesh)
+    {
+        if (!MeshProbeEnabled || mesh == null) return;
+        Console.Out.WriteLine($"[mesh-probe] {rendererName} mesh={mesh.name} vertices={mesh.vertexCount} " +
+                              $"subMeshes={mesh.subMeshCount} indexFormat={mesh.indexFormat} readable={mesh.isReadable}");
+
+        string[] names = { "uv", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7", "uv8" };
+        Vector2[][] channels = { mesh.uv, mesh.uv2, mesh.uv3, mesh.uv4, mesh.uv5, mesh.uv6, mesh.uv7, mesh.uv8 };
+        for (int c = 0; c < channels.Length; c++)
+        {
+            Vector2[] channel = channels[c];
+            if (channel == null || channel.Length == 0)
+            {
+                Console.Out.WriteLine($"[mesh-probe]   {names[c],-4} absent");
+                continue;
+            }
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+            double sumX = 0, sumY = 0;
+            int nonZero = 0;
+            bool signed = false;
+            foreach (Vector2 value in channel)
+            {
+                minX = Mathf.Min(minX, value.x); maxX = Mathf.Max(maxX, value.x);
+                minY = Mathf.Min(minY, value.y); maxY = Mathf.Max(maxY, value.y);
+                sumX += value.x; sumY += value.y;
+                if (Mathf.Abs(value.x) > 1e-6f || Mathf.Abs(value.y) > 1e-6f) nonZero++;
+                if (value.x < -1e-6f || value.y < -1e-6f) signed = true;
+            }
+            Console.Out.WriteLine(
+                $"[mesh-probe]   {names[c],-4} n={channel.Length} " +
+                $"x[{minX:0.000}..{maxX:0.000}] mean {sumX / channel.Length:0.000} " +
+                $"y[{minY:0.000}..{maxY:0.000}] mean {sumY / channel.Length:0.000} " +
+                $"nonzero {100.0 * nonZero / channel.Length:0.0}%{(signed ? " SIGNED" : "")}");
+        }
+
+        Color[] colours = mesh.colors;
+        Console.Out.WriteLine("[mesh-probe]   colours " + (colours == null || colours.Length == 0
+            ? "absent"
+            : $"n={colours.Length} (r,g,b) means {Average(colours, 0):0.000},{Average(colours, 1):0.000},{Average(colours, 2):0.000}"));
+        Console.Out.WriteLine($"[mesh-probe]   normals n={(mesh.normals?.Length ?? 0)} tangents n={(mesh.tangents?.Length ?? 0)}");
+    }
+
+    private static float Average(Color[] colours, int channel)
+    {
+        double sum = 0;
+        foreach (Color colour in colours)
+        {
+            sum += channel == 0 ? colour.r : channel == 1 ? colour.g : colour.b;
+        }
+        return (float)(sum / colours.Length);
+    }
+
     private static Vertex[] ReadVerticesAndTriangles(List<Renderer> renderers, List<Transform> bones,
                                                      ref List<int> triangleList, Transform root,
                                                      List<(Renderer renderer, int start, int count)> ranges)
@@ -1723,6 +1786,7 @@ public class ModelExporter
                 var colors = mesh.colors;
                 var triangles = mesh.triangles;
                 CompleteVertexChannels(renderer, mesh, vertices, triangles, ref normals, ref uv);
+                ProbeMeshChannels(renderer.name, mesh);
 
                 for (int i = 0; i < vertices.Length; i++)
                 {
@@ -1796,6 +1860,7 @@ public class ModelExporter
                 // a pmx needs one normal and one uv per vertex whatever the mesh holds, and a mesh with no normal channel bakes
                 // without one too - so the source arrays and the baked normals are both completed here (see CompleteVertexChannels)
                 CompleteVertexChannels(renderer, mesh, vertices, mesh.triangles, ref normals, ref uv);
+                ProbeMeshChannels(renderer.name, mesh);
                 var bakedVertices = bakemesh.vertices;
                 var bakedNormals = bakemesh.normals;
                 if (bakedNormals.Length != bakedVertices.Length) bakedNormals = RebuiltNormals(bakedVertices, mesh.triangles);
