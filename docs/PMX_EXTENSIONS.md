@@ -87,10 +87,20 @@ simply not in the file, and a reader that scales an inverted hull by `UV3`'s gre
 green is bright over only ~24% of the mesh. Measured on a real export: no layer is signed (`UVMap` 0…1,
 `UV1`/`UV2` 18.7% non-zero, `UV3` 22.4%), where a normal set would be centred on 0 and non-zero nearly everywhere.
 
-A `.pmx` supports up to four spare UVs (`ExtraUvNumber`), and the writer already handles the count, so the fix is to
-read the game's channel and write it as extra uv 3 rather than to work around its absence downstream. The add-on's
-side of this story - why its outline group reads `UV3`, and what the "Contain the outline" setting does about it - is
-`docs/OUTLINES.md` in that repository.
+A `.pmx` supports up to four spare UVs (`ExtraUvNumber`), and the writer already handles the count - but there is
+nothing to write there: **the game's mesh has no channel above `uv3`, and no spare channel holds a normal set.**
+`UMA_MESH_PROBE=1` (`ModelExporter.ProbeMeshChannels`) dumps every channel the exporter reads; on character 1030 all
+five renderers (`M_Body` 7009 vertices, `M_Face`, `M_Hair`, `M_Mayu`, `M_Tail`) report `uv`, `uv2`, `uv3` and
+`uv4`…`uv8` **absent**, with `M_Body`'s `uv2` 0.0% non-zero and `uv3` identically zero. So the outline cannot be fixed
+by carrying data that does not exist, and the earlier line of enquiry that pointed at "the exporter never reads the
+channel" is closed with that measurement rather than left open.
+
+What an export *does* carry, and what a consumer should use, is the width and colour per material: the pmx edge
+(`MMDMaterial.edge_weight`, `edge_size`) and the `outline_width=` / `outline=` tokens in the material comment. On
+character 1030 those are 0.325 for body/face/hair/tail, **1.0** for the eyebrows, 0.4 for the eye and **0.0** for the
+cheek, the manga decals and the tears - i.e. the game's own answer to "does this part get an outline". A reader that
+scales an inverted hull by `UV3`'s green (a colour mask, bright over ~24% of the mesh) ignores all of it; the add-on's
+side of this story is `docs/OUTLINES.md` in that repository.
 
 ## Where the text goes
 | where | what mmd_tools does with it |
