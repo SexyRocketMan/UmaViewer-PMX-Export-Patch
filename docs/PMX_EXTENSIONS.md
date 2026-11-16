@@ -86,7 +86,8 @@ The first three lines are the old model info. `metadata format:` and `export set
 (a file without the first is version 1; see
 [the metadata format](#the-metadata-format-and-how-it-changes)). `extra morphs:` and `object morphs:` appear only when
 `Config.PmxExtraMorphs` is on (it is on by default) and the character has such morphs. `texture variants:` appears only
-when `Config.PmxTextureVariants` is on (the default) - see [the texture variants](#the-texture-variants).
+when `Config.PmxTextureVariants` is on (it is **off** by default since 3.6-dev.2) - see
+[the texture variants](#the-texture-variants).
 
 `object morphs:` is a `;`-separated list of `morph:bind type:locator part:objects`:
 
@@ -198,9 +199,9 @@ the nearest-neighbour blockiness once the map is magnified. Measured cost: 69 KB
 per-material `_DirtRate` **Vector4** and `_DirtScale` scalar (1.0 on body and hair, 0.3 on the face), and the globals
 `_DirtRate` (three floats, 0..1) with the tints `_GlobalDirtColor`, `_GlobalDirtToonColor`,
 `_GlobalDirtRimSpecularColor`. `Gallop.CharaShaderEffectData` declares an effect index `DATA_SET_DIRT` whose
-application is not in the decompile, so there is no reference maths to copy. The add-on multiplies a tint in -
-`colour * lerp(1, tint, max(r, g, b) * Dirt)` - so the tint reads as "how dark dirt is", white being no dirt at all; a
-choice, not a reconstruction.
+application is not in the decompile, so there is no reference maths to copy. The Blender add-on used to multiply a tint
+in - `colour * lerp(1, tint, max(r, g, b) * Dirt)`, a choice rather than a reconstruction - and 2.36.0 removed it
+along with the rest of the feature; a rig that wants the look now writes those few nodes itself.
 
 **The model comment** gains one line, so a reader can tell three states apart without scanning every material:
 
@@ -224,9 +225,12 @@ A pmx material has exactly **one** texture, so a second map cannot be a material
 can be named, for the same reason `morph=` and `blend=` exist. `wet=` lists files that replace their dry counterpart —
 the dry map is the token's name minus `_wet` — and `dirt=` lists the dirt overlays.
 
-**What reads them.** Nothing in MMD. They are for a shader that knows what the maps are: the uma addon binds them to its
-own wet and dirt inputs and lets the user drive them. An export with the option off carries no variant files, no tokens
-and no model line.
+**What reads them.** Nothing in MMD, and since 2.36.0 nothing in the Blender add-on either. Up to 2.35.42 the add-on
+read these tokens and wired both looks into its shader; the wiring lived in the shaded library rather than at run time,
+so every model paid for it - 22 extra nodes in every material copy of a model that had no variant maps at all - and it
+was taken back out. The tokens and files are still a faithful description of an export (see the two tables above), so a
+rig that wants the rain or dirt look writes those nodes itself against them. An export with the option off carries no
+variant files, no tokens and no model line.
 
 ## The export settings line
 
