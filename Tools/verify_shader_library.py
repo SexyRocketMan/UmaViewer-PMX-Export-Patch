@@ -18,7 +18,12 @@ So this gate asks the four questions whose answers were all "no" before the remo
    source-image spellings. This is the check that catches a library edited without its manifest, which is how the
    recorded sha256 in `umashader-0.2.6.json` went stale;
 5. **the code no longer drives the tokens**: `Umashader` has no `bind_wet_maps`/`bind_dirt_maps`, and
-   `MorphDrivers` lists `wet=`/`dirt=` as pending rather than driven.
+   `MorphDrivers` lists `wet=`/`dirt=` as pending rather than driven;
+6. **no library is stamped newer than the floor the add-on declares**. A `.blend` carries the Blender that saved it,
+   and that stamp is the file's own floor: 4.2 refuses a 5.x stamp outright, and 4.5 opens one but *saves it back
+   rewritten*. So a library saved by a newer series than `blender_version_min` quietly raises the requirement for
+   everyone. Measured when this was added: the libraries are stamped `(5, 2, 44)` against a declared floor of
+   `5.2.0` - the same series, which passes; a 5.3 save would not.
 
 `--selftest` runs every check against a tampered copy of the data and requires each one to go red - a check that
 cannot fail is a comment.
@@ -53,9 +58,9 @@ def library_dir(addon):
 
 
 def load_library(path):
-    """Every material and node group in one library: node names, and each group's interface inputs."""
+    """Every material and node group in one library: node names, each group's interface inputs, and the stamp."""
     bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
-    data = {"materials": {}, "groups": {}}
+    data = {"materials": {}, "groups": {}, "file_version": tuple(bpy.data.version)[:2]}
     for material in bpy.data.materials:
         data["materials"][material.name] = [node.name for node in material.node_tree.nodes] if material.node_tree else []
     for group in bpy.data.node_groups:
@@ -65,6 +70,13 @@ def load_library(path):
                         if getattr(item, "item_type", "") == "SOCKET" and getattr(item, "in_out", "") == "INPUT"],
         }
     return data
+
+
+def declared_floor(addon):
+    """`blender_version_min` from the add-on's manifest, as (major, minor)."""
+    with open(os.path.join(addon, "blender_manifest.toml"), encoding="utf-8") as handle:
+        found = re.search(r'blender_version_min\s*=\s*"(\d+)\.(\d+)', handle.read())
+    return (int(found.group(1)), int(found.group(2))) if found else None
 
 
 # --- the checks, as pure functions over loaded data -----------------------------------------------------
@@ -135,8 +147,26 @@ def check_manifest_names(pair):
     return problems
 
 
+def check_library_version(libraries):
+    """No library may be stamped newer than the floor the add-on declares - the stamp *is* the file's own floor.
+
+    Compared on (major, minor) because that is the unit the stamp and the manifest agree on: 5.2.44 against a
+    declared 5.2 is the same series and is what the manifest is describing, while a 5.3 save would put the whole
+    add-on out of reach of the 5.2 users it still claims.
+    """
+    problems = []
+    for name, data in libraries.items():
+        floor = data.get("declared_floor")
+        version = data.get("file_version")
+        if not floor or not version:
+            continue
+        if tuple(version) > tuple(floor):
+            problems.append("%s is stamped %d.%d but blender_manifest.toml declares a floor of %d.%d - re-save it "
+                            "with the floor version" % (name, version[0], version[1], floor[0], floor[1]))
+    return problems
+
+
 def check_sources(addon):
-    """The passes and their token claims are gone from the code, not only from the UI."""
     problems = []
     shader = os.path.join(addon, "uma_addon", "addons", "uma_addon", "operators", "Umashader.py")
     with open(shader, encoding="utf-8") as handle:
@@ -162,6 +192,7 @@ CHECKS = [
     ("no Wet & Dirt section in either manifest", check_manifests),
     ("every node a manifest names exists in its library", check_manifest_names),
     ("the code no longer drives wet=/dirt=", check_sources),
+    ("no library is stamped newer than the declared floor", check_library_version),
 ]
 
 
@@ -198,6 +229,14 @@ def tamper(kind, libraries, manifests, pair, addon):
             copy["textures"].setdefault("default", []).append({"node": "Wet Diffuse Map"})
             bad[name] = (copy, library)
         return bad
+    if kind == check_library_version:
+        bad = {}
+        for name, data in libraries.items():
+            copy = dict(data)
+            floor = data.get("declared_floor") or (5, 2)
+            copy["file_version"] = (floor[0], floor[1] + 1)
+            bad[name] = copy
+        return bad
     if kind == check_sources:
         scratch = os.path.join(bpy.app.tempdir, "verify_shader_library_tamper")
         operators = os.path.join(scratch, "uma_addon", "addons", "uma_addon", "operators")
@@ -213,7 +252,7 @@ def tamper(kind, libraries, manifests, pair, addon):
 def run_checks(libraries, manifests, pair, addon):
     results = []
     for title, check in CHECKS:
-        if check in (check_no_weather_nodes, check_no_weather_sockets):
+        if check in (check_no_weather_nodes, check_no_weather_sockets, check_library_version):
             problems = check(libraries)
         elif check is check_manifests:
             problems = check(manifests)
@@ -232,8 +271,11 @@ for name in ("umashader-0.2.6.json", "spork-1.0.json"):
     with open(os.path.join(shaders, name), encoding="utf-8") as handle:
         manifests[name] = json.load(handle)
 
+floor = declared_floor(addon)
 libraries = {"Umashaders-0.2.6.blend": load_library(os.path.join(shaders, "Umashaders-0.2.6.blend")),
              "SporkShaders.blend": load_library(os.path.join(shaders, "SporkShaders.blend"))}
+for data in libraries.values():
+    data["declared_floor"] = floor
 pair = {name: (manifests[name], libraries[{"umashader-0.2.6.json": "Umashaders-0.2.6.blend",
                                            "spork-1.0.json": "SporkShaders.blend"}[name]])
         for name in manifests}
@@ -241,7 +283,10 @@ pair = {name: (manifests[name], libraries[{"umashader-0.2.6.json": "Umashaders-0
 report = []
 report.append("libraries: %s" % shaders)
 for name, data in libraries.items():
-    report.append("  %-24s %d material(s), %d group(s)" % (name, len(data["materials"]), len(data["groups"])))
+    report.append("  %-24s %d material(s), %d group(s), stamped %s, floor %s"
+                  % (name, len(data["materials"]), len(data["groups"]),
+                     ".".join(str(v) for v in data["file_version"]),
+                     ".".join(str(v) for v in floor) if floor else "?"))
 for name, manifest in manifests.items():
     report.append("  %-24s %d settings row(s) in %d section(s)"
                   % (name, len(manifest["settings"]), len({r.get("section") for r in manifest["settings"]})))
@@ -262,7 +307,7 @@ if selftest:
     report.append("  selftest - every check against a copy with the defect it names:")
     for title, check in CHECKS:
         with_defect = tamper(check, libraries, manifests, pair, addon)
-        if check in (check_no_weather_nodes, check_no_weather_sockets):
+        if check in (check_no_weather_nodes, check_no_weather_sockets, check_library_version):
             problems = check(with_defect)
         elif check is check_manifests:
             problems = check(with_defect)

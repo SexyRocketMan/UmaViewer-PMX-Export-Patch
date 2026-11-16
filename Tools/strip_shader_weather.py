@@ -4,6 +4,11 @@
 
 Without `--write` it measures and prints; with it, each file is saved in place (Blender keeps its own `.blend1`).
 
+**Run it with Blender 5.2**, the version the libraries are saved with - a `.blend` carries the version that wrote it,
+and that stamp is the file's own floor. 4.2 cannot open a 5.x stamp at all, 4.5 opens one but *rewrites* `Uma Outlines`
+on save (six conversion nodes where 5.2 has direct links), and saving from 5.3 raises the stamp above the add-on's
+declared `blender_version_min`. `Tools/verify_shader_library.py` fails when a library is stamped above that floor.
+
 Why a script and not `git revert`. The feature was *iterated*, not added: the rain wiring was built five times
 (copies -> shared groups -> back to copies -> a per-material `Dry/Wet` group -> into the master material), so a
 commit's lines no longer exist to un-apply. All 28 weather commits conflict against today's tree (27 measured
