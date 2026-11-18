@@ -72,9 +72,17 @@ GROUP = "Uma Outlines"
 SURFACE = "Uma Outline Material"
 SHADER = "Uma Shader"
 MARK = "uma_cutout"
+#: The phrase the fix is labelled with inside a saved file - a frame title in the node trees and an ID property on
+#: the datablocks. It is the string a person searches for in a `.blend` months later, so it is spelled here as
+#: well as in the add-on: the gate asserts it is still attached, and the two have to agree.
+PHRASE = "outline transparent section fix"
+NOTE_PROPERTY = "uma_note"
 RESOLUTION = 256
-#: A cut that hides 3.6% of the mask must show up as at least this much of a drop, well clear of edge noise.
-MIN_DROP = 1.0
+#: A cut that hides 3.6% of the mask must show up as at least this much of a drop, in **mean alpha** percentage
+#: points. Measured across runs the drop is 1.3-2.4 points - the cut frame's own antialiasing moves it, while the
+#: uncut frame lands on 46.46 every time - so the bar sits at 0.5: a third of the smallest honest run, and still
+#: fatal for "the cut did nothing", which reads 0.00.
+MIN_DROP = 0.5
 
 
 def arguments():
@@ -120,7 +128,10 @@ def coverage(label):
     image.pixels.foreach_get(pixels)
     alpha = pixels.reshape(-1, 4)[:, 3]
     bpy.data.images.remove(image)
-    return 100.0 * (alpha > 0.5).mean()
+    # two numbers, because they answer different questions: the share of the frame with anything drawn, and the
+    # mean alpha, which is what stays steady when the cut's own edges land on the 0.5 boundary (measured: the
+    # count moved 1.2-2.4 points between identical runs, the mean did not)
+    return 100.0 * (alpha > 0.5).mean(), 100.0 * float(alpha.mean())
 
 
 def load_mask(path):
@@ -288,19 +299,35 @@ def shell_fixture(shading, mask_path):
     checks.append(("a second run reuses the copy", len(copies) == 1 and modifier.node_group.name == copies[0],
                    "copies: %s" % (", ".join(copies) or "none")))
 
+    # 5. the note: the phrase a future reader searches for, in the frame and on the datablocks
+    phrase = getattr(shading, "CUTOUT_NOTE", PHRASE)
+    note_property = getattr(shading, "CUTOUT_NOTE_PROPERTY", NOTE_PROPERTY)
+    frames = [node for node in (bound.nodes if bound is not None else [])
+              if node.type == 'FRAME' and phrase in (node.label or "")]
+    in_frame = slot_node is not None and any(slot_node.parent is not None
+                                             and slot_node.parent.name == frame.name for frame in frames)
+    on_group = bound is not None and phrase in str(bound.get(note_property, ""))
+    on_material = cutout_material is not None and phrase in str(
+        cutout_material.get(note_property, ""))
+    checks.append(("the fix is labelled where a reader will find it",
+                   in_frame and on_group and on_material,
+                   "%r: %d frame(s) around the slot node, on the group %s, on the material %s"
+                   % (phrase, len(frames), "yes" if on_group else "NO", "yes" if on_material else "NO")))
+
     # 5. the cut, through the modifier, on the closed shape
     share = 100.0 * (pixels[:, :, MASK_CHANNEL] < THRESHOLD).mean()
-    cut = coverage("shell_cut")
+    cut_share, cut_mean = coverage("shell_cut")
     mark_faces(obj, 0.0)
-    uncut = coverage("shell_uncut")
+    uncut_share, uncut_mean = coverage("shell_uncut")
     mark_faces(obj, 1.0)
-    drop = uncut - cut
+    drop = uncut_mean - cut_mean
     checks.append(("through the modifier the mask's holes are see-through",
                    drop >= MIN_DROP and drop <= share * 2 + 1.0,
-                   "%.2f%% covered against %.2f%% uncut, a %.2f point drop (the mask is %.1f%% of its texels)"
-                   % (cut, uncut, drop, share)))
-    checks.append(("an unmarked face is never cut", uncut > cut + MIN_DROP,
-                   "%.2f%% covered with the faces unmarked, against %.2f%% cut" % (uncut, cut)))
+                   "mean alpha %.2f against %.2f uncut, a %.2f point drop (%.2f%% of the frame against "
+                   "%.2f%%; the mask is %.1f%% of its texels)"
+                   % (cut_mean, uncut_mean, drop, cut_share, uncut_share, share)))
+    checks.append(("an unmarked face is never cut", uncut_mean > cut_mean + MIN_DROP,
+                   "mean alpha %.2f with the faces unmarked, against %.2f cut" % (uncut_mean, cut_mean)))
     if report is None:
         checks.append(("apply_cutout reports what it did", False, "it returned nothing"))
     else:
@@ -338,17 +365,17 @@ def main():
         say("SELFTEST all-white mask: the material draws %.2f%% of the plane" % white)
         say("SELFTEST all-black mask: the material draws %.2f%% of the plane" % black)
         return finish([
-            ("an all-white mask leaves the shell drawn", white > 50.0, "%.2f%% of the frame" % white),
-            ("an all-black mask draws nothing", black < 0.5, "%.2f%% of the frame" % black),
+            ("an all-white mask leaves the shell drawn", white[0] > 50.0, "%.2f%% of the frame" % white[0]),
+            ("an all-black mask draws nothing", black[0] < 0.5, "%.2f%% of the frame" % black[0]),
         ])
 
     checks = []
     white = material_fixture(shading, lambda: flat_mask(1.0))
     black = material_fixture(shading, lambda: flat_mask(0.0))
     checks.append(("the material's pipe responds to the mask",
-                   white is not None and black is not None and white > 50.0 and black < 0.5,
+                   white is not None and black is not None and white[0] > 50.0 and black[0] < 0.5 and white[1] > 50.0 and black[1] < 0.5,
                    "all-white draws %.2f%%, all-black draws %.2f%% of the plane"
-                   % (white if white is not None else -1.0, black if black is not None else -1.0)))
+                   % (white[0] if white is not None else -1.0, black[0] if black is not None else -1.0)))
 
     if not os.path.exists(MASK):
         checks.append(("the mask is there to sample", False, "missing: %s" % MASK))
@@ -362,3 +389,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
