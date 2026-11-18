@@ -16,13 +16,17 @@ whose exported set points somewhere the mesh's own normals do not, run the add-o
 and measure where the shell actually moved. The displacement attributable to the change must lie along the exported
 set; the control - the same fixture without the layer - must show the library's own behaviour.
 
-Three checks, and the third is the one that protects everything already shipping:
+Five checks, and the third is the one that protects everything already shipping:
 
 1. **with the set, the shell follows it** - the displacement the change adds is parallel to the exported directions;
 2. **a layer that is not a direction set is refused** - the vertex-colour pack that already lives in `UV3` is
    unsigned, and must not be mistaken for a direction set;
 3. **without the set, nothing moves** - a mesh with no `UV4` is wired to a byte-for-byte identical group, and the
-   library's own `Uma Outlines` is never modified (only a copy is).
+   library's own `Uma Outlines` is never modified (only a copy is);
+4. **the switch hands it back** - turning `Use Exported Outline Normals` off restores the library's displacement
+   exactly, which is what makes the whole mechanism reversible inside one file;
+5. **a model without the set says so** - the run prints one line naming `UV4` and the export flag that writes it,
+   so "this file never had the set" cannot be mistaken for "the switch is off".
 """
 import os
 import sys
@@ -224,6 +228,18 @@ def main():
                    switched_on and switched_off and restored,
                    "on: %s, off: %s, displacement back to the baseline: %s"
                    % (switched_on, switched_off, "identical" if restored else "DIFFERS")))
+
+    # 5: the fallback is not silent. A model exported without the fourth spare UV keeps the plain shell, and that
+    # looks entirely plausible - so a run has to be able to say which of the two it got. The user's own question was
+    # "will I be able to export a model with the outline normals written", asked after finding no layer and no word
+    # about it anywhere. This asserts the wording (it names the layer and the flag that writes it), because a gate
+    # cannot capture the print itself.
+    missing_line = shading.outline_direction_absence(fixture(shading, with_layer=False)[0])
+    present_line = shading.outline_direction_absence(fixture(shading, with_layer=True)[0])
+    checks.append(("a model without the set says so, and one with it does not",
+                   bool(missing_line) and shading.OUTLINE_NORMAL_LAYER in missing_line
+                   and "outline-normals" in missing_line and present_line is None,
+                   "without: %r; with: %r" % (missing_line, present_line)))
     return finish(checks)
 
 
