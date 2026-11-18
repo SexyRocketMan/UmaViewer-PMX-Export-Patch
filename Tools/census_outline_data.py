@@ -243,6 +243,79 @@ def outline_census():
     return 0 if not reading else 1
 
 
+def tangent_census(names=None):
+    """Is the `tangent` channel a tangent, or the outline's second normal set?
+
+    This is the measurement that settles it, and the one every earlier probe missed: they read `mesh.uvN` and counted
+    tangents without looking inside. A tangent basis is perpendicular to the vertex normal (`dot ~ 0`); a direction set
+    tracks it. Measured on the shipped Windows meshes: median `dot(normal, tangent)` is 1.000 on `M_Body`, 0.964 on
+    `M_Hair`, 0.848 on `M_Face`, with `|xyz| = 1.000` and `w = 1.0` - so the channel carries the outline normals the
+    `Outline` pass reads as `TANGENT0`, and PMX (which has no tangent channel) is why they never reach an export.
+    """
+    import math
+    # struct code + byte width per declared channel format (the FORMATS dict above is for printing)
+    WIDTHS = {0: ("f", 4), 1: ("e", 2), 2: ("B", 1), 3: ("b", 1), 4: ("H", 2), 5: ("h", 2),
+              6: ("B", 1), 7: ("b", 1), 8: ("H", 2), 9: ("h", 2), 10: ("I", 4), 11: ("i", 4)}
+    for name in names or ["3d/chara/body/bdy1030_00/pfb_bdy1030_00",
+                          "3d/chara/head/chr1030_00/pfb_chr1030_00"]:
+        print("%s" % name)
+        env = uma_game_assets.load(name)
+        for obj in env.objects:
+            if obj.type.name != 'Mesh':
+                continue
+            tree = obj.read_typetree()
+            data = tree.get("m_VertexData") or {}
+            blob = data.get("m_DataSize")
+            if isinstance(blob, list):
+                blob = bytes(blob)
+            count = data.get("m_VertexCount") or 0
+            channels = data.get("m_Channels") or []
+            strides, present = {}, {}
+            for index, channel in enumerate(channels):
+                if channel.get("dimension", 0) <= 0 or channel.get("format", -1) < 0:
+                    continue
+                present[index] = channel
+                _, width = WIDTHS[channel["format"]]
+                stream = channel.get("stream", 0)
+                strides[stream] = max(strides.get(stream, 0),
+                                      channel["offset"] + width * channel["dimension"])
+            starts, cursor = {}, 0
+            for stream in sorted(strides):
+                starts[stream] = cursor
+                cursor = ((cursor + strides[stream] * count + 15) & ~15)     # Unity pads streams to 16 bytes
+            if 1 not in present or 2 not in present:
+                continue
+
+            def read(index):
+                channel = present[index]
+                fmt, width = WIDTHS[channel["format"]]
+                dimension = channel["dimension"]
+                stream = channel.get("stream", 0)
+                values = []
+                for vertex in range(count):
+                    base = starts[stream] + vertex * strides[stream] + channel["offset"]
+                    values.append(struct.unpack_from("<%d%s" % (dimension, fmt), blob, base))
+                return values
+
+            dots, lengths, signs = [], [], []
+            for normal, tangent in zip(read(1), read(2)):
+                length = math.sqrt(sum(component * component for component in tangent[:3])) or 1.0
+                lengths.append(length)
+                signs.append(tangent[3])
+                unit_normal = math.sqrt(sum(component * component for component in normal)) or 1.0
+                dots.append(sum(a * b for a, b in zip([c / unit_normal for c in normal],
+                                                      [c / length for c in tangent[:3]])))
+            dots.sort()
+            near = sum(1 for dot in dots if dot > 0.95) / len(dots)
+            perpendicular = sum(1 for dot in dots if abs(dot) < 0.2) / len(dots)
+            print("   %-16r %d verts | dot(normal,tangent) min %.3f median %.3f max %.3f"
+                  % (tree.get("m_Name"), count, dots[0], dots[len(dots) // 2], dots[-1]))
+            print("        %.1f%% within 18deg of the normal, %.1f%% near perpendicular; |xyz| %.3f..%.3f, w=%s"
+                  % (100.0 * near, 100.0 * perpendicular, min(lengths), max(lengths),
+                     sorted({round(sign, 3) for sign in signs})[:4]))
+    return 0
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "shaders"
     rest = sys.argv[2:]
@@ -254,6 +327,8 @@ def main():
                       % (item["index"], item["name"], item["lightmode"], item["culling"],
                          CULLING.get(item["culling"], "?"), item["ztest"], item["offset"]))
         return 0
+    if mode == "tangents":
+        return tangent_census(rest)
     if mode == "outline":
         return outline_census()
     if mode == "shaders":
@@ -273,5 +348,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
 
 

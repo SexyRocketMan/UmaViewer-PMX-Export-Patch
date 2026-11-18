@@ -50,7 +50,7 @@ they measured. Research tools rather than part of any export, and all of them ar
 | `uma_story_dump.py` | Opens one story timeline bundle and prints the lines it carries. Needs `UnityPy` (`pip install UnityPy`); the viewer itself needs nothing extra, it reads these with the game's own classes. |
 | `cri_utf.py` | Minimal CRI `@UTF` table reader, used by the two CRI probes above. |
 | `uma_game_assets.py` | The library those probes use, in one place: decrypt a game bundle (the viewer's own XOR scheme, key out of `Config.json`) and hand it to `UnityPy`, and resolve an asset name to its file through `meta_plain.sqlite`. Its docstring says how to refresh that database after a game update (`Sqlite3MC.DecryptDbToPlainFile`, cipher 3). |
-| `census_outline_data.py` | What the game's own data says about the outline. `passes` lists a shader's passes with their culling; `shaders` reads every compiled vertex program's **input signature** out of the DXBC bytecode; `meshes` reads each mesh's declared vertex layout at full channel width. This is how "there is no outline normal set in a spare UV channel" was settled rather than argued: no character shader's vertex stage reads one, and no mesh carries one. |
+| `census_outline_data.py` | What the game's own data says about the outline. `passes` lists a shader's passes with their culling; `shaders` reads every compiled vertex program's **input signature** out of the DXBC bytecode; `meshes` reads each mesh's declared vertex layout at full channel width. `tangents` is the one that matters most: it decodes the vertex buffer and asks whether the `tangent` channel is a tangent (`dot(normal, tangent)` ~ 0) or a direction set (~ 1). It is ~ 1 - the outline normals live there, the `Outline` pass reads them as `TANGENT0`, and PMX has no tangent channel to carry them out. |
 
 ```powershell
 python Tools/uma_transcript_survey.py           # coverage per sound family
@@ -197,6 +197,7 @@ The verification, rendering and game-data-research scripts this fork was built w
 shading A/B renders, the end-to-end workflow script, the game's-own-shader workbench - live outside the project, in
 the companion `UmaViewer-DevTools` directory, so a shipped checkout does not carry them. Its `README.md` holds the
 measurements behind the claims in [`../README.md`](../README.md) and [`../docs`](../docs).
+
 
 
 
