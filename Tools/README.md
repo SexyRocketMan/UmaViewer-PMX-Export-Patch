@@ -20,7 +20,7 @@ and what the errors mean. This file is only the map.
 | `label_review.py` | Labels for the prop panel: `prepare` crops a dump's previews to 128 px and writes `cards.json`, `serve` opens a review page (queues for unedited/unclear/no-group/low-confidence, keyboard walk, an editor, atomic saves with backups and an edit log), and `query` runs the same weighted matcher without a browser - `python Tools/label_review.py query --dump D:/props "taiki gun"`. |
 | `merge_labels.py` | Joins label batches into one `labels.json`, later files winning so an overrides file repairs a slice without editing it: reports coverage against `cards.json`, unknown ids, missing fields, and group spellings that drifted off the vocabulary. `python Tools/merge_labels.py --cards D:/props/review/cards.json --out D:/props/labels.json part1.json part2.json`. |
 | `headless_export.ps1 -DumpProps` | Dumps every prop as its own folder with its own textures, plus an `index.json` (name, family, paths, bytes, bones, hand bones, bounds). The pack a web viewer or a picker reads - see [`../docs/PROP_DUMP.md`](../docs/PROP_DUMP.md). |
-| `UmaPlayerBuild.BuildWindows` (`Assets/Editor/`) | Builds the viewer as a Windows player, and the player is itself the CLI: `UmaViewer.exe --char 1001 --out x.pmx` runs the same jobs with no Unity installed. See [`../docs/CLI.md`](../docs/CLI.md#running-from-the-built-viewer). |
+| `UmaPlayerBuild.BuildWindows` (`Assets/Editor/`) | Builds the viewer as a Windows player, and the player is itself the CLI: `AgemaViewer.exe --char 1001 --out x.pmx` runs the same jobs with no Unity installed. See [`../docs/CLI.md`](../docs/CLI.md#running-from-the-built-viewer). |
 | `mp3_transcript.py` | Reads the transcript an exported mp3 carries in its ID3 tag - title, speaker, story, full text - and exits non-zero when a file has none. Standard library only, so it doubles as the check that an export was tagged. |
 
 The two inspectors are PEP-723 scripts with no dependencies, so `uv run` needs nothing installed:
@@ -49,6 +49,8 @@ they measured. Research tools rather than part of any export, and all of them ar
 | `uma_transcript_survey.py` | Walks every sound asset, resolves each clip's cue name through the sibling `.acb`, and reports how many clips the master data can put a line of text on. Also holds the acb cue walk (`Acb`) the survey and the story probe share. |
 | `uma_story_dump.py` | Opens one story timeline bundle and prints the lines it carries. Needs `UnityPy` (`pip install UnityPy`); the viewer itself needs nothing extra, it reads these with the game's own classes. |
 | `cri_utf.py` | Minimal CRI `@UTF` table reader, used by the two CRI probes above. |
+| `uma_game_assets.py` | The library those probes use, in one place: decrypt a game bundle (the viewer's own XOR scheme, key out of `Config.json`) and hand it to `UnityPy`, and resolve an asset name to its file through `meta_plain.sqlite`. Its docstring says how to refresh that database after a game update (`Sqlite3MC.DecryptDbToPlainFile`, cipher 3). |
+| `census_outline_data.py` | What the game's own data says about the outline. `passes` lists a shader's passes with their culling; `shaders` reads every compiled vertex program's **input signature** out of the DXBC bytecode; `meshes` reads each mesh's declared vertex layout at full channel width. This is how "there is no outline normal set in a spare UV channel" was settled rather than argued: no character shader's vertex stage reads one, and no mesh carries one. |
 
 ```powershell
 python Tools/uma_transcript_survey.py           # coverage per sound family
@@ -112,6 +114,25 @@ console and obvious in a picture. These two turn a run into something that can b
 Fixtures can also come from a JSON manifest (`--fixtures manifest.json`), which is the shape a test dataset should
 take: `{"title": ..., "fixtures": [{"label": ..., "pmx": ...}]}`.
 
+## Viewer-side checks
+
+These run against the viewer itself rather than against an exported file, and both are driven by a probe the
+viewer prints - a log line, not a picture.
+
+| File | What it does |
+|---|---|
+| `verify_keybinds.ps1` | The keybind gate: writes a probe `Config.json` beside the player (rebound keys, an unknown action, an unknown key), runs it with `UMA_SHORTCUT_PROBE=1`, and asserts the binding log and the context decisions - the file's keys are bound, both bad entries are reported, and every binding is suspended in pose mode. See [`../docs/KEYBINDS.md`](../docs/KEYBINDS.md). |
+| `verify_hide_ui.py` | The recorder gate: `UMA_HIDEUI_PROBE=1` starts two identical counters either side of the UI boundary, hides `Canvas/UI` (what the **Hide UI** button does) and reports them - measured **0** ticks on the UI-tree host against 3 on `ViewerMain`, which is why the recorders were moved off the UI tree. Also checks statically that both recorders start through `Host` and restore their state in a `finally`, and that the PNG sequence asks for its folder. See [`../docs/SCREENSHOTS.md`](../docs/SCREENSHOTS.md). |
+| `verify_pose_props.py` | The pose-mode gate: reads a `-umaScanProps` log (the same `UmaViewerBuilder.LoadProp` call the prop panel makes) and asserts that every prop carries exactly one object handle plus **one bone handle per bone its skins name**, that every handle is on the `UIHandle` layer - the only layer the gizmo's `selectionMask` contains, so a handle one layer off is invisible *and* unpickable - and that no scene carries any. `--selftest` proves the gate fails on each breakage without an editor boot. See [`../docs/POSE_PROPS.md`](../docs/POSE_PROPS.md). |
+| `verify_pose_mode.py` | The pose-mode round trip: runs the viewer with `UMA_POSE_PROBE=1` (which makes it drive pose mode itself - a batch run has no mouse) and asserts that entering pose mode moves nothing, that the clip resumes after leaving (so a held pose is not silently pinning the animation), that re-entering keeps the pose it left (including in the same frame), that the animator ends up off while posing and on outside it, that the gizmo drops its target when the mode ends, and - statically - that the scene's `changeModeHotkey` is not a key `ActionKey` takes. `--selftest` runs nine synthetic logs. See [`../docs/POSE_MODE.md`](../docs/POSE_MODE.md). |
+| `verify_race_bib.py` | The shared-outfit gate: exports Race Shorts (`0001_00_01`) twice with `--bib-colour`/`--bib-number` and requires **byte-identical** files - the game picks the bib colour and number at random per load, so before this the same command wrote a different file every run - then reads the material comment back for the `zekken=` token and the variant it claims. `--selftest` runs five synthetic cases. See [`../docs/RACE_COSTUMES.md`](../docs/RACE_COSTUMES.md). |
+
+```powershell
+python Tools/verify_pose_props.py --selftest                      # no editor needed
+python Tools/verify_pose_props.py --scan                          # one editor boot
+python Tools/verify_pose_props.py --log Logs/headless_export_*.log
+```
+
 ## Blender-side add-on checks
 
 | File | What it does |
@@ -121,7 +142,6 @@ take: `{"title": ..., "fixtures": [{"label": ..., "pmx": ...}]}`.
 | `verify_physics_panel.py` | The damped-track toggles and the Morphs panel, which had two silent defects: the toggle getter returned from inside its `for bone_name` loop (so it only ever looked at the first bone), and `uma.build_morph_drivers` was drawn by no panel while the Morphs panel told the user to run it. Checks every toggle on both directions, that a second press stacks nothing, that a bone list whose first entry is missing still finds a constraint further down, and records the Morphs panel's layout calls to prove the operator row is drawn. Exit 1 on a failure. |
 | `verify_shader_library.py` | The shading-library gate, added when the rain (wet) and dirt feature came back out in add-on 2.36.0. Asks the four questions whose answers were all "no" before: no weather-named node in either shipped `.blend` (`Wet … Map`, `Dry/Wet…`, `Dirt Map`, `Dirt …`), no `Dirt Map`/`Dirt`/`Dirt Tint` socket on any group, no `Wet & Dirt` section in either manifest, and **every node a manifest names exists in the library it ships with** (the check that catches one edited without the other - which is how the recorded sha256 in `umashader-0.2.6.json` went stale) - plus that `Umashader` no longer drives the two tokens and `MorphDrivers` lists them as pending. The sixth asks whether either library is stamped newer than the floor `blender_manifest.toml` declares - a `.blend` carries the Blender that saved it, 4.2 refuses a 5.x stamp outright and 4.5 opens one but rewrites it on save, so a library saved above the floor quietly raises what the add-on needs. Red on the 2.35.42 tree on 5 of its 6 checks (that tree claims `4.2.0` while its libraries are stamped 5.2); `--selftest` tampers with the data and requires each check to go red. See [`../docs/REGRESSIONS.md`](../docs/REGRESSIONS.md) and [`../docs/PMX_EXTENSIONS.md`](../docs/PMX_EXTENSIONS.md#the-texture-variants). |
 | `strip_shader_weather.py` | What removed it, kept because the reason it exists is still the reason: the feature was *iterated* rather than added, so all 28 of its commits conflict against today's tree and `git revert` cannot express the removal. This strips by name and splices each MIX to its pass-through input (at rest the driving property is 0, so the mix is the identity), collapsing only the reroute chains whose whole boundary is a single source - a blanket collapse was measured removing 92 nodes file-wide, including ones the pre-feature library had. Refuses, rather than guesses, when a mix has no single surviving colour input. Measured: 18 nodes out of `Umashaders-0.2.6.blend` and 35 out of `SporkShaders.blend`, 20 splices, and afterwards the 0.2.6 group is link-for-link identical to its pre-feature state (`7b0befe^`: 234 links, 27 interface inputs). `--write` saves in place; without it, it only measures. |
-| `verify_shading_settings.py` | What a Shading run is allowed to change: the look, never how a material is drawn. Shades a model twice with the add-on and asserts that every copy keeps the `blend_method` / `surface_render_method` / `use_backface_culling` / `show_transparent_back` of the material it replaced, that a decal copy is still see-through, that every copy the add-on made leaves an image node active (Solid view's "Texture" colour draws the active node, and none was set - 0 of 88 copies), and that a second run moves none of it. Red on the tree before 2.36.1 with 17 + 69 failures; `--selftest` carries each defect. See [`../docs/REGRESSIONS.md`](../docs/REGRESSIONS.md). |
 
 ## Blender-side eye controls
 
@@ -167,7 +187,7 @@ mirror step has to do, the model that exposed it, and the measurement either sid
 A **Unity editor** (2022.3.62f1 or another 2022.3.x) and **the project source**: the runner is
 `Assets/Scripts/Cli/UmaHeadlessExport.cs`, which the wrapper reaches through the editor entry point
 (`-batchmode -executeMethod UmaHeadlessExport.Run`). It is runtime code, not editor code, so a **built player is
-itself the CLI** - `UmaViewer.exe --char 1001 --out x.pmx` runs the same job with no Unity installed, which is what
+itself the CLI** - `AgemaViewer.exe --char 1001 --out x.pmx` runs the same job with no Unity installed, which is what
 `BuildDev/uma-cli/` and the released zips contain. Close the editor first when going through Unity: batch mode
 refuses to start while the project is open elsewhere. [`../docs/CLI.md`](../docs/CLI.md) has both paths.
 
