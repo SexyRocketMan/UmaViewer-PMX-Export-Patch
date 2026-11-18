@@ -1,0 +1,21 @@
+group 'Uma Outlines.001 [tex_bdy1030_00_base.png #27]' (82 nodes, 98 links)
+  the offset is 'Vector Math.008' (ShaderNodeVectorMath, ADD)
+
+as the add-on leaves it:
+  baseline                                             verts  6375, moving  85.2%, mean|d| 0.002710, max 0.003434, coherence 0.917, cos(normal) -0.003, cos(view) +0.901
+
+cutting the sum's inputs, one at a time:
+  (the add's first slot: removed 1 link(s) into 'Vector Math.008' slot 0: [('Vector Math.009', 'Vector')])
+  without the add's first slot                         verts  6375, moving  85.2%, mean|d| 0.002668, max 0.003250, coherence 0.920, cos(normal) -0.024, cos(view) +0.928
+      -> mean |d| 98.5% of the baseline
+  (the add's second slot: removed 1 link(s) into 'Vector Math.008' slot 1: [('Vector Math.005', 'Vector')])
+  without the add's second slot                        verts  6375, moving  85.2%, mean|d| 0.000596, max 0.000700, coherence 0.999, cos(normal) +0.087, cos(view) -0.038
+      -> mean |d| 22.0% of the baseline
+
+zeroing the width attribute's green channel (the only thing the library reads as a direction):
+  green = 0 everywhere                                 -> 6375 shell verts, none move
+  green restored                                       verts  6375, moving  85.2%, mean|d| 0.002710, max 0.003434, coherence 0.917, cos(normal) -0.003, cos(view) +0.901
+
+the camera's part: the same shell with the group's Camera input unset
+  Camera = None                                        verts  6375, moving  85.2%, mean|d| 0.002710, max 0.003434, coherence 0.917, cos(normal) -0.003, cos(view) +0.901
+  Camera restored                                      verts  6375, moving  85.2%, mean|d| 0.002710, max 0.003434, coherence 0.917, cos(normal) -0.003, cos(view) +0.901

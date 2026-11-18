@@ -1,0 +1,62 @@
+the offset branch, walking upstream from 'Set Position.001':
+Set Position.001               GeometryNodeSetPosition            .Geometry  <- Merge by Distance.Geometry
+  Merge by Distance              GeometryNodeMergeByDistance        .Geometry  <- Delete Geometry.Geometry
+    Delete Geometry                GeometryNodeDeleteGeometry         .Geometry  <- Reroute.005.Output
+      Reroute.005                    NodeReroute                        .Input  <- Reroute.001.Output
+        Reroute.001                    NodeReroute                        .Input  <- Join Geometry.001.Geometry
+          Join Geometry.001              GeometryNodeJoinGeometry           .Geometry  <- Object Info.002.Geometry
+            Object Info.002                GeometryNodeObjectInfo             .Object  <- Group Input.016.Face
+          Join Geometry.001              GeometryNodeJoinGeometry           .Geometry  <- Reroute.002.Output
+            Reroute.002                    NodeReroute                        .Input  <- Group Input.001.Geometry
+    Delete Geometry                GeometryNodeDeleteGeometry         .Selection  <- Boolean Math.004.Boolean
+  Merge by Distance              GeometryNodeMergeByDistance        .Selection  <- Boolean Math.006.Boolean
+    Boolean Math.006               FunctionNodeBooleanMath            .Boolean  <- Group Input.015.Only Depth Offset
+Set Position.001               GeometryNodeSetPosition            .Offset  <- Vector Math.008.Vector
+  Vector Math.008                ShaderNodeVectorMath               .Vector  <- Vector Math.009.Vector
+    Vector Math.009                ShaderNodeVectorMath               .Vector  <- Boolean Math.001.Boolean
+      Boolean Math.001               FunctionNodeBooleanMath            .Boolean  <- Group Input.008.Only Depth Offset
+    Vector Math.009                ShaderNodeVectorMath               .Vector  <- Vector Math.001.Vector
+      Vector Math.001                ShaderNodeVectorMath               .Vector  <- Vector Math.002.Vector
+        Vector Math.002                ShaderNodeVectorMath               .Vector  <- UMA_OutlineNormals Switch.Output
+          UMA_OutlineNormals Switch      GeometryNodeSwitch                 .Switch  <- Group Input.003.Use Exported Outline Normals
+          UMA_OutlineNormals Switch      GeometryNodeSwitch                 .False  <- Normal.Normal
+          UMA_OutlineNormals Switch      GeometryNodeSwitch                 .True  <- UMA_OutlineNormals Normalised.Vector
+            UMA_OutlineNormals Normalised  ShaderNodeVectorMath               .Vector  <- UMA_OutlineNormals Vector.Vector
+              UMA_OutlineNormals Vector      ShaderNodeCombineXYZ               .X  <- UMA_OutlineNormals Negate X.Value
+                UMA_OutlineNormals Negate X    ShaderNodeMath                     .Value  <- UMA_OutlineNormals Separate XY.X
+              UMA_OutlineNormals Vector      ShaderNodeCombineXYZ               .Y  <- UMA_OutlineNormals Negate Z.Value
+                UMA_OutlineNormals Negate Z    ShaderNodeMath                     .Value  <- UMA_OutlineNormals Separate.X
+              UMA_OutlineNormals Vector      ShaderNodeCombineXYZ               .Z  <- UMA_OutlineNormals Separate XY.Y
+                UMA_OutlineNormals Separate XY ShaderNodeSeparateXYZ              .Vector  <- UMA_OutlineNormals XY.Attribute
+        Vector Math.002                ShaderNodeVectorMath               .Vector  <- Value.Value
+      Vector Math.001                ShaderNodeVectorMath               .Vector  <- Combine XYZ.Vector
+        Combine XYZ                    ShaderNodeCombineXYZ               .X  <- Reroute.004.Output
+          Reroute.004                    NodeReroute                        .Input  <- Math.003.Value
+            Math.003                       ShaderNodeMath                     .Value  <- Math.002.Value
+              Math.002                       ShaderNodeMath                     .Value  <- Math.001.Value
+                Math.001                       ShaderNodeMath                     .Value  <- Combine Color.Color
+                Math.001                       ShaderNodeMath                     .Value  <- Group Input.003.Thickness
+              Math.002                       ShaderNodeMath                     .Value  <- Group Input.003.Thickness
+        Combine XYZ                    ShaderNodeCombineXYZ               .Y  <- Reroute.004.Output
+        Combine XYZ                    ShaderNodeCombineXYZ               .Z  <- Reroute.004.Output
+  Vector Math.008                ShaderNodeVectorMath               .Vector  <- Vector Math.005.Vector
+    Vector Math.005                ShaderNodeVectorMath               .Vector  <- Vector Math.007.Vector
+      Vector Math.007                ShaderNodeVectorMath               .Vector  <- Vector Math.004.Vector
+        Vector Math.004                ShaderNodeVectorMath               .Vector  <- Position.002.Position
+        Vector Math.004                ShaderNodeVectorMath               .Vector  <- Object Info.Location
+          Object Info                    GeometryNodeObjectInfo             .Object  <- Group Input.004.Camera
+    Vector Math.005                ShaderNodeVectorMath               .Vector  <- Combine XYZ.001.Vector
+      Combine XYZ.001                ShaderNodeCombineXYZ               .X  <- Reroute.003.Output
+        Reroute.003                    NodeReroute                        .Input  <- Math.006.Value
+          Math.006                       ShaderNodeMath                     .Value  <- Separate Color.001.Green
+            Separate Color.001             FunctionNodeSeparateColor          .Color  <- Named Attribute.Attribute
+          Math.006                       ShaderNodeMath                     .Value  <- Math.007.Value
+            Math.007                       ShaderNodeMath                     .Value  <- Group Input.006.Depth Offset
+      Combine XYZ.001                ShaderNodeCombineXYZ               .Y  <- Reroute.003.Output
+      Combine XYZ.001                ShaderNodeCombineXYZ               .Z  <- Reroute.003.Output
+
+the group's output: 6376 vertices, 15459 faces (the base mesh is 10443 vertices, 21890 faces)
+  slot 27 'Uma Outline Material.001 [tex_bdy1030_00_base.png]' 15459 faces
+
+shell faces on the base mesh: 0; of those, faces with zero width on every corner: 0 (0.0%)
+faces with *some* zero-width corners (the ones that stretch): 0 (0.0%)

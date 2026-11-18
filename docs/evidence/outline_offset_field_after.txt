@@ -1,0 +1,20 @@
+group 'Uma Outlines.001 [tex_bdy1030_00_base.png #27]', 92 nodes
+our nodes: ['UMA_OutlineNormals XY', 'UMA_OutlineNormals Z', 'UMA_OutlineNormals Separate', 'UMA_OutlineNormals Vector', 'UMA_OutlineNormals Separate XY', 'UMA_OutlineNormals Negate X', 'UMA_OutlineNormals Negate Z', 'UMA_OutlineNormals Normalised', 'UMA_OutlineNormals Switch', 'UMA_OutlineNormals Width', 'UMA_OutlineNormals Width Separate', 'UMA_OutlineNormals Thickness', 'UMA_OutlineNormals Offset Scale', 'UMA_OutlineNormals Offset Distance', 'UMA_OutlineNormals Offset', 'UMA_OutlineNormals Offset Switch', 'UMA_OutlineNormals Drop Empty', 'UMA_OutlineNormals No Width', 'UMA_OutlineNormals Drop Gate']
+evaluated 6050 vertices, 5433 of them away from the surface
+mean unit vector (-0.001, -0.055, +0.059), |mean| 0.081
+mean |d| 0.003326, min 0.000300, max 0.003413
+
+  mean cosine to vertex normal          +0.860
+  mean cosine to exported set           +0.961
+  mean cosine to outward from origin    +0.104
+  mean cosine to view ray               +0.045
+
+  width of the displaced vertices: mean 0.3198; |d| / width mean 0.01037 (the offset constant would be Thickness x scale = 0.01050)
+  correlation between width and |d|: +0.698
+
+  most common displacement directions:
+    (+0.18, -0.71, +0.68) x 10
+    (+0.75, +0.62, -0.21) x 7
+    (-0.76, -0.55, +0.35) x 6
+    (+0.64, +0.04, +0.77) x 4
+    (-0.00, +0.91, +0.41) x 4

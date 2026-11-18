@@ -1,0 +1,19 @@
+uv layers: ['UVMap', 'UV1', 'UV2', 'UV3', 'UV4', '_UV2', '_UV3', '_UV4']
+attributes named like UV4: [('UV4', 'CORNER', 'FLOAT2'), ('_UV4', 'CORNER', 'FLOAT2')]
+
+UV4 as imported: x in [-1.000, 1.000] mean 0.007; y in [-1.000, 1.000] mean -0.035
+_UV4 as imported: x in [-1.000, 1.000] mean 0.056
+share of vertices whose UV4 is exactly (0, 1): 0.0%
+
+  (-x, -z, y)  what the add-on builds    non-zero on  99.7%, mean cosine to the vertex normal +0.740
+  (-x, y, z)   no V flip                 non-zero on  99.7%, mean cosine to the vertex normal +0.241
+
+evaluated uv layers: ['UVMap', 'UV1', 'UV2', 'UV3', 'UV4', '_UV2', '_UV3', '_UV4']
+
+vertex   UV4 (x, y)        _UV4.x   mapped (-x, -z, y)      the shell moved        |d|
+    870   (-0.736, +0.653)   +0.180    (+0.74, -0.18, +0.65)   (+0.00, +0.00, +1.00)   0.00341
+   1740   (+0.651, +0.366)   +0.665    (-0.65, -0.67, +0.37)   (+0.00, +0.00, +1.00)   0.00341
+   3480   (-0.122, +0.442)   +0.889    (+0.12, -0.89, +0.44)   (+0.00, +0.00, +1.00)   0.00341
+   4350   (+0.147, +0.215)   -0.966    (-0.15, +0.97, +0.21)   (+0.00, -0.00, +1.00)   0.00341
+   5220   (-0.528, +0.217)   +0.821    (+0.53, -0.82, +0.22)   (-0.00, +0.00, +1.00)   0.00341
+   7830   (+0.391, +0.085)   -0.916    (-0.39, +0.92, +0.08)   (+0.00, +0.00, +1.00)   0.00341

@@ -1,0 +1,224 @@
+==============================================================================================================
+THE GROUP: 'Uma Outlines.001 [tex_bdy1030_00_base.png #27]' - 82 nodes, 98 links
+==============================================================================================================
+interface (what a modifier can drive):
+  'Geometry'                               Input_0      NodeSocketGeometry       default='VALUE'      now='<KeyError>'
+  'Thickness'                              Input_11     NodeSocketFloat          default=0.3499999940395355 now=0.35
+  'Camera'                                 Input_13     NodeSocketObject         default=None         now=bpy.data.objects['Camera']
+  'Depth Offset'                           Input_15     NodeSocketFloat          default=1.0          now=0.1
+  'Outline Material'                       Input_18     NodeSocketMaterial       default=bpy.data.materials['Uma Outline Material.002'] now=bpy.data.materials['Uma Outline Material.001']
+  'Enable Distance Scaling'                Input_14     NodeSocketBool           default=False        now=False
+  'Enable Distance Clamp'                  Input_19     NodeSocketBool           default=False        now=False
+  'Min Distance Size'                      Input_20     NodeSocketFloat          default=0.0          now=0.0
+  'Max Distance Size'                      Input_21     NodeSocketFloat          default=10.0         now=10.0
+  'Only Depth Offset'                      Input_22     NodeSocketBool           default=False        now=False
+  'Face'                                   Input_24     NodeSocketObject         default=None         now=None
+  'Value'                                  Input_26     NodeSocketBool           default=False        now=False
+  'Cut Shell At Material Cutouts'          Socket_0     NodeSocketBool           default=True         now=True
+  'Use Exported Outline Normals'           Socket_1     NodeSocketBool           default=True         now=True
+
+nodes:
+  'Object Info.001'                  GeometryNodeObjectInfo               transform_space=RELATIVE; As Instance=False
+  'Value.001'                        ShaderNodeValue                      
+  'Vector Math.006'                  ShaderNodeVectorMath                 operation=DISTANCE; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Math.003'                         ShaderNodeMath                       operation=MULTIPLY; Value=1; Value=0.5
+  'Math.002'                         ShaderNodeMath                       operation=ADD; Value=0.5
+  'Combine XYZ'                      ShaderNodeCombineXYZ                 
+  'Mix.001'                          ShaderNodeMix                        data_type=RGBA; Factor=(0.500, 0.500, 0.500); A=0; B=0; A=(0.000, 0.000, 0.000); B=(0.000, 0.000, 0.000); A=(0.000, 0.000, 0.000); B=(0.000, 0.000, 0.000)
+  'Math.001'                         ShaderNodeMath                       operation=MULTIPLY; Value=0.5
+  'Group Input.003'                  NodeGroupInput                       
+  'Group Input.010'                  NodeGroupInput                       
+  'Group Input.005'                  NodeGroupInput                       
+  'Group Input'                      NodeGroupInput                       
+  'Mix.002'                          ShaderNodeMix                        data_type=RGBA; Factor=(0.500, 0.500, 0.500); A=0; B=0; A=(0.000, 0.000, 0.000); B=(0.000, 0.000, 0.000); A=(0.000, 0.000, 0.000); B=(0.000, 0.000, 0.000)
+  'Clamp'                            ShaderNodeClamp                      
+  'Group Input.009'                  NodeGroupInput                       
+  'Position'                         GeometryNodeInputPosition            
+  'Vector Math.001'                  ShaderNodeVectorMath                 operation=MULTIPLY; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Vector Math.002'                  ShaderNodeVectorMath                 operation=MULTIPLY; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Normal'                           GeometryNodeInputNormal              
+  'Boolean Math.001'                 FunctionNodeBooleanMath              operation=NOT
+  'Flip Faces'                       GeometryNodeFlipFaces                
+  'Set Material'                     GeometryNodeSetMaterial              
+  'Group Input.012'                  NodeGroupInput                       
+  'Boolean Math.002'                 FunctionNodeBooleanMath              operation=NOT
+  'Group Output'                     NodeGroupOutput                      
+  'Group Input.007'                  NodeGroupInput                       
+  'Vector Math.008'                  ShaderNodeVectorMath                 operation=ADD; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Vector Math.009'                  ShaderNodeVectorMath                 operation=MULTIPLY; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Viewer.001'                       GeometryNodeViewer                   domain=POINT; Value=0
+  'Join Geometry'                    GeometryNodeJoinGeometry             
+  'Reroute.008'                      NodeReroute                          
+  'Set Position.001'                 GeometryNodeSetPosition              Selection=True; Position=(0.000, 0.000, 0.000)
+  'Group Input.008'                  NodeGroupInput                       
+  'Position.002'                     GeometryNodeInputPosition            
+  'Combine XYZ.001'                  ShaderNodeCombineXYZ                 
+  'Reroute.003'                      NodeReroute                          
+  'Math.006'                         ShaderNodeMath                       operation=MULTIPLY; Value=0.5
+  'Group Input.006'                  NodeGroupInput                       
+  'Vector Math.004'                  ShaderNodeVectorMath                 operation=SUBTRACT; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Group Input.004'                  NodeGroupInput                       
+  'Vector Math.005'                  ShaderNodeVectorMath                 operation=MULTIPLY; Vector=(0.000, 0.000, 0.000); Scale=1
+  'Vector Math.007'                  ShaderNodeVectorMath                 operation=NORMALIZE; Vector=(0.000, 0.000, 0.000); Vector=(0.000, 0.000, 0.000); Scale=1
+  'Delete Geometry'                  GeometryNodeDeleteGeometry           mode=ALL; domain=POINT
+  'Reroute.005'                      NodeReroute                          
+  'Reroute'                          NodeReroute                          
+  'Delete Geometry.001'              GeometryNodeDeleteGeometry           mode=ALL; domain=POINT
+  'Group Input.014'                  NodeGroupInput                       
+  'Geometry to Instance'             GeometryNodeGeometryToInstance       
+  'Reroute.001'                      NodeReroute                          
+  'Join Geometry.001'                GeometryNodeJoinGeometry             
+  'Reroute.002'                      NodeReroute                          
+  'Reroute.006'                      NodeReroute                          
+  'Object Info.002'                  GeometryNodeObjectInfo               transform_space=RELATIVE; As Instance=False
+  'Group Input.016'                  NodeGroupInput                       
+  'Group Input.001'                  NodeGroupInput                       
+  'Boolean Math.006'                 FunctionNodeBooleanMath              operation=NOT
+  'Merge by Distance'                GeometryNodeMergeByDistance          Mode='All'; Distance=0.0001
+  'Group Input.015'                  NodeGroupInput                       
+  'Value'                            ShaderNodeValue                      
+  'Boolean Math.004'                 FunctionNodeBooleanMath              operation=NOT; Boolean=True
+  'Object Info'                      GeometryNodeObjectInfo               transform_space=RELATIVE; As Instance=False
+  'Math.007'                         ShaderNodeMath                       operation=DIVIDE; Value=10; Value=0.5
+  'Separate Color.001'               FunctionNodeSeparateColor            mode=RGB
+  'Reroute.004'                      NodeReroute                          
+  'Named Attribute'                  GeometryNodeInputNamedAttribute      data_type=FLOAT_VECTOR; Name='UMA_OutlineWidth'
+  'Separate Color'                   FunctionNodeSeparateColor            mode=RGB
+  'Separate Color.002'               FunctionNodeSeparateColor            mode=RGB
+  'Combine Color'                    FunctionNodeCombineColor             mode=RGB
+  'Separate Color.003'               FunctionNodeSeparateColor            mode=RGB
+  'Separate Color.004'               FunctionNodeSeparateColor            mode=RGB
+  'Combine Color.001'                FunctionNodeCombineColor             mode=RGB
+  'UMA_Cutout Slot'                  GeometryNodeSetMaterialIndex         Material Index=27
+  'UMA_Cutout Note'                  NodeFrame                            
+  'UMA_OutlineNormals XY'            GeometryNodeInputNamedAttribute      data_type=FLOAT_VECTOR; Name='UMA_OutlineWidth'
+  'UMA_OutlineNormals Z'             GeometryNodeInputNamedAttribute      data_type=FLOAT_VECTOR; Name='UMA_OutlineWidth'
+  'UMA_OutlineNormals Separate'      ShaderNodeSeparateXYZ                
+  'UMA_OutlineNormals Vector'        ShaderNodeCombineXYZ                 
+  'UMA_OutlineNormals Separate XY'   ShaderNodeSeparateXYZ                
+  'UMA_OutlineNormals Negate X'      ShaderNodeMath                       operation=MULTIPLY; Value=-1; Value=0.5
+  'UMA_OutlineNormals Negate Z'      ShaderNodeMath                       operation=MULTIPLY; Value=-1; Value=0.5
+  'UMA_OutlineNormals Normalised'    ShaderNodeVectorMath                 operation=NORMALIZE; Vector=(0.000, 0.000, 0.000); Vector=(0.000, 0.000, 0.000); Scale=1
+  'UMA_OutlineNormals Switch'        GeometryNodeSwitch                   
+
+links:
+  Set Material                     Geometry               -> Flip Faces                       Mesh
+  Vector Math.002                  Vector                 -> Vector Math.001                  Vector
+  Value                            Value                  -> Vector Math.002                  Vector
+  Set Position.001                 Geometry               -> Set Material                     Geometry
+  Group Input.004                  Camera                 -> Object Info                      Object
+  Object Info                      Location               -> Vector Math.004                  Vector
+  Group Input.007                  Outline Material       -> Set Material                     Material
+  Reroute.005                      Output                 -> Delete Geometry                  Geometry
+  Math.001                         Value                  -> Math.002                         Value
+  Math.002                         Value                  -> Math.003                         Value
+  Reroute.004                      Output                 -> Combine XYZ                      Z
+  Reroute.004                      Output                 -> Combine XYZ                      Y
+  Reroute.004                      Output                 -> Combine XYZ                      X
+  Combine XYZ                      Vector                 -> Vector Math.001                  Vector
+  Group Input.003                  Thickness              -> Math.001                         Value
+  Group Input.003                  Thickness              -> Math.002                         Value
+  Vector Math.006                  Value                  -> Mix.002                          B
+  Clamp                            Result                 -> Mix.001                          B
+  Group Input.010                  Camera                 -> Object Info.001                  Object
+  Object Info.001                  Location               -> Vector Math.006                  Vector
+  Value.001                        Value                  -> Mix.002                          A
+  Group Input.005                  Enable Distance Scaling -> Mix.002                          Factor
+  Group Input                      Enable Distance Clamp  -> Mix.001                          Factor
+  Group Input.009                  Min Distance Size      -> Clamp                            Min
+  Group Input.009                  Max Distance Size      -> Clamp                            Max
+  Reroute.003                      Output                 -> Combine XYZ.001                  X
+  Reroute.003                      Output                 -> Combine XYZ.001                  Y
+  Reroute.003                      Output                 -> Combine XYZ.001                  Z
+  Combine XYZ.001                  Vector                 -> Vector Math.005                  Vector
+  Vector Math.007                  Vector                 -> Vector Math.005                  Vector
+  Math.007                         Value                  -> Math.006                         Value
+  Math.006                         Value                  -> Reroute.003                      Input
+  Group Input.006                  Depth Offset           -> Math.007                         Value
+  Vector Math.004                  Vector                 -> Vector Math.007                  Vector
+  Vector Math.005                  Vector                 -> Vector Math.008                  Vector
+  Vector Math.008                  Vector                 -> Set Position.001                 Offset
+  Vector Math.001                  Vector                 -> Vector Math.009                  Vector
+  Group Input.008                  Only Depth Offset      -> Boolean Math.001                 Boolean
+  Boolean Math.001                 Boolean                -> Vector Math.009                  Vector
+  Boolean Math.004                 Boolean                -> Delete Geometry                  Selection
+  Group Input.012                  Only Depth Offset      -> Boolean Math.002                 Boolean
+  Group Input.014                  Only Depth Offset      -> Delete Geometry.001              Selection
+  Geometry to Instance             Instances              -> Delete Geometry.001              Geometry
+  Join Geometry                    Geometry               -> Viewer.001                       Geometry
+  Boolean Math.002                 Boolean                -> Set Material                     Selection
+  Boolean Math.002                 Boolean                -> Flip Faces                       Selection
+  Vector Math.009                  Vector                 -> Vector Math.008                  Vector
+  Position                         Position               -> Vector Math.006                  Vector
+  Position.002                     Position               -> Vector Math.004                  Vector
+  Delete Geometry                  Geometry               -> Merge by Distance                Geometry
+  Merge by Distance                Geometry               -> Set Position.001                 Geometry
+  Delete Geometry.001              Geometry               -> Reroute                          Input
+  Group Input.016                  Face                   -> Object Info.002                  Object
+  Join Geometry                    Geometry               -> Group Output                     Geometry
+  Reroute.002                      Output                 -> Join Geometry.001                Geometry
+  Reroute.001                      Output                 -> Reroute.005                      Input
+  Join Geometry.001                Geometry               -> Reroute.001                      Input
+  Group Input.001                  Geometry               -> Reroute.002                      Input
+  Reroute.002                      Output                 -> Reroute.006                      Input
+  Reroute                          Output                 -> Reroute.008                      Input
+  Reroute.008                      Output                 -> Join Geometry                    Geometry
+  Reroute.006                      Output                 -> Geometry to Instance             Geometry
+  Object Info.002                  Geometry               -> Join Geometry.001                Geometry
+  Group Input.015                  Only Depth Offset      -> Boolean Math.006                 Boolean
+  Boolean Math.006                 Boolean                -> Merge by Distance                Selection
+  Named Attribute                  Attribute              -> Separate Color.001               Color
+  Separate Color.001               Green                  -> Math.006                         Value
+  Math.003                         Value                  -> Reroute.004                      Input
+  Mix.001                          Result                 -> Separate Color.002               Color
+  Separate Color.002               Red                    -> Combine Color                    Red
+  Separate Color.002               Green                  -> Combine Color                    Green
+  Separate Color.002               Blue                   -> Combine Color                    Blue
+  Separate Color                   Alpha                  -> Combine Color                    Alpha
+  Combine Color                    Color                  -> Math.001                         Value
+  Value.001                        Value                  -> Separate Color.003               Color
+  Mix.002                          Result                 -> Separate Color.004               Color
+  Separate Color.004               Red                    -> Combine Color.001                Red
+  Separate Color.004               Green                  -> Combine Color.001                Green
+  Separate Color.004               Blue                   -> Combine Color.001                Blue
+  Separate Color.003               Alpha                  -> Combine Color.001                Alpha
+  Combine Color.001                Color                  -> Separate Color                   Color
+  Combine Color.001                Color                  -> Clamp                            Value
+  Combine Color.001                Color                  -> Mix.001                          A
+  Flip Faces                       Mesh                   -> UMA_Cutout Slot                  Geometry
+  UMA_Cutout Slot                  Geometry               -> Join Geometry                    Geometry
+  Group Input.003                  Cut Shell At Material Cutouts -> UMA_Cutout Slot                  Selection
+  UMA_OutlineNormals Z             Attribute              -> UMA_OutlineNormals Separate      Vector
+  UMA_OutlineNormals XY            Attribute              -> UMA_OutlineNormals Separate XY   Vector
+  UMA_OutlineNormals Separate XY   X                      -> UMA_OutlineNormals Negate X      Value
+  UMA_OutlineNormals Separate      X                      -> UMA_OutlineNormals Negate Z      Value
+  UMA_OutlineNormals Negate X      Value                  -> UMA_OutlineNormals Vector        X
+  UMA_OutlineNormals Negate Z      Value                  -> UMA_OutlineNormals Vector        Y
+  UMA_OutlineNormals Separate XY   Y                      -> UMA_OutlineNormals Vector        Z
+  UMA_OutlineNormals Vector        Vector                 -> UMA_OutlineNormals Normalised    Vector
+  Group Input.003                  Use Exported Outline Normals -> UMA_OutlineNormals Switch        Switch
+  Normal                           Normal                 -> UMA_OutlineNormals Switch        False
+  UMA_OutlineNormals Normalised    Vector                 -> UMA_OutlineNormals Switch        True
+  UMA_OutlineNormals Switch        Output                 -> Vector Math.002                  Vector
+
+camera at (+0.350, -3.200, +1.050)
+
+-- Only Depth Offset = True
+   10443 vertices, 8283 moved (79.3%), 2160 still (20.7%), mean |d| 0.002593, max 0.010000
+   direction: mean unit (-0.106, +0.985, -0.045), |mean| 0.992  [1.0 = one translation, 0.0 = radial]
+   mean cosine to +Z -0.045, to the vertex normal -0.035
+   mean cosine to the view ray 1.000; 100.0% of moved vertices within 10 degrees of it
+   corners with zero width 17.9%; of the still vertices, -1.0% have zero width
+   |d| histogram, bins 0.0006, 0.0018, 0.0030, 0.0042, 0.0053, 0.0065, 0.0077, 0.0088, 0.0100
+      150, 87, 7972, 0, 0, 0, 0, 74
+could not read the evaluated mesh
+
+-- the same shell, camera 30x further away (10.5, -96.0, 31.5)
+   10443 vertices, 8283 moved (79.3%), 2160 still (20.7%), mean |d| 0.002593, max 0.010000
+   direction: mean unit (-0.104, +0.948, -0.302), |mean| 1.000  [1.0 = one translation, 0.0 = radial]
+   mean cosine to +Z -0.302, to the vertex normal -0.058
+   mean cosine to the view ray 1.000; 100.0% of moved vertices within 10 degrees of it
+   corners with zero width 17.9%; of the still vertices, -1.0% have zero width
+   |d| histogram, bins 0.0007, 0.0018, 0.0030, 0.0042, 0.0053, 0.0065, 0.0077, 0.0088, 0.0100
+      150, 87, 7972, 0, 0, 0, 0, 74
+   against the near-camera shell: mean |change| 0.000872, max 0.003576, 88.4% of moved vertices differ by more than 10% of their own displacement

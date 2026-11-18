@@ -1,0 +1,19 @@
+group 'Uma Outlines.001 [tex_bdy1030_00_base.png #27]', 92 nodes
+
+as the add-on leaves it:
+  baseline                                       verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+
+one input at a time:
+  Thickness = 0.0                                verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Thickness = 2.0                                verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Thickness = 6.0                                verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Depth Offset = 0.0                             verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Depth Offset = 1.0                             verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Only Depth Offset = True                       verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Only Depth Offset = False                      verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Enable Distance Scaling = True                 verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+  Enable Distance Clamp = True                   verts  6050, moving  89.8%, mean|d| 0.00296, max 0.00341, coherence 0.934, cos(normal) +0.096, cos(view) -0.036
+
+what the direction term is worth: the exported set's own length, per corner
+  width per corner: mean 0.2660, max 1.0000, 17.9% zero (outline width = edge weight x colour red: 53901 of 65670 corners keep a line, peak 1.0000, widest 'mtl_chr1030_00_cheek [decal]' at 1.0000)
+  UMA_OutlineWidth (CORNER, FLOAT_VECTOR): mean per channel [0.0, 0.26596, 0.0], non-zero share [0.0, 0.821, 0.0]

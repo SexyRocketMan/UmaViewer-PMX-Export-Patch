@@ -33,6 +33,7 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import kdtree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(HERE, "..", "..", "uma_addon_agemasen", "uma_addon", "addons", "uma_addon")
@@ -80,8 +81,13 @@ def load_shading_module():
         return None
 
 
-def fixture(shading, with_layer=True, colour_like=False):
-    """A grid with a UV4/_UV4 pair carrying a known direction set, wrapped in a copy of the outline group."""
+def fixture(shading, with_layer=True, colour_like=False, width=None):
+    """A grid with a UV4/_UV4 pair carrying a known direction set, wrapped in a copy of the outline group.
+
+    ``width``, when given, writes the per-corner width the add-on's own `contain_outline` writes - the game's
+    `edge weight x COLOR0.x` in the attribute's **green** channel - so a face can be given no width at all and the
+    shell's handling of it measured.
+    """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     append("NodeTree", GROUP)
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=SUBDIVISIONS, y_subdivisions=SUBDIVISIONS)
@@ -103,6 +109,15 @@ def fixture(shading, with_layer=True, colour_like=False):
                 depths.append((direction[2], 0.0))
         flat.data.foreach_set("uv", [value for pair in values for value in pair])
         depth.data.foreach_set("uv", [value for pair in depths for value in pair])
+
+    if width is not None:
+        attribute = mesh.attributes.new("UMA_OutlineWidth", 'FLOAT_VECTOR', 'CORNER')
+        per_corner = []
+        for loop in mesh.loops:
+            value = width(mesh.vertices[loop.vertex_index].co) if callable(width) else width
+            per_corner.extend((0.0, float(value), 0.0))
+        attribute.data.foreach_set("vector", per_corner)
+        mesh.update()
 
     bpy.ops.object.camera_add(location=(0.0, -6.0, 0.0), rotation=(1.5708, 0.0, 0.0))
     camera = bpy.context.object
@@ -156,6 +171,53 @@ def parallel_fraction(offsets, positions, normals):
     return float(np.mean(cosines)), float(moving.mean())
 
 
+def shell_vertices(obj):
+    """How many evaluated vertices are the shell (they sit away from every surface vertex), and their displacement."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    try:
+        positions = np.empty(len(mesh.vertices) * 3, dtype=np.float64)
+        mesh.vertices.foreach_get("co", positions)
+        positions = positions.reshape(-1, 3)
+    finally:
+        evaluated.to_mesh_clear()
+    original = np.empty(len(obj.data.vertices) * 3, dtype=np.float64)
+    obj.data.vertices.foreach_get("co", original)
+    original = original.reshape(-1, 3)
+    tree = kdtree.KDTree(len(original))
+    for index, coordinate in enumerate(original):
+        tree.insert(coordinate, index)
+    tree.balance()
+    away = [position for position in positions if tree.find(tuple(position))[2] > 1e-6]
+    return len(away), np.array(away) if away else np.zeros((0, 3))
+
+
+def cosine_to_exported(positions, offsets):
+    """How closely the shell's offset follows the exported set itself (not the shipped direction).
+
+    ``positions`` are the base vertices the offsets belong to: the exported set is a *field* of the grid's
+    position (`exported_direction`), so the expected direction has to be looked up per vertex, not per offset.
+    """
+    lengths = np.linalg.norm(offsets, axis=1)
+    moving = lengths > 1e-6
+    if not moving.any():
+        return 0.0, 0.0
+    unit = offsets[moving] / lengths[moving][:, None]
+    expected = np.array([blender_direction(exported_direction(position)) for position in positions[moving]])
+    expected /= np.linalg.norm(expected, axis=1)[:, None]
+    return float(np.mean(np.einsum("ij,ij->i", unit, expected))), float(moving.mean())
+
+
+def coherence(offsets):
+    """|mean unit vector|: 1.0 is one translation (a shadow), 0.0 is a set of directions (an outline)."""
+    lengths = np.linalg.norm(offsets, axis=1)
+    moving = lengths > 1e-6
+    if not moving.any():
+        return 1.0
+    return float(np.linalg.norm((offsets[moving] / lengths[moving][:, None]).mean(axis=0)))
+
+
 def main():
     out = arguments()
     report = []
@@ -202,7 +264,12 @@ def main():
                    refused and copy.nodes.get(shading.OUTLINE_MARK + " Direction") is None,
                    "unsigned, non-unit values rejected" if refused else "it was accepted, which it must not be"))
 
-    # 1: with the set, the displacement follows it
+    # 1: with the set, the shell's offset *is* the exported set. The expectation changed with the mechanism: the
+    # offset used to be the library's sum with one term's direction swapped, so the check compared against
+    # `width * (exported - normal)`; now the offset is entirely ours - `exported x width x Thickness` - and the
+    # straight question is whether the displacement points along the set. Coherence is asserted with it: one
+    # translation scores 1.0 whatever direction it points, which is exactly the defect this replaces (measured on
+    # the real character: coherence 0.917 along the view ray, cosine to the vertex normal -0.003).
     obj, modifier, copy = fixture(shading, with_layer=True)
     moved_before = shell_displacement(obj)
     line = shading.point_outline_at_normals(copy, obj)
@@ -211,14 +278,20 @@ def main():
     if moved_before.shape != moved_after.shape:
         checks.append(("with the set, the shell follows it", False, "geometry changed shape"))
     else:
-        delta = moved_after - moved_before
-        cosine, share = parallel_fraction(delta,
-                                          [tuple(vertex.co) for vertex in obj.data.vertices],
-                                          [tuple(vertex.normal) for vertex in obj.data.vertices])
-        checks.append(("with the set, the shell follows it",
-                       line is not None and share > 0.01 and cosine > 0.95,
-                       "%.1f%% of vertices move, mean cosine to (exported - normal) %.3f (%s)"
-                       % (100.0 * share, cosine, line or "no report")))
+        # the *offset itself*, not the difference from the shipped one: with the switch on the shell sits at
+        # `exported x width x Thickness`, so the whole displacement has to point along the set, and its length has
+        # to be that product - 1.0 width x the group's own 0.35 Thickness x OUTLINE_OFFSET_SCALE
+        positions = np.array([tuple(vertex.co) for vertex in obj.data.vertices])
+        cosine, share = cosine_to_exported(positions, moved_after)
+        together = coherence(moved_after)
+        expected = 1.0 * 0.35 * shading.OUTLINE_OFFSET_SCALE
+        longest = float(np.linalg.norm(moved_after, axis=1).max()) if len(moved_after) else 0.0
+        checks.append(("with the set, the shell expands along it, not as one translation",
+                       line is not None and share > 0.01 and cosine > 0.95 and together < 0.5
+                       and abs(longest - expected) < 1e-4,
+                       "%.1f%% of vertices move, mean cosine to the exported set %.3f, coherence %.3f "
+                       "(1.0 would be a shadow), longest offset %.5f against %.5f (%s)"
+                       % (100.0 * share, cosine, together, longest, expected, line or "no report")))
     # 4: the switch hands the shell back to the library's own normals, in the same file
     switched_off = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, False)
     switched_back = shell_displacement(obj)
@@ -228,6 +301,42 @@ def main():
                    switched_on and switched_off and restored,
                    "on: %s, off: %s, displacement back to the baseline: %s"
                    % (switched_on, switched_off, "identical" if restored else "DIFFERS")))
+
+    # 6: the camera must not be in the offset. The shipped group offsets along `Position - Camera.Location`, which
+    # is why the viewport and a render disagreed and why the outline was "locked to one camera": measured on 1030,
+    # moving the camera 30x further away changed 88.4% of the shell's displacements by more than 10% of their own
+    # length. With the exported set in charge, the camera is not read at all.
+    before_camera = shell_displacement(obj)
+    camera = bpy.context.scene.camera
+    position = tuple(camera.location)
+    camera.location = (position[0] * 30.0, position[1] * 30.0, position[2] * 30.0)
+    bpy.context.view_layer.update()
+    after_camera = shell_displacement(obj)
+    camera.location = position
+    bpy.context.view_layer.update()
+    shift = (float(np.abs(before_camera - after_camera).max())
+             if before_camera.shape == after_camera.shape else float("inf"))
+    checks.append(("the camera is not part of the offset",
+                   shift < 1e-9,
+                   "camera moved 30x away: the shell's displacement changes by at most %.9f" % shift))
+
+    # 7: faces with no width are not part of the shell. In the game they are hidden by `zTest Equal` on the same
+    # mesh; on a real hull they sit on the surface, draw dark and stretch towards their moved neighbours - the
+    # "not all the geometry is scaled" report. Measured on 1030: 17.9% of corners carry width 0 and 14.8% of shell
+    # vertices did not move. So: half the grid gets width 0, and the shell must lose half its vertices.
+    obj, modifier, copy = fixture(shading, with_layer=True,
+                                 width=lambda position: 0.0 if position[0] > 0.0 else 1.0)
+    full, _ = shell_vertices(obj)
+    shading.point_outline_at_normals(copy, obj, "UMA_OutlineWidth")
+    shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, True)
+    cut, offset_positions = shell_vertices(obj)
+    # the faces kept are exactly those whose every corner has x <= 0, so a survivor is either on that half or on
+    # the shared boundary column - nothing may sit past it
+    furthest = float(offset_positions[:, 0].max()) if len(offset_positions) else 0.0
+    checks.append(("a face with no width is cut out of the shell",
+                   full > 0 and 0 < cut < full and furthest < 0.05,
+                   "shell vertices %d with no width anywhere, %d with half the grid at width 0, furthest "
+                   "survivor at x %.3f" % (full, cut, furthest)))
 
     # 5: the fallback is not silent. A model exported without the fourth spare UV keeps the plain shell, and that
     # looks entirely plausible - so a run has to be able to say which of the two it got. The user's own question was
@@ -240,6 +349,24 @@ def main():
                    bool(missing_line) and shading.OUTLINE_NORMAL_LAYER in missing_line
                    and "outline-normals" in missing_line and present_line is None,
                    "without: %r; with: %r" % (missing_line, present_line)))
+    # 8: the containment step must leave our direction nodes alone. `contain_outline` runs *after* this wiring and
+    # points every attribute-reading node in the group at the width attribute; measured on the real character, that
+    # retargeted the direction chain at `UMA_OutlineWidth`, so the shell moved `(+0, +0, +1)` for 5016 of 5433
+    # displaced vertices - a direction silently replaced by a width, with the magnitude still right, which is
+    # exactly the kind of defect that reads as "the outline looks a bit odd" rather than as a failure.
+    obj, modifier, copy = fixture(shading, with_layer=True)
+    shading.point_outline_at_normals(copy, obj, "UMA_OutlineWidth")
+    before = {node.name: node.inputs["Name"].default_value for node in copy.nodes
+              if node.type == 'INPUT_ATTRIBUTE' and node.name.startswith(shading.OUTLINE_MARK)}
+    changed = shading.point_outline_group_at(copy, "UMA_OutlineWidth")
+    after = {node.name: node.inputs["Name"].default_value for node in copy.nodes
+             if node.type == 'INPUT_ATTRIBUTE' and node.name.startswith(shading.OUTLINE_MARK)}
+    kept = {shading.OUTLINE_NORMAL_LAYER, shading.OUTLINE_NORMAL_LAYER_ZW} <= set(after.values())
+    checks.append(("the containment step leaves the direction nodes alone",
+                   bool(before) and before == after and kept,
+                   "%d direction attribute node(s) kept %s; %d retarget(s) this time"
+                   % (len(before), sorted(set(after.values())), changed)))
+
     return finish(checks)
 
 
