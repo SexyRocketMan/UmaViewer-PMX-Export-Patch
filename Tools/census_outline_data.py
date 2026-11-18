@@ -21,9 +21,12 @@ program carries its input signature as plain data - so the question is answerabl
 
 Measured on the Windows install (2026-09), kept here so a future session can re-run rather than re-argue:
 
-  * five character shader families (`Toon/TSER`, `AlphaNolineToon/TSER`, `AlphaNolineToonHair/TSER`,
-    `DitherNolineToon/TSER`, `AlphaNolineToon/TSERRfl`) declare **POSITION0, TEXCOORD0, NORMAL0, COLOR0** in the
-    vertex stage, plus TANGENT0 where normal mapping needs it - and **no spare UV anywhere**;
+  * the outline is not special in the shader bundle: **42 shaders carry an `Outline` pass** (every Toon family, plus
+    `MiniCharaBodyOutline`) and all of them declare **POSITION0, TEXCOORD0, NORMAL0, COLOR0** (+ TANGENT0), never a
+    spare UV. `outline` mode checks exactly that, because the broader claim is false: **115 of 499 shaders do read a
+    spare UV in a vertex stage** - effects, backgrounds, UI, and among characters the *eye* shaders (`ToonEye` reads
+    TEXCOORD1/2) and the `…B`/`…AB` "Noline" variants. Scoping matters: "no character shader reads a spare UV" was
+    wrong, "no Outline pass reads one" is what the data supports;
   * every character mesh carries 14 channels: position float32x3, normal float32x3, tangent float32x4, colour
     unorm8x4, **uv0/uv1/uv2 float32x2** and nothing above uv2 (the two after stream 0 are skin weights and
     indices). Heads carry uv0 only.
@@ -187,6 +190,59 @@ def mesh_census(name):
     return clean
 
 
+def outline_census():
+    """Every shader with an `Outline` pass, and what its vertex stage declares.
+
+    This is the claim that matters - not "do character shaders read a spare UV" (some do) but "can an outline pass
+    read one". Measured over the whole bundle: 42 shaders carry such a pass and none of them declares a spare UV.
+    """
+    env = uma_game_assets.load("shader")
+    found = []
+    for obj in env.objects:
+        if obj.type.name != 'Shader':
+            continue
+        tree = obj.read_typetree()
+        parsed = tree.get("m_ParsedForm") or {}
+        if not parsed:
+            continue
+        passes = [item for item in pass_list(tree)
+                  if (item["name"] or "").lower() == "outline"
+                  or (item["lightmode"] or "").lower() == "outline"
+                  or (item["name"] or "").lower().endswith("outline")]
+        if not passes:
+            continue
+        data = decompressed(tree)
+        vertex = set()
+        index = 0
+        while True:
+            index = data.find(b"DXBC", index)
+            if index < 0:
+                break
+            chunks = chunks_of(data, index)
+            index += 4
+            if not chunks:
+                continue
+            chunk = chunks.get(b"ISGN") or chunks.get(b"ISG1")
+            pairs = declared_inputs(data, chunk) if chunk else []
+            if any(base in ("POSITION", "SV_VertexID") for base, _ in pairs):
+                vertex.update(pairs)
+        spare = sorted(pair for pair in vertex if pair[0] == "TEXCOORD" and pair[1] > 0)
+        found.append((parsed.get("m_Name"), passes, sorted(vertex), spare))
+
+    for name, passes, vertex, spare in sorted(found):
+        print("  %s" % name)
+        print("     outline pass(es): %s"
+              % ", ".join("%s(cull=%d)" % (item["name"], item["culling"]) for item in passes))
+        print("     vertex stage: %s   spare UV: %s"
+              % (", ".join("%s%d" % pair for pair in vertex), spare or "NONE"))
+    reading = [name for name, _, _, spare in found if spare]
+    print()
+    print("%d shader(s) with an Outline pass" % len(found))
+    print("VERDICT %s" % ("no shader with an Outline pass reads a spare UV channel"
+                          if not reading else "these read one: %s" % ", ".join(reading)))
+    return 0 if not reading else 1
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "shaders"
     rest = sys.argv[2:]
@@ -198,6 +254,8 @@ def main():
                       % (item["index"], item["name"], item["lightmode"], item["culling"],
                          CULLING.get(item["culling"], "?"), item["ztest"], item["offset"]))
         return 0
+    if mode == "outline":
+        return outline_census()
     if mode == "shaders":
         results = [shader_census(name) for name in rest or SHADERS]
         print()
@@ -215,3 +273,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
