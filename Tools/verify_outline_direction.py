@@ -202,7 +202,7 @@ def main():
     obj, modifier, copy = fixture(shading, with_layer=True)
     moved_before = shell_displacement(obj)
     line = shading.point_outline_at_normals(copy, obj)
-    switched_on = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH)
+    switched_on = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, True)
     moved_after = shell_displacement(obj)
     if moved_before.shape != moved_after.shape:
         checks.append(("with the set, the shell follows it", False, "geometry changed shape"))
@@ -216,7 +216,7 @@ def main():
                        "%.1f%% of vertices move, mean cosine to (exported - normal) %.3f (%s)"
                        % (100.0 * share, cosine, line or "no report")))
     # 4: the switch hands the shell back to the library's own normals, in the same file
-    switched_off = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, 0.0)
+    switched_off = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, False)
     switched_back = shell_displacement(obj)
     restored = (switched_back.shape == moved_before.shape
                 and float(np.abs(switched_back - moved_before).max()) < 1e-9)
@@ -229,6 +229,7 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 
