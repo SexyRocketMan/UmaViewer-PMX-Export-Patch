@@ -84,13 +84,47 @@ public class ModelExporter
     /// (VertexIndexSize = 2) casts with (ushort) and wraps silently past 65,535 vertices. A one-byte index is signed -
     /// -1 is the format's "none" - so it addresses 128 entries, not 256, and every index takes the signed width.
     /// </summary>
+    /// <summary>The spare UV slots a vertex carries, and optionally the game's outline normal set in the fourth.
+
+    /// A pmx has no tangent channel, and the game's outline normal set is exactly what its `tangent` attribute holds -
+    /// a second, artist-adjusted normal set (measured: `dot(normal, tangent)` median 1.000 on the body, 0.964 hair,
+    /// 0.848 face, unit length everywhere but the 3% of face vertices that carry the eye patch). So an export that
+    /// wants the add-on to push its outline shell the way the game does has to carry it out in a spare UV.
+    ///
+    /// Three slots by default, unchanged: `uv2`, `uv3` and the vertex colour. With `Config.PmxOutlineNormals` on, a
+    /// fourth is appended as `(x, 1 - y, z, 0)` - pre-flipped like every other spare UV, because the importer flips the
+    /// V of what it reads (measured: the slot comes back as `1 - y`), so this is what makes it arrive as a direction;
+    /// Blender's importer hands it over as `UV4` (x, y) and `_UV4` (x = z). The length always matches `PmxConfigFor`'s
+    /// `ExtraUvNumber`, so the writer cannot index past the end; a mesh with no tangent channel writes a zero slot.
+    /// </summary>
+    private static Vector4[] ExtraUvs(int i, Vector2[] uv1, Vector2[] uv2, Color[] colors, Vector3 outlineNormal,
+                                      Vector4? second = null)
+    {
+        var extras = new List<Vector4>(4)
+        {
+            uv1 != null && uv1.Length > i ? (Vector4)new Vector2(uv1[i].x, 1 - uv1[i].y) : Vector4.zero,
+            second ?? (uv2 != null && uv2.Length > i ? (Vector4)new Vector2(uv2[i].x, 1 - uv2[i].y) : Vector4.zero),
+            colors != null && colors.Length > i ? colors[i] : Color.clear
+        };
+        if (Config.Instance != null && Config.Instance.PmxOutlineNormals)
+        {
+            // the importer flips the V of every spare UV it reads, exactly as it does for texture coordinates - the
+            // fourth slot comes back with `1 - y` measured on a real round trip - so the direction is written flipped
+            // and arrives as the direction it is. `x` and `z` are untouched, and `z` rides in `_UV4.x`.
+            extras.Add(new Vector4(outlineNormal.x, 1f - outlineNormal.y, outlineNormal.z, 0f));
+        }
+        return extras.ToArray();
+    }
+
     private static PmxConfig PmxConfigFor(RawMMDModel model)
     {
         return new PmxConfig()
         {
             Utf8Encoding = false,
             Encoding = Encoding.Unicode,
-            ExtraUvNumber = 3, //include uv2 and color
+            // three spare UVs by default (uv2, uv3 and the vertex colour); a fourth carries the game's outline normal
+            // set, opt-in, because a pmx has no tangent channel and the set lives there - see Config.PmxOutlineNormals
+            ExtraUvNumber = (Config.Instance != null && Config.Instance.PmxOutlineNormals) ? 4 : 3,
             VertexIndexSize = IndexSize(model.Vertices.Length),
             TextureIndexSize = IndexSize(model.TextureList.Count),
             MaterialIndexSize = IndexSize(model.Parts.Length),
@@ -189,6 +223,7 @@ public class ModelExporter
         return "export settings: morph_names=" + MorphNameModeToken(mode)
              + " extra_morphs=" + flag(config == null || config.PmxExtraMorphs)
              + " texture_variants=" + flag(config != null && config.PmxTextureVariants)
+             + " outline_normals=" + flag(config != null && config.PmxOutlineNormals)
              + " a_pose=" + flag(config == null || config.PmxAPoseRestPose)
              + " uma_material_fields=" + flag(config == null || config.PmxUmaMaterialFields);
     }
@@ -1012,6 +1047,10 @@ public class ModelExporter
         Number("emissive_rim_power", "_EmissiveRimPower");
         Number("emissive_rim_intensity", "_EmissiveRimIntensity");
         Number("use_option_mask", "_UseOptionMaskMap");
+        // the race bib's number is a map of its own - the bib diffuse is a blank plate and the number is composited
+        // over it at runtime. Named so a consumer can do the same; it is not the material's albedo, which is why it
+        // is a token and not the texture slot.
+        Map("zekken", "_ZekkenNumberTex");
 
         // what the game's face shader needs and an MMD material has no field for. _faceShadow* gates the cheek and nose
         // regions; _NormalizeNormal 0 means the raw vertex normal rather than a normalised one. _CylinderBlend is the *shipped
@@ -1780,6 +1819,7 @@ public class ModelExporter
                 }
                 var vertices = mesh.vertices;
                 var normals = mesh.normals;
+                var tangents = mesh.tangents;
                 var uv = mesh.uv;
                 var uv1 = mesh.uv2;
                 var uv2 = mesh.uv3;
@@ -1798,12 +1838,10 @@ public class ModelExporter
                     vertex.UvCoordinate = new Vector2(uv[i].x, 1 - uv[i].y);
 
                     // exact length rather than "> 0": a channel shorter than the vertex list throws as hard as a missing one
-                    vertex.ExtraUvCoordinate = new Vector4[3]
-                    {
-                        uv1.Length == vertices.Length ? new Vector2(uv1[i].x, 1 - uv1[i].y) : Vector2.zero,
-                        uv2.Length == vertices.Length ? new Vector2(uv2[i].x, 1 - uv2[i].y) : Vector2.zero,
-                        colors.Length == vertices.Length ? colors[i] : Color.clear
-                    };
+                    Vector3 outlineNormal = tangents != null && tangents.Length == vertices.Length
+                        ? renderer.transform.TransformDirection(tangents[i]).normalized
+                        : Vector3.zero;
+                    vertex.ExtraUvCoordinate = ExtraUvs(i, uv1, uv2, colors, outlineNormal);
 
                     vertex.SkinningOperator = new SkinningOperator() { Type = SkinningType.SkinningBdef1 };
                     vertex.SkinningOperator.Param = new Bdef1()
@@ -1847,6 +1885,7 @@ public class ModelExporter
                 }
                 var vertices = mesh.vertices;
                 var normals = mesh.normals;
+                var tangents = mesh.tangents;
                 var uv = mesh.uv;
                 var uv1 = mesh.uv2;
                 var uv2 = mesh.uv3;
@@ -1888,14 +1927,15 @@ public class ModelExporter
                         Vector3 world = smr.transform.TransformPoint(bakedVertices[i]);
                         headLocalY = headBone.worldToLocalMatrix.MultiplyPoint(world).y;
                     }
-                    vertex.ExtraUvCoordinate = new Vector4[3]
-                    {
-                        uv1.Length == vertices.Length ? new Vector2(uv1[i].x, 1 - uv1[i].y) : Vector2.zero,
+                    // the same three spare UVs, with the head-local height riding in the second one's .z
+                    Vector3 outlineNormal = tangents != null && tangents.Length == vertices.Length
+                        ? root.InverseTransformDirection(smr.transform.TransformDirection(tangents[i])).normalized
+                        : Vector3.zero;
+                    vertex.ExtraUvCoordinate = ExtraUvs(
+                        i, uv1, uv2, colors, outlineNormal,
                         new Vector4(uv2.Length == vertices.Length ? uv2[i].x : 0f,
                                     uv2.Length == vertices.Length ? 1 - uv2[i].y : 0f,
-                                    headLocalY, 0f),
-                        colors.Length == vertices.Length ? colors[i] : Color.clear
-                    };
+                                    headLocalY, 0f));
 
                     var boneWeight = weightsPresent ? weights[i] : new BoneWeight();
                     var boneCount = boneCountsPresent ? boneCounts[i] : (byte)0;
@@ -2074,7 +2114,7 @@ public class ModelExporter
             vertex.Normal.x.ToString("R"), vertex.Normal.y.ToString("R"), vertex.Normal.z.ToString("R"),
             vertex.UvCoordinate.x.ToString("R"), vertex.UvCoordinate.y.ToString("R"),
         };
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < (extra != null ? extra.Length : 0); i++)
         {
             var layer = extra != null && i < extra.Length ? extra[i] : Vector4.zero;
             parts.Add(layer.x.ToString("R"));
@@ -2182,3 +2222,8 @@ public class ModelExporter
         return meshCopy;
     }
 }
+
+
+
+
+

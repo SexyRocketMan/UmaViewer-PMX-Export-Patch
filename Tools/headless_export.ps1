@@ -100,6 +100,10 @@ param(
     [switch]$PlainMaterials,
     [switch]$NoExtraMorphs,
     [switch]$TextureVariants,
+    # carry the game's outline normal set (its tangent channel) in a fourth spare UV, for the add-on's Uma Outlines
+    [switch]$OutlineNormals,
+    [int]$BibColour = -1,
+    [int]$BibNumber = -1,
     [ValidateSet("on", "off", "config")][string]$Refine = "config",
     [ValidateSet("on", "off", "config")][string]$EmbedTextures = "config",
     [string]$Screenshot = "",
@@ -259,6 +263,9 @@ foreach ($pattern in $Attach) { if ($pattern) { $arguments += @("-umaAttach", $p
 if ($PlainMaterials) { $arguments += "-umaPlainMaterials" }
 if ($NoExtraMorphs) { $arguments += "-umaNoExtraMorphs" }
 if ($TextureVariants) { $arguments += "-umaTextureVariants" }
+if ($OutlineNormals) { $arguments += "-umaOutlineNormals" }
+  if ($BibColour -ge 0) { $arguments += @("-umaBibColour", $BibColour) }
+  if ($BibNumber -ge 0) { $arguments += @("-umaBibNumber", $BibNumber) }
 if ($Refine -ne "config") { $arguments += @("-umaRefine", ($Refine -eq "on")) }
 if ($EmbedTextures -ne "config") { $arguments += @("-umaEmbedTextures", ($EmbedTextures -eq "on")) }
 if ($Screenshot) {
@@ -358,3 +365,4 @@ if ($marker.Line -match "FAILED") {
 # leave the project free for the next run in a chain
 [void](Wait-UnityExit -Project $ProjectPath)
 exit 0
+

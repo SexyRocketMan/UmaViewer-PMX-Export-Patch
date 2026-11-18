@@ -334,6 +334,10 @@ public static class UmaHeadlessExport
         // what the exporters write
         new Flag { Long = "--morph-name-mode", Internal = "-umaMorphNameMode", Kind = FlagKind.Value, Group = "export",
                    Help = "0 tagged, 1 short english, 2 unified" },
+        new Flag { Long = "--bib-colour", Internal = "-umaBibColour", Kind = FlagKind.Value, Group = "export",
+                   Help = "race bib colour variant (0-3) instead of the game's random pick, so an export of a shared race outfit is reproducible" },
+        new Flag { Long = "--bib-number", Internal = "-umaBibNumber", Kind = FlagKind.Value, Group = "export",
+                   Help = "race bib number (1-17) instead of the game's random pick" },
         new Flag { Long = "--a-pose", Internal = "-umaAPose", Kind = FlagKind.Switch, Group = "export",
                    Help = "export the model in the A-pose rest pose" },
         new Flag { Long = "--plain-materials", Internal = "-umaPlainMaterials", Kind = FlagKind.Switch, Group = "export",
@@ -342,6 +346,8 @@ public static class UmaHeadlessExport
                    Help = "export without the deploy and tear morphs" },
         new Flag { Long = "--texture-variants", Internal = "-umaTextureVariants", Kind = FlagKind.Switch, Group = "export",
                    Help = "also write the game's wet and dirt maps" },
+        new Flag { Long = "--outline-normals", Internal = "-umaOutlineNormals", Kind = FlagKind.Switch, Group = "export",
+                   Help = "also carry the game's outline normal set in a fourth spare UV" },
 
         // sound and text
         new Flag { Long = "--transcript", Internal = "-umaTranscript", Kind = FlagKind.Value, Group = "sound",
@@ -938,6 +944,12 @@ public static class UmaHeadlessExport
         public bool NoExtraMorphs;
         /// <summary>Also export the game's wet and dirt variants of the maps (Config.PmxTextureVariants).</summary>
         public bool TextureVariants;
+        /// <summary>Also carry the game's outline normal set in a fourth spare UV (Config.PmxOutlineNormals).</summary>
+        public bool OutlineNormals;
+
+        /// <summary>Race bib colour variant and number; -1 keeps the game's random pick. See <see cref="Config.RaceBibTip"/>.</summary>
+        public int BibColour = -1;
+        public int BibNumber = -1;
         public string RecordVmd = "";
         public int RecordFps = 30;
         public int RecordReduction = 0;
@@ -1117,6 +1129,9 @@ public static class UmaHeadlessExport
                     case "-umaPlainMaterials": options.PlainMaterials = true; break;
                     case "-umaNoExtraMorphs": options.NoExtraMorphs = true; break;
                     case "-umaTextureVariants": options.TextureVariants = true; break;
+                    case "-umaOutlineNormals": options.OutlineNormals = true; break;
+                case "-umaBibColour": options.BibColour = int.Parse(Next()); break;
+                case "-umaBibNumber": options.BibNumber = int.Parse(Next()); break;
                     case "-umaRecordVmd": options.RecordVmd = Next(); break;
                     case "-umaRecordFps": options.RecordFps = int.Parse(Next()); break;
                     case "-umaRecordReduction": options.RecordReduction = int.Parse(Next()); break;
@@ -1161,9 +1176,347 @@ public static class UmaHeadlessExport
         set => CliState.SetInt(KeyStage, (int)value);
     }
 
+    // ---- UMA_BODY_PROBE=1: what a loaded body's materials are actually drawn with -------------------------------
+    //
+    // A *generic* costume ("Race Shorts", "Tracksuit Bloomers") does not get its textures from its own prefab:
+    // `UmaContainerCharacter.LoadBody` assigns them per material *index* out of the shared `tex_bdy0*` pool, with
+    // an index-keyed switch and - for the race bib - `Random.Range` picks. Everything about that is invisible
+    // after the fact: a material whose pattern missed keeps whatever texture it had, or none, and the model
+    // exports looking wrong with no warning at all. This prints the mapping the export is based on.
+    private static int _bodyProbeStep = -1;
+    private static int _bodyProbeWait;
+
+    private static bool BodyProbeWanted =>
+        System.Environment.GetEnvironmentVariable("UMA_BODY_PROBE") == "1";
+
+    private static bool AdvanceBodyProbe()
+    {
+        if (_bodyProbeStep < 0) return false;
+
+        var character = CurrentContainer() as UmaContainerCharacter;
+        if (character == null)
+        {
+            Debug.LogWarning($"{BodyProbeTag} no character loaded");
+            _bodyProbeStep = -1;
+            return false;
+        }
+
+        // a character's body arrives through a coroutine, so "the container exists" is not "the body is
+        // loaded": wait for it, for a bounded number of frames, rather than reporting on an empty shell
+        if (character.Body == null)
+        {
+            if (++_bodyProbeWait > 600)
+            {
+                Debug.LogWarning($"{BodyProbeTag} the body never loaded (waited {_bodyProbeWait} frames)");
+                _bodyProbeStep = -1;
+                return false;
+            }
+            return true;
+        }
+        _bodyProbeStep = -1;
+
+        Debug.Log($"{BodyProbeTag} costume='{character.VarCostumeIdLong}' generic={character.IsGeneric} "
+                  + $"short='{character.VarCostumeIdShort}' skin={character.VarSkin} bust={character.VarBust} "
+                  + $"socks={character.VarSocks} height={character.VarHeight}");
+
+        // the whole character, not Body: the merge moves the body's meshes onto the character root and leaves
+        // the prefab instance as an empty holder
+        var body = character.transform;
+        foreach (var renderer in body.GetComponentsInChildren<Renderer>(true))
+        {
+            var materials = renderer.sharedMaterials;
+            var probeMesh = renderer is SkinnedMeshRenderer probeSkinned ? probeSkinned.sharedMesh
+                          : renderer.TryGetComponent<MeshFilter>(out var probeFilter) ? probeFilter.sharedMesh
+                          : null;
+            Debug.Log($"{BodyProbeTag} renderer '{renderer.name}' on '{renderer.transform.parent?.name}' "
+                      + $"materials={materials.Length} subMeshes={(probeMesh != null ? probeMesh.subMeshCount : -1)}");
+            for (int i = 0; i < materials.Length; i++)
+            {
+                var material = materials[i];
+                if (material == null)
+                {
+                    Debug.Log($"{BodyProbeTag}   [{i}] <null material>");
+                    continue;
+                }
+                var main = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") as Texture2D : null;
+                var zekken = material.HasProperty("_ZekkenNumberTex")
+                    ? material.GetTexture("_ZekkenNumberTex") as Texture2D : null;
+                var mask = material.HasProperty("_MaskColorTex")
+                    ? material.GetTexture("_MaskColorTex") as Texture2D : null;
+                Debug.Log($"{BodyProbeTag}   [{i}] '{material.name}' mainTex={(main ? main.name : "<none>")} "
+                          + $"zekkenNumber={(zekken ? zekken.name : "<none>")} "
+                          + $"maskColour={(mask ? mask.name : "<none>")}");
+            }
+
+            if (probeMesh == null) continue;
+
+            // One part per submesh is what the exporter writes, and a submesh past the end of the material list
+            // borrows the last material - which is the race bib on the generic bodies. Whether that is harmless
+            // depends on what geometry it covers, so this measures it: the bounds of every submesh, and whether
+            // a borrowed one covers the same volume as a submesh that has a material of its own.
+            var boxes = new List<(int index, int indices, Bounds bounds)>();
+            for (int i = 0; i < probeMesh.subMeshCount; i++)
+            {
+                var descriptor = probeMesh.GetSubMesh(i);
+                if (descriptor.indexCount == 0) continue;
+                boxes.Add((i, descriptor.indexCount, SubMeshBounds(probeMesh, i)));
+            }
+            foreach (var box in boxes)
+            {
+                bool borrowed = box.index >= materials.Length;
+                string owner = borrowed ? "BORROWED" : $"'{materials[box.index]?.name}'";
+                Debug.Log($"{BodyProbeTag}   submesh {box.index}: {box.indices} index/indices -> {owner} "
+                          + $"centre=({box.bounds.center.x:F2},{box.bounds.center.y:F2},{box.bounds.center.z:F2}) "
+                          + $"size=({box.bounds.size.x:F2},{box.bounds.size.y:F2},{box.bounds.size.z:F2})");
+            }
+
+            // does every borrowed submesh sit inside the volume of one that is already drawn with a material?
+            foreach (var borrowed in boxes.Where(b => b.index >= materials.Length))
+            {
+                var twin = boxes.Where(b => b.index < materials.Length)
+                                .FirstOrDefault(b => b.bounds.Contains(borrowed.bounds.min)
+                                                  && b.bounds.Contains(borrowed.bounds.max));
+                Debug.Log($"{BodyProbeTag}   borrowed submesh {borrowed.index} is covered by "
+                          + (twin.indices > 0 ? $"submesh {twin.index} ({twin.indices} indices) - dropping it "
+                                              + "loses no geometry"
+                                              : "nothing - dropping it WOULD lose geometry"));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The local-space box of one submesh, from its own index range over the mesh's vertices.</summary>
+    private static Bounds SubMeshBounds(Mesh mesh, int submesh)
+    {
+        var vertices = mesh.vertices;
+        var indices = mesh.GetIndices(submesh);
+        if (indices.Length == 0) return new Bounds(Vector3.zero, Vector3.zero);
+
+        var bounds = new Bounds(vertices[indices[0]], Vector3.zero);
+        foreach (int index in indices)
+        {
+            if (index < 0 || index >= vertices.Length) continue;
+            bounds.Encapsulate(vertices[index]);
+        }
+        return bounds;
+    }
+
+    private const string BodyProbeTag = "[body-probe]";
+
     private static int _settleFramesLeft;
     private static bool _attachmentsApplied;
     private static bool _translationWarned;
+
+    // ---- UMA_HIDEUI_PROBE=1: does a coroutine survive the UI being hidden? -------------------------------------
+    //
+    // The reported "Record PNG Sequence stops working after using Hide UI" has one mechanism: the recorder's
+    // coroutine ran on the `Screenshot` component, which sits inside the `UI` object that the Hide UI button
+    // switches off, and a deactivated GameObject stops its coroutines. The loop died mid-recording, so
+    // `recording` stayed true and the button stayed disabled. This probe settles it by measurement rather
+    // than by reading Unity's docs: two identical counters, one on a UI-tree component and one on
+    // `ViewerMain`, and the UI object switched off between them.
+    private static int _hideUiProbeStep = -1;
+    private static int _hideUiProbeWait;
+    private static int _uiHostTicks;
+    private static int _rootHostTicks;
+    private static GameObject _uiRoot;
+
+    private static bool HideUiProbeWanted =>
+        System.Environment.GetEnvironmentVariable("UMA_HIDEUI_PROBE") == "1";
+
+    /// <summary>Counts the frames it is allowed to run, so a host that is switched off stops counting.</summary>
+    private static System.Collections.IEnumerator HideUiProbeCounter(Action tick)
+    {
+        while (true)
+        {
+            tick();
+            yield return null;
+        }
+    }
+
+    /// <summary>True while the probe still wants frames.</summary>
+    private static bool AdvanceHideUiProbe()
+    {
+        if (_hideUiProbeWait-- > 0) return true;
+
+        var screenshot = UnityEngine.Object.FindObjectsOfType<Screenshot>(true).FirstOrDefault();
+        if (screenshot == null)
+        {
+            Debug.LogWarning($"{HideUiProbeTag} no Screenshot component in the scene - nothing to measure");
+            _hideUiProbeStep = -1;
+            return false;
+        }
+
+        switch (_hideUiProbeStep)
+        {
+            case 0:
+                // the object the Hide UI button toggles: the `UI` child of the canvas, inactive objects
+                // included, because the panel the screenshot settings live in starts closed
+                _uiRoot = FindUiObject();
+                if (_uiRoot == null)
+                {
+                    Debug.LogWarning($"{HideUiProbeTag} no 'Canvas/UI' object found - nothing to hide");
+                    _hideUiProbeStep = -1;
+                    return false;
+                }
+                screenshot.StartCoroutine(HideUiProbeCounter(() => _uiHostTicks++));
+                UmaViewerMain.Instance.StartCoroutine(HideUiProbeCounter(() => _rootHostTicks++));
+                Debug.Log($"{HideUiProbeTag} start: ui root '{_uiRoot.name}' active={_uiRoot.activeSelf}, "
+                          + $"screenshot host '{screenshot.gameObject.name}'");
+                break;
+            case 1:
+                if (_uiRoot != null) _uiRoot.SetActive(false);
+                Debug.Log($"{HideUiProbeTag} hid '{_uiRoot?.name}' (uiActive={_uiRoot?.activeSelf})");
+                break;
+            case 2:
+                Debug.Log($"{HideUiProbeTag} after hiding: uiTreeHostTicks={_uiHostTicks} "
+                          + $"viewerMainTicks={_rootHostTicks}");
+                break;
+            case 3:
+                if (_uiRoot != null) _uiRoot.SetActive(true);
+                Debug.Log($"{HideUiProbeTag} restored '{_uiRoot?.name}' (uiActive={_uiRoot?.activeSelf}), "
+                          + $"uiTreeHostTicks={_uiHostTicks}");
+                _hideUiProbeStep = -1;
+                return false;
+        }
+
+        _hideUiProbeStep++;
+        _hideUiProbeWait = 6;  // plenty of frames for a live coroutine to prove it is still running
+        return true;
+    }
+
+    /// <summary>The `UI` object: the child of the canvas that the Hide UI button toggles.</summary>
+    private static GameObject FindUiObject()
+    {
+        var candidate = UnityEngine.Object.FindObjectsOfType<Transform>(true)
+            .FirstOrDefault(t => t.name == "UI" && t.parent != null && t.parent.name == "Canvas");
+        return candidate != null ? candidate.gameObject : null;
+    }
+
+    private const string HideUiProbeTag = "[hideui-probe]";
+
+    // ---- UMA_POSE_PROBE=1: pose mode's round trip, as numbers -------------------------------------------------
+    //
+    // Entering pose mode stops the character's animator so the pose can be edited. Leaving it starts the
+    // animator again, and entering again freezes whatever is on screen - which has to be the animation the
+    // user was looking at, not the rig's default pose. A T-pose here is silent in every other run: nothing
+    // throws, and a screenshot of a still frame cannot say whether the pose came from the clip or from the
+    // avatar. There is no way to press the button from batch mode, so the probe drives PoseManager itself,
+    // a couple of frames apart, and prints the pose it lands on each time.
+    private static int _poseProbeStep = -1;
+    private static int _poseProbeWait;
+
+    private static bool PoseProbeWanted =>
+        System.Environment.GetEnvironmentVariable("UMA_POSE_PROBE") == "1";
+
+    /// <summary>Bones whose pose says whether the clip is in charge: the arms go to the avatar's T-pose
+    /// the moment nothing is driving them, and the hip says whether the whole body moved.</summary>
+    private static readonly string[] PoseProbeBones = { "Arm_L", "Arm_R", "Hip" };
+
+    /// <summary>True while the probe still wants frames; false when it has finished and the run may carry on.</summary>
+    private static bool AdvancePoseProbe()
+    {
+        if (_poseProbeWait-- > 0)
+        {
+            // every frame, so that a pose written between two actions is still on the record
+            LogPoseProbe($"frame in step {_poseProbeStep}", CurrentContainer() as UmaContainerCharacter);
+            return true;
+        }
+
+        var target = CurrentContainer() as UmaContainerCharacter;
+        if (target == null)
+        {
+            _poseProbeStep = -1;
+            return false;
+        }
+
+        switch (_poseProbeStep)
+        {
+            case 0:
+                LogPoseProbe("animating", target);
+                PoseManager.SetPoseModeStatic(true);
+                break;
+            case 1:
+                LogPoseProbe("in pose mode (animator should be off, pose frozen)", target);
+                break;
+            case 2:
+                PoseManager.SetPoseModeStatic(false);
+                break;
+            case 3:
+                LogPoseProbe("left pose mode (animator should be back on)", target);
+                break;
+            case 4:
+                LogPoseProbe("settled after leaving pose mode", target);
+                _poseProbeWait = PoseManager.RestorePoseFrames + 8; // let the restore window end before asking
+                _poseProbeStep++;
+                return true;
+            case 5:
+                // the restore holds the clip at the frame it was left on for a few frames. If it never let
+                // go, the character would stand still in pose mode's last pose - a different bug, and one
+                // that only a check on the clock can see.
+                LogPoseProbe("well after leaving pose mode (the clip should have moved on)", target);
+                PoseManager.SetPoseModeStatic(true);
+                break;
+            case 6:
+                LogPoseProbe("back in pose mode (the pose above is what it froze)", target);
+                // the harshest version of the report: leave and come back without letting a frame pass.
+                // A re-enabled Animator shows the rig's default pose until its next evaluation, so an
+                // immediate re-entry is what froze the T-pose in place.
+                PoseManager.SetPoseModeStatic(false);
+                PoseManager.SetPoseModeStatic(true);
+                break;
+            case 7:
+                LogPoseProbe("left and re-entered in the same frame", target);
+                _poseProbeStep = -1;
+                return false;
+        }
+
+        _poseProbeStep++;
+        _poseProbeWait = 2; // a component's enabled flag takes effect on the next update
+        return true;
+    }
+
+    private static void LogPoseProbe(string what, UmaContainerCharacter target)
+    {
+        var animator = target.UmaAnimator;
+        var clips = animator ? animator.GetCurrentAnimatorClipInfo(0) : new AnimatorClipInfo[0];
+        string clip = clips != null && clips.Length > 0 && clips[0].clip
+            ? clips[0].clip.name
+            : "NO CLIP";
+        string state = "";
+        if (animator)
+        {
+            var info = animator.GetCurrentAnimatorStateInfo(0);
+            state = $" state={info.shortNameHash} t={info.normalizedTime:F3} speed={info.speed:F2}";
+        }
+
+        var bones = new List<string>();
+        foreach (string name in PoseProbeBones)
+        {
+            var bone = target.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
+            bones.Add(bone == null ? $"{name}=missing" : $"{name}={FmtEuler(bone.localEulerAngles)}");
+        }
+
+        // The gizmo is its own assembly and this one cannot reference it; it logs its own half of the probe
+        // ("[gizmo-probe]" lines) when the same environment variable is set.
+        //
+        // The two model settings are here because pose mode borrows them: it turns eye tracking and the
+        // dynamic bones off and has to hand them back as it found them, not switched on - a viewer whose
+        // default for "look at camera" is off left every character tracking the camera after a pose.
+        var settings = UmaViewerUI.Instance != null ? UmaViewerUI.Instance.ModelSettings : null;
+        string settingsText = settings == null
+            ? "lookAt=? physics=?"
+            : $"lookAt={settings.EnableEyeTracking} physics={settings.DynamicBoneEnable}";
+
+        Debug.Log($"{PoseProbeTag} {what}: poseMode={UmaViewerUI.Instance?.PoseManager?.PoseModeOn} "
+                  + $"animator={(animator ? (animator.enabled ? "on" : "off") : "none")} clip={clip}{state} "
+                  + $"{settingsText} " + string.Join(" ", bones));
+    }
+
+    private static string FmtEuler(Vector3 euler) => $"({euler.x:F1},{euler.y:F1},{euler.z:F1})";
+
+    private const string PoseProbeTag = "[pose-probe]";
 
     /// <summary>How long a run waits for the english name translations before going ahead without them.</summary>
     private const double TranslationWaitSeconds = 15.0;
@@ -1198,7 +1551,7 @@ public static class UmaHeadlessExport
             if (IsKnownFlagName(argument.Split('=')[0])) return true;
         }
 
-        // a command line can be nothing but a verb: `UmaViewer.exe list families` has no flags at all. Asking the
+        // a command line can be nothing but a verb: `AgemaViewer.exe list families` has no flags at all. Asking the
         // verb table is the only way to tell that apart from a normal launch, and forgetting it meant those
         // commands started the viewer and did nothing.
         return ApplyVerb(argv, out _).Any(argument => argument.StartsWith("--verb=", StringComparison.Ordinal));
@@ -1454,11 +1807,44 @@ public static class UmaHeadlessExport
                                   + "of the morph tokens that describe them");
                     }
 
+                    if (options.OutlineNormals)
+                    {
+                        Config.Instance.PmxOutlineNormals = true;
+                        Debug.Log($"{Tag} carrying the game's outline normal set (its tangent channel) in a fourth "
+                                  + "spare UV, as UV4/_UV4: the add-on's Uma Outlines pushes the shell along it");
+                    }
+
                     if (options.TextureVariants)
                     {
                         Config.Instance.PmxTextureVariants = true;
                         Debug.Log($"{Tag} exporting the game's wet and dirt maps beside the dry ones, named per "
                                   + "material by wet=/dirt= tokens");
+                    }
+
+                    // the race bib is picked at random per load unless it is pinned, which is what makes two
+                    // exports of a shared race outfit different files
+                    if (options.BibColour >= 0)
+                    {
+                        if (options.BibColour > 3)
+                        {
+                            Fail($"-umaBibColour takes 0 to 3, not {options.BibColour}");
+                            return;
+                        }
+                        Config.Instance.RaceBibColor = options.BibColour;
+                    }
+                    if (options.BibNumber >= 0)
+                    {
+                        if (options.BibNumber < 1 || options.BibNumber > 17)
+                        {
+                            Fail($"-umaBibNumber takes 1 to 17, not {options.BibNumber}");
+                            return;
+                        }
+                        Config.Instance.RaceBibNumber = options.BibNumber;
+                    }
+                    if (options.BibColour >= 0 || options.BibNumber >= 0)
+                    {
+                        Debug.Log($"{Tag} race bib pinned: colour {Config.Instance.RaceBibColor} "
+                                  + $"(0-3, -1 random), number {Config.Instance.RaceBibNumber} (1-17, -1 random)");
                     }
 
                     if (options.Refine >= 0)
@@ -1712,6 +2098,9 @@ public static class UmaHeadlessExport
                     var container = CurrentContainer();
                     if (container == null) return;
                     _settleFramesLeft = options.ExtraFrames;
+                    if (PoseProbeWanted && _poseProbeStep < 0) _poseProbeStep = 0;
+                    if (HideUiProbeWanted && _hideUiProbeStep < 0) _hideUiProbeStep = 0;
+                    if (BodyProbeWanted && _bodyProbeStep < 0) _bodyProbeStep = 0;
                     CurrentStage = Stage.Settle;
                     break;
                 }
@@ -1771,6 +2160,19 @@ public static class UmaHeadlessExport
 
                     if (options.PlaySeconds > 0 && CliHost.Now < _playDeadline)
                     {
+                        return;
+                    }
+
+                    // the pose-mode round trip goes here, on a settled character with whatever motion was asked for already playing
+                    if (_poseProbeStep >= 0 && AdvancePoseProbe()) return;
+
+                    // and the Hide UI question, which needs the whole viewer booted and nothing else
+                    if (_hideUiProbeStep >= 0 && AdvanceHideUiProbe()) return;
+
+                    // and what a generic costume's body materials are actually drawn with
+                    if (_bodyProbeStep >= 0)
+                    {
+                        AdvanceBodyProbe();
                         return;
                     }
 
@@ -2517,7 +2919,35 @@ public static class UmaHeadlessExport
             ? $"({union.Value.size.x:F2},{union.Value.size.y:F2},{union.Value.size.z:F2})"
             : "(-)";
 
+        // What pose mode would have to fight. A prop whose own Animator writes its rig every frame cannot be
+        // posed by dragging a bone, and one carrying a spring or a DynamicBone chain is only ever half the
+        // user's: the solver keeps writing the bones between the drag and the next frame. "distinct" is the
+        // number of bones a prop would get a handle each from (bone refs double-count across skins).
+        var distinctBones = new HashSet<string>();
+        foreach (var skin in skins)
+            foreach (var bone in skin.bones)
+                if (bone) distinctBones.Add(bone.name);
+
+        int animators = container.GetComponentsInChildren<Animator>(true).Count(a => a && a.enabled && a.runtimeAnimatorController);
+        int springs = container.GetComponentsInChildren<CySpring>(true).Length;
+        int dynamics = container.GetComponentsInChildren<DynamicBone>(true).Length;
+
+        // Pose mode's half of the story. A prop is grabbable only if it carries handles, and a handle the
+        // gizmo cannot see - wrong layer, or a target the raycast never reaches - looks exactly like a
+        // feature that was never built. The gizmo's selectionMask is the UIHandle layer and nothing else
+        // (TransformGizmo.selectionMask, in the scene), so that is the layer every handle has to be on.
+        var handles = container.GetComponentsInChildren<UIHandle>(true);
+        int rootHandles = handles.Count(h => h is UIHandlePropRoot && h.Target != null);
+        int boneHandles = handles.Count(h => h is UIHandleBone && h.Target != null);
+        int uiHandleLayer = LayerMask.NameToLayer("UIHandle");
+        int offLayer = handles.Count(h => h.gameObject.layer != uiHandleLayer);
+        string handleSummary = $"handles {handles.Length} (root {rootHandles}, bones {boneHandles}"
+                               + (offLayer > 0 ? $", {offLayer} OFF-LAYER" : "") + ")";
+
         return $"skinned {skins.Length} of {skins.Length + meshes.Length} renderer(s), {bones} bone ref(s), "
+               + $"{distinctBones.Count} distinct, "
+               + $"animator {animators}, spring {springs}, dynamicbone {dynamics}, "
+               + handleSummary + ", "
                + (handBones.Count > 0
                    ? $"HAND bones {handBones.Count}: {string.Join(",", handBones.Take(RigNamesShown))}"
                    : "no hand bones")
@@ -5197,10 +5627,45 @@ public static class UmaHeadlessExport
         });
     }
 
+    /// <summary>
+    /// A shared outfit's id, e.g. "0001_00_01" - the shape <c>UmaViewerUI.ListCostumes</c> builds from the
+    /// generic body prefabs. Character costumes ("00", "90") are one or two characters long; these carry the
+    /// body type, the sub type and the body setting.
+    /// </summary>
+    private static bool IsGenericCostumeId(string id) => id != null && id.Length >= 4 && id.Contains("_");
+
+    /// <summary>The "bdy0001_00" folder part of a generic costume id: everything before the last field.</summary>
+    private static string GenericCostumeShortId(string id) => id.Remove(id.LastIndexOf('_'));
+
     private static bool TryResolveCostume(CharaEntry chara, string requested, out string costumeId, out string failure)
     {
         costumeId = "";
         failure = null;
+
+        // A *generic* costume - "Race Shorts", "Tracksuit Bloomers" and the rest of the shared outfits - is not a
+        // body of this character at all: `UmaViewerUI.ListCostumes` builds those ids from the shared `pfb_bdy0*`
+        // prefabs (`pfb_bdy0001_00_01_0_0_0` -> "0001_00_01"), and `UmaViewerBuilder.LoadUma` then looks the body
+        // up as `bdy{costumeIdShort}/pfb_bdy{costumeId}_{height}_{shape}_{bust}` with the *character's* height,
+        // shape and bust. So the id is valid exactly when that prefab exists; asking the character's own bodies
+        // (the check below) can never find one, because a generic body is named for the outfit, not the character.
+        if (IsGenericCostumeId(requested))
+        {
+            var data = UmaDatabaseController.ReadCharaData(chara);
+            if (data != null)
+            {
+                string body = UmaDatabaseController.BodyPath
+                              + $"bdy{GenericCostumeShortId(requested)}"
+                              + $"/pfb_bdy{requested}_{data["height"]}_{data["shape"]}_{data["bust"]}";
+                if (UmaViewerMain.Instance.AbList.ContainsKey(body))
+                {
+                    costumeId = requested;
+                    return true;
+                }
+                failure = $"generic costume '{requested}' has no body for character {chara.Id} "
+                          + $"(looked for '{body}') - generic outfits are missing for some of them by design";
+                return false;
+            }
+        }
 
         var bodies = UmaViewerMain.Instance.AbChara
             .Where(a => a.Name.StartsWith(UmaDatabaseController.BodyPath) && !a.Name.Contains("clothes") && a.Name.Contains($"pfb_bdy{chara.Id}"))
@@ -5572,3 +6037,5 @@ public static class UmaHeadlessExport
         CliHost.Exit(1);
     }
 }
+
+

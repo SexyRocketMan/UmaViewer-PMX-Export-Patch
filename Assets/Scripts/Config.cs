@@ -53,11 +53,18 @@ public class Config
     public string VmdKeyReductionLevelTip = "Affects the recording quality: 1 = record every frame, 2 = record every two frames, and so on.";
     public int VmdKeyReductionLevel = 1;
 
+    public string RaceBibTip = "The race bib on the shared race outfits (Race Shorts, Race Bloomers, ...): which colour variant (0-3) and which number (1-17) it carries. -1 keeps the game's behaviour and picks one at random every time the outfit is loaded, which is right for browsing but makes an export different on every run. Set both to export a bib reproducibly; the CLI spells the same two values --bib-colour and --bib-number.";
+    public int RaceBibColor = -1;
+    public int RaceBibNumber = -1;
+
     public string LastModelFolderTip = "Folder the PMX export dialog opens in. Updated after every export, so the next one starts where the last one went.";
     public string LastModelFolder = "";
 
     public string LastMotionFolderTip = "Folder the VMD save dialogs open in. Updated after every save, so the next one starts where the last one went.";
     public string LastMotionFolder = "";
+
+    public string LastSequenceFolderTip = "Folder the PNG sequence dialog opens in. A recording writes its frames into its own UmaViewer_<timestamp> folder inside it, so two takes never overwrite each other. Updated after every recording, so the next one starts where the last one went.";
+    public string LastSequenceFolder = "";
 
     public string ViewerShortcutsTip = "Every keyboard shortcut in the viewer: Name is the action (PanelPrev, PanelNext, ListUp, ListDown, ExportModel, AutoRecord, RainLook), Key is a UnityEngine.KeyCode name (R, E, UpArrow, Keypad1, ...), Alt requires Alt to be held. One line per key, so an action can have several, and deleting a line removes that key. Neither is guessed at: an unknown Name or Key is named in the log and skipped rather than silently doing nothing. The keys do not fight the modes - a shortcut on a key the free camera flies with (WASD and the arrows) is inactive while the camera is in free mode, and in pose mode the list walk, the panel cycle and recording are inactive: the list walk because it loads whatever it lands on and would replace the model mid-pose, recording because pose mode disables the animator it samples.";
     public List<ShortcutConfig> ViewerShortcuts = DefaultViewerShortcuts();
@@ -91,6 +98,9 @@ public class Config
 
     public string PmxTextureVariantsTip = "true/false. Also exports the game's wet and dirt maps, which ship as assets of their own beside the dry ones (the dry maps live inside the part prefabs, the variants do not): tex_x_diff -> tex_x_diff_wet for the rain look, and tex_x_diff -> tex_x_dirt for the dirty one, written into the same Texture2D folder under the game's own names. A pmx material has one texture slot, so they cannot be material textures: each material's comment names its own with a wet=<file> / dirt=<file> token (see docs/PMX_EXTENSIONS.md), and the model comment says which families the export carries. Off by default since 3.6-dev.2: the Blender add-on used to read those tokens and wire both looks into its shader, and 2.36.0 took that back out - its maths lived in the shaded library, so every model paid 22 extra nodes per material copy whether or not it had the maps, and most exports do not. Measured on character 1001 costume 00: 8 of the 34 maps have a wet twin and 2 have a dirt map, about +2.1 MB on a 2.7 MB texture set. Nothing in MMD reads them; turning this on gets the files beside the model, and wiring them is the user's own business.";
     public bool PmxTextureVariants = false;
+
+    public string PmxOutlineNormalsTip = "true/false. Also writes the game's outline normal set into a fourth spare UV. The character shader's Outline pass reads TANGENT0 where the Toon pass reads NORMAL0, and that tangent channel is not a tangent basis: measured on the shipped meshes it is a second, artist-adjusted normal set (dot(normal, tangent) median 1.000 on the body, 0.964 on the hair, 0.848 on the face; unit length on 100% of body and hair vertices, 97.0% of the face's), which is what Cygames' account of their own pipeline describes. A pmx has no tangent channel, so an export that wants to carry it has to use one of its four spare UVs - it goes in the fourth, as (x, y, z) across UV4 and _UV4.x, the layer names Blender's importer gives them. The add-on then pushes the outline shell along that set instead of along the mesh normal. Off by default: with it off the pmx carries three spare UVs and is byte-for-byte what it was, and the add-on behaves exactly as before because the layer is simply absent. See the add-on's docs/OUTLINES.md, and Tools/inspect_outline_normals.py here for the measurement.";
+    public bool PmxOutlineNormals = false;
 
     public string FbxApplyUmaRefinementTip = "true/false. FBX export only, and optional on purpose: aims the eye bones the way the Blender uma addon's \"Refine Structure\" aims them (Y out of the face along the gaze, roll so Z points down) and keeps the eyeball skinned to Eye_L/Eye_R, so rotating an eye bone moves the gaze without any driver - which is what FBX cannot carry. true (default) exports the rig as close to an addon-refined model as the format allows; false exports the rig exactly as the viewer holds it.";
     public bool FbxApplyUmaRefinement = true;
@@ -305,6 +315,23 @@ public class Config
     public void RememberMotionSave(string filePath)
     {
         RememberFolder(ref LastMotionFolder, filePath);
+    }
+
+    /// <summary>Folder the PNG sequence dialog should open in - the last one used, or <paramref name="fallback"/>.</summary>
+    public string SequenceSaveFolder(string fallback)
+    {
+        return Directory.Exists(LastSequenceFolder) ? LastSequenceFolder : fallback;
+    }
+
+    /// <summary>
+    /// Remembers the folder a PNG sequence was recorded into. Unlike the two above this one is given a
+    /// directory rather than a file, because the dialog asks for a folder.
+    /// </summary>
+    public void RememberSequenceFolder(string folder)
+    {
+        if (string.IsNullOrEmpty(folder) || folder == LastSequenceFolder) return;
+        LastSequenceFolder = folder;
+        UpdateConfig(false);
     }
 
     private void RememberFolder(ref string field, string filePath)
