@@ -305,6 +305,17 @@ def near(mask, radius=2):
     return grown
 
 
+def tone_levels(path):
+    """How many distinct greys a line pass contains - a picture, or a mask pretending to be one.
+
+    The montage once displayed `luma < 224` instead of the pass, and the result was reported as "missing parts, like
+    they were passed through a threshold". Counting the levels is the cheapest way for a run to say which of the two it
+    is looking at: an antialiased render has dozens, a binary mask has two.
+    """
+    data = np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
+    return int(len(np.unique((data.mean(axis=2)).astype(np.uint8))))
+
+
 def pass_mode(arguments, view):
     """Compare the two sides as two pictures of the same pass - beauty and line - rather than by subtraction.
 
@@ -323,6 +334,7 @@ def pass_mode(arguments, view):
     entry = {"mode": "passes",
              "engine": describe(engine_core),
              "engine_total_ink": int(engine_total.sum()),
+             "engine_tone_levels": tone_levels(engine_line),
              "engine_framing": {"share": float(engine_silhouette.mean()), "touches_edge": bool(engine_edge)}}
     entry["engine"]["perimeter_px"] = boundary(engine_silhouette)
     entry["engine"]["width_px"] = entry["engine"]["pixels"] / max(entry["engine"]["perimeter_px"], 1)
@@ -356,13 +368,15 @@ def pass_mode(arguments, view):
         described["share_of_engine_ink"] = (described["pixels"] / entry["engine"]["pixels"]
                                             if entry["engine"]["pixels"] else 0.0)
         described["framing_share"] = float(blender_silhouette.mean())
+        described["tone_levels"] = tone_levels(line)
         entry[mode] = described
         print("%-13s %-9s ink %6d core / %6d with fringe (%+5.1f%% of the engine's core) = %.2f px thick "
-              "(median run %.0f x %.0f), %.0f%% of it within 2px of the engine's line, silhouette %.3f of its frame"
+              "(median run %.0f x %.0f), %.0f%% of it within 2px of the engine's line, silhouette %.3f of its frame, "
+              "%d tone levels"
               % ("", mode, described["pixels"], described["total_ink"],
                  100.0 * (described["share_of_engine_ink"] - 1.0), described["width_px"],
                  described["median_run_rows"], described["median_run_columns"],
-                 100.0 * described["ink_within_2px"], described["framing_share"]))
+                 100.0 * described["ink_within_2px"], described["framing_share"], described["tone_levels"]))
 
     # Two columns, so the two questions sit side by side: what the picture looks like, and what the line alone looks
     # like. Rows are the two renderers - engine, then each Blender mode - in that order down each column.

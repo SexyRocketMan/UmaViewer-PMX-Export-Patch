@@ -276,6 +276,26 @@ update under test, so it belongs to `exported` only. `render_outline_views.py` p
 (`MODE geometry {'Use Exported Outline Normals': [False], 'Cut Shell At Material Cutouts': [False]}`) so a run says
 which system it rendered rather than leaving it to the reader.
 
+### Is the `geometry` row really the old system? Measured, yes
+
+A comparison is only worth reading if the "before" is the real before, so this was checked rather than assumed:
+
+* **The rework never touched the shell's library.** Every commit of the 2.38.0 rework - the offset replacement
+  (`b40fe36`), the game's width (`3d2a5e5`), the switches (`93dc180`, `02e58e5`), the direction wiring
+  (`e72d455`, `f9b516f`) - changed only `uma_addon/.../operators/Umashader.py`, the Python that rewires *copies* of
+  the group. `Umashaders.blend`, which both manifests name as the shell's source, is **byte-identical**
+  (SHA256 `13DC562F...`) at `908ab68`, the last library commit at or before the rework, and today.
+* The library commits that *do* appear in the cutout work (`5347fc2`, `978850e`, `a746c5b`) touched
+  `Umashaders-0.2.6.blend` - the *other* library, which carries a different transparency graph and is not the shipped
+  shell's source.
+
+So `geometry` renders the same `Uma Outlines` group the old add-on shipped, with the old switches. **What it does not
+unwind is the width**: the pmx edge weight x vertex-colour-red wiring was written into the file's group copies by the
+shading step, so both modes carry it. That is a real limit of the "before" for the *width* question - but not for the
+question this table answers, because the width wiring is **identical in both rows** and therefore cannot bias the
+`geometry`-vs-`exported` comparison. Unwinding it would mean re-deriving the pre-2.38.0 width wiring inside the
+renderer; that is deliberately not attempted, and `docs/REGRESSIONS.md` records it as open.
+
 The line counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two
 pixels of the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955
 silhouette overlap on one view, the two lines sitting half a line-width apart).
@@ -288,13 +308,19 @@ silhouette overlap on one view, the two lines sitting half a line-width apart).
 | camera003 | 0.495 / 0.489 | 22,422 / 38,801 | 28,196 / 35,863 (+26%) | 15,160 / 27,350 (-32%) |
 
 Read plainly, with the mirror fixed and the shot in the A-pose: the two sides now frame the same character at matching
-size and place, `exported` lands within -8% to -40% of the engine's ink, and `geometry` is the erratic one - +1.5% on
-`camera001` where the same mode is **+878%** on `camera002`, because it answers to where the camera stands. The
-"within 2px" column went from 1-8% to **32-66%** on the three angled views when the basis was corrected, so most of
-what had looked like a content difference was the mirror.
+size and place, `exported` lands within -8% to -34% of the engine's ink, and `geometry` is the erratic one - +1.5% on
+`camera001` where the same mode is **+878%** on `camera002`, because it answers to where the camera stands.
 
-What is left in that column is content, and it is the next measurement: the engine draws a race bib the blend's body
-does not have, and its hair hangs differently. It is a conclusion about the *poses and the props*, not about the line.
+**`camera002` is the view that earns the cutout step its place**, and it is worth looking at rather than counting: the
+frame is the skirt hem, whose lace is a material cutout. In the montage the old system's line pass shows those petals
+as **solid black blobs** - the shell drawn straight across the holes - where the engine and `exported` outline the
+petals and leave them open. That is the defect the cutout work was written for, and the +878% is the same fact as a
+number. Before the switches were split, `geometry` was rendered *with* the cutout step and this difference was hidden,
+which is exactly the direction that flatters a rework.
+
+The "within 2px" column went from 1-8% to **32-66%** on the three angled views when the basis was corrected, so most of
+what had looked like a content difference was the mirror. What is left in that column is content: the engine draws a
+race bib the blend's body does not have, and its hair hangs differently.
 
 ## Framing had to be measured, not computed
 
