@@ -242,7 +242,10 @@ def main():
     obj, modifier, copy = fixture(shading, with_layer=False)
     before = shell_displacement(obj)
     report_line = shading.point_outline_at_normals(copy, obj)
-    untouched = report_line is None and copy.nodes.get(shading.OUTLINE_MARK + " Direction") is None
+    # The marker to test for is the `Switch` node, because that is what the wiring actually creates. This assertion used
+    # to look for `OUTLINE_MARK + " Direction"` - a name no node ever gets - so it could not fail, and a whole class of
+    # defect (a copy that already carries the chain) went unwatched. See check 9.
+    untouched = report_line is None and copy.nodes.get(shading.OUTLINE_MARK + " Switch") is None
     after = shell_displacement(obj)
     same = before.shape == after.shape and float(np.abs(before - after).max()) < 1e-9
     library = bpy.data.node_groups.get(GROUP)
@@ -261,7 +264,7 @@ def main():
     obj, modifier, copy = fixture(shading, with_layer=True, colour_like=True)
     refused = shading.point_outline_at_normals(copy, obj) is None
     checks.append(("a layer that is not a direction set is refused",
-                   refused and copy.nodes.get(shading.OUTLINE_MARK + " Direction") is None,
+                   refused and copy.nodes.get(shading.OUTLINE_MARK + " Switch") is None,
                    "unsigned, non-unit values rejected" if refused else "it was accepted, which it must not be"))
 
     # 1: with the set, the shell's offset *is* the exported set. The expectation changed with the mechanism: the
@@ -366,6 +369,54 @@ def main():
                    bool(before) and before == after and kept,
                    "%d direction attribute node(s) kept %s; %d retarget(s) this time"
                    % (len(before), sorted(set(after.values())), changed)))
+
+    # 9: the upgrade path. A file shaded by 2.37.0 carries the direction chain but *not* the offset replacement (that
+    # is 2.38.0's), and that is the file this release was written for. The guard that was supposed to notice it looked
+    # for a node name the wiring never creates, so it never fired; the repoint search below it then found the shipped
+    # normal already fed by our switch, printed "no normal term to repoint" and returned *before*
+    # `replace_outline_offset` - so the upgrade silently kept the view-ray hull and blamed the model. Simulate that
+    # file by building a wired copy and deleting the offset half, then wire again: the offset must be installed.
+    obj, modifier, copy = fixture(shading, with_layer=True)
+    # the library's own link into `Set Position.Offset`, which is what a 2.37 file still has
+    shipped_target = None
+    shipped_source = None
+    for link in copy.links:
+        if link.to_node.type == 'SET_POSITION' and link.to_socket.name == "Offset":
+            shipped_target, shipped_source = link.to_socket, link.from_socket
+            break
+    shading.point_outline_at_normals(copy, obj, "UMA_OutlineWidth")
+    offset_named = [node for node in list(copy.nodes)
+                    if node.name.startswith(shading.OUTLINE_MARK)
+                    and any(word in node.name for word in ("Offset", "Thickness", "Width", "Drop", "No Width"))]
+    for node in offset_named:
+        copy.nodes.remove(node)
+    # put the shipped link back: deleting our chain otherwise leaves `Offset` fed by nothing at all, which is not the
+    # state a 2.37 file is in and would make this check test the wrong thing
+    if shipped_target is not None and shipped_source is not None:
+        copy.links.new(shipped_source, shipped_target)
+    strip_check = copy.nodes.get(shading.OUTLINE_MARK + " Offset Switch") is None
+    upgrade_report = shading.point_outline_at_normals(copy, obj, "UMA_OutlineWidth")
+    reinstalled = copy.nodes.get(shading.OUTLINE_MARK + " Offset Switch") is not None
+    checks.append(("a copy with the direction but not the offset gets the offset on a re-run",
+                   strip_check and upgrade_report is not None and reinstalled,
+                   "stripped %d offset node(s) and restored the shipped link; the second run reported %r and %s the "
+                   "offset switch"
+                   % (len(offset_named), upgrade_report,
+                      "installed" if reinstalled else "did NOT install")))
+
+    # 10: containment off must not wire the width to an attribute nobody writes. `contain_outline` is what writes
+    # `UMA_OutlineWidth`, and it only runs when the scene's containment switch is on; with it off the offset used to
+    # read (0,0,0) - zero displacement *and* every face deleted by the drop gate, i.e. no shell at all, silently. The
+    # fix asks for the neutral width instead, which is what an empty width attribute now means.
+    obj, modifier, copy = fixture(shading, with_layer=True)
+    shading.point_outline_at_normals(copy, obj, "")
+    width_nodes = [node for node in copy.nodes
+                   if node.name.startswith(shading.OUTLINE_MARK) and "Width" in node.name and "Separate" not in node.name]
+    neutral = any(node.type == 'VALUE' for node in width_nodes) and not any(node.type == 'INPUT_ATTRIBUTE'
+                                                                          for node in width_nodes)
+    checks.append(("with the width attribute unavailable, the offset gets a neutral width",
+                   bool(width_nodes) and neutral,
+                   "width node type(s) %s" % sorted({node.type for node in width_nodes})))
 
     return finish(checks)
 
