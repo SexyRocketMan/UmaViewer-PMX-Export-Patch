@@ -27,6 +27,7 @@ import json
 import math
 import os
 import sys
+import time
 
 import bpy
 from mathutils import Matrix, Vector
@@ -44,6 +45,12 @@ if "--modes" in argv:
     if "none" not in MODES:
         MODES = ("none",) + MODES               # every mode is measured against `none`
 FIT = argv[argv.index("--fit") + 1] if "--fit" in argv else ""
+#: Render through the file's own compositor, which is what its author built it for: an `outline` AOV drives a mix
+#: between white and black (so the line image is black on white) and a second mix labelled "Toggle Outline Pass"
+#: selects between that and the beauty render. Two passes per mode, both opaque on white - the same two images the
+#: engine side is asked for. Without this the tool isolates the line by subtracting two alpha renders instead, which
+#: is a different instrument: it reconstructs the line numerically rather than reading the renderer's own pass.
+COMPOSITOR = "--compositor" in argv
 THICKNESS = None
 if "--thickness" in argv:
     THICKNESS = float(argv[argv.index("--thickness") + 1])
@@ -162,6 +169,58 @@ def place_camera(scene, spec, low, high, frame):
     camera.rotation_euler = (target - position).to_track_quat('-Z', 'Y').to_euler()
     scene.camera = camera
     return camera, target, distance, height
+
+
+def toggle_node(scene):
+    """The compositor's own switch between the beauty render and the line image.
+
+    Found by its label first ("Toggle Outline Pass"), because that is the name a person gave it and a graph can be
+    re-wired without renaming it; otherwise by structure - the mix whose Result feeds the group output. Returns
+    `(node, socket)` or `(None, None)`, and the caller says so rather than rendering something else quietly.
+    """
+    group = getattr(scene, "compositing_node_group", None)
+    if group is None:
+        return None, None
+    mixes = [node for node in group.nodes if node.bl_idname == "ShaderNodeMix"]
+    labelled = [node for node in mixes if "outline" in (node.label or "").lower()]
+    chosen = labelled[0] if labelled else None
+    if chosen is None:
+        for link in group.links:
+            if link.to_node.bl_idname == "NodeGroupOutput" and link.from_node.bl_idname == "ShaderNodeMix":
+                chosen = link.from_node
+                break
+    if chosen is None:
+        return None, None
+    # the RGBA mix has two "Factor" sockets (a float and a vector); the float one is the one that decides a colour mix
+    for socket in chosen.inputs:
+        if socket.name == "Factor" and socket.type == 'VALUE':
+            return chosen, socket
+    return None, None
+
+
+def set_toggle(node, socket, value):
+    """Set a stated camera's pass: 0 is the beauty render, 1 is the line image. Read back, never assumed."""
+    node.mute = False
+    socket.default_value = float(value)
+    try:
+        return float(socket.default_value)
+    except TypeError:
+        return None
+
+
+def render_compositor_passes(scene, node, socket, base):
+    """The two images the compositor is built to make, per mode: the beauty pass and the line pass, both on white."""
+    written = []
+    for fraction, suffix in ((0.0, "beauty"), (1.0, "outline")):
+        actual = set_toggle(node, socket, fraction)
+        if actual is None:
+            print("COMPOSITOR the toggle's Factor did not take the value %g" % fraction)
+        path = "%s_%s.png" % (base, suffix)
+        result, why = render(scene, path)
+        print("PASS %-10s toggle %.0f (reads back %s) %s" % (suffix, fraction, actual, why))
+        if result:
+            written.append(result)
+    return written
 
 
 def set_switch(modifier, name, value):
@@ -314,18 +373,36 @@ def main():
     if hidden:
         print("HIDDEN %s" % hidden)
 
-    scene.render.film_transparent = True                 # composited onto white afterwards, on both sides alike
-    # the file's compositor is an AOV outline setup - `Render Layers.outline` drives a mix that can replace the
-    # whole image - and with it on, alpha comes back opaque and the silhouette cannot be measured at all (measured:
-    # the fit read "1.000 of the frame" for every attempt and walked the camera into the model). This comparison
-    # isolates the outline by subtracting two renders of the same scene, so it wants the plain render
-    scene.render.use_compositing = False
+    started = time.time()
     scene.render.use_sequencer = False
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
+    toggle, toggle_socket = (None, None)
+    if COMPOSITOR:
+        # The file's own instrument, which is what it was built for: an `outline` AOV drives a white/black mix (so the
+        # line image is black on white), and a mix labelled "Toggle Outline Pass" selects between that and the beauty
+        # render. Both passes are opaque on white, which is exactly what the engine side is asked to produce - so the
+        # two sides' pictures are the same kind of picture rather than one alpha render and one difference mask.
+        scene.render.use_compositing = True
+        scene.render.film_transparent = False
+        toggle, toggle_socket = toggle_node(scene)
+        if toggle is None:
+            print("STOP --compositor was asked for, but this file has no mix feeding the group output to switch with")
+            return 2
+        print("COMPOSITOR %r (label %r) is the switch; its Result feeds the group output" % (toggle.name, toggle.label))
+        if FIT:
+            print("COMPOSITOR fitting is skipped: the fit measures a silhouette from alpha, and these passes are "
+                  "opaque on white - a stated camera does not need it, and the formula framing can be run without "
+                  "--compositor")
+    else:
+        scene.render.film_transparent = True
+        # the plain render, for the subtraction estimator: `mode - none` on alpha. Kept because it is a *different*
+        # instrument from the AOV - it recomputes the line instead of reading the renderer's own pass, which is what
+        # makes the two worth comparing against each other
+        scene.render.use_compositing = False
     engines = {item.identifier for item in scene.render.bl_rna.properties['engine'].enum_items}
-    print("ENGINE %s, resolution %dx%d, view transform %s"
-          % (scene.render.engine, scene.render.resolution_x, scene.render.resolution_y,
+    print("BLENDER %s, engine %s, resolution %dx%d, view transform %s"
+          % (bpy.app.version_string, scene.render.engine, scene.render.resolution_x, scene.render.resolution_y,
              scene.view_settings.view_transform))
     print("OBJECTS %s" % [obj.name for obj in objects])
     print("BOUNDS low %s high %s" % (tuple(round(v, 4) for v in low), tuple(round(v, 4) for v in high)))
@@ -359,12 +436,15 @@ def main():
         for mode in MODES:
             apply_mode(objects, modifiers, mode)
             bpy.context.view_layer.update()
-            path = os.path.join(OUT, "%s_%s.png" % (spec.get("name"), mode))
-            result, why = render(scene, path)
-            print("RENDER %s %s" % (result or path, why))
+            base = os.path.join(OUT, "%s_%s" % (spec.get("name"), mode))
+            if COMPOSITOR:
+                written.extend(render_compositor_passes(scene, toggle, toggle_socket, base))
+                continue
+            result, why = render(scene, base + ".png")
+            print("RENDER %s %s" % (result or base, why))
             if result:
                 written.append(result)
-    print("WROTE %d image(s) into %s" % (len(written), OUT))
+    print("WROTE %d image(s) into %s in %.1fs" % (len(written), OUT, time.time() - started))
     return 0
 
 

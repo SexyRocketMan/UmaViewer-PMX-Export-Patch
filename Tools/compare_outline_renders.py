@@ -133,6 +133,136 @@ def framing(engine_alpha, blender_alpha):
     return result
 
 
+def silhouette(path):
+    """The drawn character's mask, from an *opaque* render on a plain background.
+
+    The compositor's passes are opaque on white, so there is no alpha to read. What separates the character from the
+    background is not brightness - a highlight can be as white as the paper - but *connection*: the background is the
+    near-white region a flood from the frame's corners reaches. That is exact for a character that does not touch the
+    edge, and a view that does touch it is reported rather than guessed at.
+
+    The flood runs on an **RGB** image on purpose: on Pillow 12.3 an `"L"` image's `floodfill` returns without filling
+    anything and without complaint (measured: 0 of 64 pixels filled on an all-white probe), which would have made every
+    silhouette read "1.000 of the frame" - the same silent failure the compositor trap is about.
+    """
+    image = Image.open(path).convert("RGB")
+    width, height = image.size
+    data = np.asarray(image, dtype=np.int16)
+    white = np.where(np.all(data >= 250, axis=2), 255, 0).astype(np.uint8)
+    probe = Image.fromarray(np.repeat(white[:, :, None], 3, axis=2), "RGB")
+    corners = [(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)]
+    touched = False
+    for corner in corners:
+        if probe.getpixel(corner) == (255, 255, 255):
+            ImageDraw.floodfill(probe, corner, (255, 0, 0), thresh=0)
+        else:
+            touched = True
+    background = np.all(np.asarray(probe) == (255, 0, 0), axis=2)
+    return ~background, touched
+
+
+def ink_masks(path):
+    """The line pass as two masks at *stated* thresholds, because the two sides are not the same instrument.
+
+    The compositor writes the line as black on white with antialiased edges, so `core` (luma < 128) is the line's
+    body and `total` (luma < 224) includes its fringe. Comparing one side's core against the other's total is how a
+    tool flatters or condemns itself, so both are reported and both sides are measured by the same pair of rules.
+    """
+    data = np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
+    luma = data.mean(axis=2)
+    return luma < 128, luma < 224
+
+
+def near(mask, radius=2):
+    """`mask` grown by `radius` pixels, so "is the line in the same place" survives a couple of pixels of offset.
+
+    An exact pixel IoU is the wrong question for a two-pixel line: measured, two sides drawing the *same* line half a
+    line-width apart overlap at 0.29 while their silhouettes overlap at 0.955. A line that is present but shifted is a
+    framing fact; a line that is absent is a different fact, and this separates them.
+    """
+    grown = mask.copy()
+    for _ in range(radius):
+        shifted = grown.copy()
+        shifted[1:, :] |= grown[:-1, :]
+        shifted[:-1, :] |= grown[1:, :]
+        shifted[:, 1:] |= grown[:, :-1]
+        shifted[:, :-1] |= grown[:, 1:]
+        grown = shifted
+    return grown
+
+
+def pass_mode(arguments, view):
+    """Compare the two sides as two pictures of the same pass - beauty and line - rather than by subtraction.
+
+    Both sides write `<view>_...beauty` (the character as the renderer draws it) and `<view>_...outline` (that
+    renderer's own outline pass, black on white): on the Blender side the compositor's `outline` AOV produces it, on
+    the engine side it is composed from the width-on and width-off draws. The numbers that matter are therefore
+    direct: how much ink each one puts down, how long its runs are, and - the new one - whether the two put the ink in
+    the *same place* (IoU), which a per-side count can never say.
+    """
+    engine_beauty = os.path.join(arguments.game, "%s_beauty.png" % view)
+    engine_line = os.path.join(arguments.game, "%s_outline.png" % view)
+    if not (os.path.exists(engine_beauty) and os.path.exists(engine_line)):
+        return None
+    engine_silhouette, engine_edge = silhouette(engine_beauty)
+    engine_core, engine_total = ink_masks(engine_line)
+    entry = {"mode": "passes",
+             "engine": describe(engine_core),
+             "engine_total_ink": int(engine_total.sum()),
+             "engine_framing": {"share": float(engine_silhouette.mean()), "touches_edge": bool(engine_edge)}}
+    entry["engine"]["perimeter_px"] = boundary(engine_silhouette)
+    entry["engine"]["width_px"] = entry["engine"]["pixels"] / max(entry["engine"]["perimeter_px"], 1)
+    print("%-13s engine  ink %6d core / %6d with fringe (%.4f%% of the frame) = %.2f px thick (median run %.0f x "
+          "%.0f), silhouette %.3f of its frame"
+          % (view, entry["engine"]["pixels"], entry["engine_total_ink"],
+             100.0 * entry["engine"]["share_of_frame"], entry["engine"]["width_px"],
+             entry["engine"]["median_run_rows"], entry["engine"]["median_run_columns"], engine_silhouette.mean()))
+
+    for mode in MODES:
+        beauty = os.path.join(arguments.blender, "%s_%s_beauty.png" % (view, mode))
+        line = os.path.join(arguments.blender, "%s_%s_outline.png" % (view, mode))
+        if not (os.path.exists(beauty) and os.path.exists(line)):
+            continue
+        blender_silhouette, _ = silhouette(beauty)
+        core, total = ink_masks(line)
+        described = describe(core)
+        described["total_ink"] = int(total.sum())
+        described["perimeter_px"] = boundary(blender_silhouette)
+        described["width_px"] = described["pixels"] / max(described["perimeter_px"], 1)
+        union = np.logical_or(engine_core, core)
+        intersection = np.logical_and(engine_core, core)
+        described["ink_iou"] = float(intersection.sum() / union.sum()) if union.any() else 0.0
+        # a line is thin, so exact-pixel overlap punishes a half-line misregistration; within two pixels is "the same
+        # line, drawn in the same place" and the two numbers together separate "shifted" from "missing"
+        described["ink_within_2px"] = (float(core[near(engine_core, 2)].sum() / max(core.sum(), 1)))
+        described["engine_within_2px"] = (float(engine_core[near(core, 2)].sum() / max(engine_core.sum(), 1)))
+        silhouette_union = np.logical_or(engine_silhouette, blender_silhouette)
+        described["silhouette_iou"] = (float(np.logical_and(engine_silhouette, blender_silhouette).sum()
+                                             / silhouette_union.sum()) if silhouette_union.any() else 0.0)
+        described["share_of_engine_ink"] = (described["pixels"] / entry["engine"]["pixels"]
+                                            if entry["engine"]["pixels"] else 0.0)
+        described["framing_share"] = float(blender_silhouette.mean())
+        entry[mode] = described
+        print("%-13s %-9s ink %6d core / %6d with fringe (%+5.1f%% of the engine's core) = %.2f px thick "
+              "(median run %.0f x %.0f), %.0f%% of it within 2px of the engine's line, silhouette %.3f of its frame"
+              % ("", mode, described["pixels"], described["total_ink"],
+                 100.0 * (described["share_of_engine_ink"] - 1.0), described["width_px"],
+                 described["median_run_rows"], described["median_run_columns"],
+                 100.0 * described["ink_within_2px"], described["framing_share"]))
+
+    panels = [
+        label(Image.open(engine_beauty).convert("RGB"), "%s: engine, beauty (outlines on white)" % view),
+        label(to_image(None, engine_total), "engine: outline pass (composed)"),
+    ]
+    for mode in MODES:
+        beauty = os.path.join(arguments.blender, "%s_%s_beauty.png" % (view, mode))
+        line = os.path.join(arguments.blender, "%s_%s_outline.png" % (view, mode))
+        if os.path.exists(beauty) and os.path.exists(line):
+            panels.append(label(Image.open(beauty).convert("RGB"), "Blender %s: beauty" % mode))
+            panels.append(label(to_image(None, ink_masks(line)[1]), "Blender %s: outline pass (AOV)" % mode))
+    return entry, panels
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", required=True)
@@ -144,6 +274,23 @@ def main():
 
     summary = {}
     for view in [name.strip() for name in arguments.views.split(",") if name.strip()]:
+        # the composited-pass layout first: it is what the file was built for, and it needs no subtraction anywhere
+        composed = pass_mode(arguments, view)
+        if composed is not None:
+            entry, panels = composed
+            summary[view] = entry
+            width = sum(panel.width for panel in panels)
+            height = max(panel.height for panel in panels)
+            sheet = Image.new("RGB", (width, height), (255, 255, 255))
+            x = 0
+            for panel in panels:
+                sheet.paste(panel, (x, 0))
+                x += panel.width
+            path = os.path.join(arguments.out, "compare_%s.png" % view)
+            sheet.save(path)
+            print("WROTE %s" % path)
+            continue
+
         game_path = os.path.join(arguments.game, "%s_game.png" % view)
         game_off_path = os.path.join(arguments.game, "%s_game_nooutline.png" % view)
         none_path = os.path.join(arguments.blender, "%s_none.png" % view)

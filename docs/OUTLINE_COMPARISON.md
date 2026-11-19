@@ -75,8 +75,8 @@ blender --background rice_inspection.blend --python Tools/probe_outline_cameras.
 ./Tools/capture_outline_views.ps1 -Char 1030 -Costume 00 -Out <dir>\game -PinPose 0 \
         -Specs Tools\outline_views_cameras.json
 blender --background rice_inspection.blend --python Tools/render_outline_views.py -- \
-        Tools\outline_views_cameras.json <dir>\blender
-python Tools/compare_outline_renders.py --game <dir>\game --blender <dir>\blender --out <dir>\compared \
+        Tools\outline_views_cameras.json <dir>\blender --compositor
+python Tools\compare_outline_renders.py --game <dir>\game --blender <dir>\blender --out <dir>\compared \
         --views camera,camera001,camera002,camera003
 ```
 
@@ -128,7 +128,12 @@ parser reads what the probe writes, **every camera in the file round-trips to it
 file's frame is the skeleton's and not a mesh box, the rolled cameras are carried with their roll, and the spec on
 disk carries the same numbers as the file.
 
-### First data on the user's own cameras (Thickness 0.1, the file's own value)
+### First data on the user's own cameras, by subtraction (`Thickness` 0.1, the file's own value)
+
+These are the **subtraction** instrument's numbers - two alpha renders per side, `mode - none` - taken before the
+compositor path existed. They are kept because they are the measurement the pass-based table further down has to be
+read against, not as the current answer: the passes are what the file was built to produce, and the section
+*"The two passes come out of the file's own compositor"* carries the same cameras measured that way.
 
 Framing agreement comes first, because it is what makes the rest about the line: `compare_outline_renders.py` now
 prints, per view, how much of the frame each side fills and how far the two silhouettes overlap (IoU).
@@ -156,27 +161,91 @@ Three things read off it:
   earlier fitted cameras the same comparison put `geometry` 20-50% over and `exported` 0-17%; at these cameras
   `exported` is the stable one and `geometry` ranges from -16% to +234%.
 
-### What this replaces, and two traps
+### The two passes come out of the file's own compositor
 
-The `--fit` path is still there for the formula framing (`outline_views.json`), and a spec carrying a `camera` block
-skips it on purpose: fitting a stated camera would move exactly the thing both sides were told to share. A fit is
-still useful *after* a stated run - as the measurement of how far the two framings disagree.
+The comparison renders **through the inspection file's compositor**, which is what it was built for. Its graph is an
+`outline` **AOV** driving a mix between white and black - so the line image is black on white - and a second mix
+**labelled `Toggle Outline Pass`** choosing between that and the beauty render:
 
-* **The compositor has to stay off** for these renders, and that includes the AOV mix. `Render Layers.outline` drives
-  a mix that can replace the whole image; with it on the alpha comes back opaque, and a silhouette read from alpha
-  then measures nothing. The renders here set `use_compositing = False` and `film_transparent = True`.
-* **In Blender 5.2+ `scene.node_tree` no longer exists** - the compositor is `scene.compositing_node_group` (in this
-  file, a 5-node tree named `Scene Compositor`). `use_compositing = False` still works because it is a render flag,
-  but a tool that pokes the compositor through the old attribute will do nothing and raise nothing. That is the
-  silent-failure shape `docs/REGRESSIONS.md` exists for.
+| `Toggle Outline Pass.Factor` | the image |
+|---|---|
+| **0** | **beauty**: the character as the renderer draws it, outlines included, opaque on white |
+| **1** | **outlines**: that renderer's own outline pass, black on white |
+
+So `render_outline_views.py --compositor` writes two images per mode instead of three subtraction renders:
+`<view>_<mode>_beauty.png` and `<view>_<mode>_outline.png`. Both are opaque on white, which is why the engine side had
+to grow a background: `--shot-background white` puts the model on white paper, and the capture script writes the same
+two pictures - `<view>_beauty.png`, `<view>_noline.png` and, composed from them, `<view>_outline.png`.
+
+**The engine has no AOV, and this is the one place the two sides are not the same instrument.** Its outline is a second
+pass in the same shader, not a buffer anyone can read, so the line has to be *reconstructed*: the frame is drawn twice,
+with the game's own `_GlobalOutlineWidth` at its value and at zero, and what moved between them is the Outline pass
+(`Tools/compose_outline_pass.py`). An AOV reports the line the shader drew; a difference reports the pixels the line
+changed, so a line over dark fur moves fewer values than one over skin. The composer therefore writes the difference as
+**greyscale ink** rather than a binary mask, so both sides are antialiased lines that a threshold means the same thing
+to - and the comparison reports every count at two stated thresholds (`core` = luma < 128, `with fringe` = < 224)
+rather than at whichever one flattered the tool.
+
+The gate for all of it - and it can fail, which is the half that matters:
+
+```
+blender --background rice_inspection.blend --python Tools/verify_outline_passes.py -- \
+        BuildDev\outline_passes_gate.txt --selftest
+```
+
+Five checks. The switch is found by label (`Mix.001`, factor 1.0), the two passes differ in **61.8%** of their pixels,
+the line pass is **0.2%** ink (so it is a line and not the beauty render wearing the wrong factor), and - the control -
+with `use_compositing = False` the same two renders come back identical to **0.000000**, which is what makes "they
+differ" a measurement rather than a coincidence. The fifth runs the composer on one frame twice and asserts **0.0000%**
+ink, so nothing invents a line where nothing changed.
+
+* **`use_compositing` was off, and that was the wrong default here.** The old path isolated the line by subtracting
+  `mode - none` on alpha, which needs a transparent film; the compositor makes the frame opaque. Measured, the reason
+  it was switched off was real but is now gone: with the mix live the camera *fit* read "1.000 of the frame" every
+  attempt and walked into the model, and a stated camera does not fit anything. The subtraction path is still there
+  (without `--compositor`) because it is a *different* instrument, and two instruments disagreeing is worth seeing.
+* **In Blender 5.2+ `scene.node_tree` no longer exists** - the compositor is `scene.compositing_node_group` (here a
+  5-node tree named `Scene Compositor`), and 5.3 warns that *that* name is expected to go in 6.0. `use_compositing`
+  is a render flag and still works, but a tool that pokes the compositor through an old attribute does nothing and
+  raises nothing. The toggle is found by its **label** first, then by structure, and the run prints which node it used.
+* **This file is a Blender 5.3 file.** Opened with 5.2 it prints `written by newer Blender binary ... expect loss of
+  data`; the renders and the gate here are 5.3, and the run prints `BLENDER 5.3.0` so a picture can be traced to the
+  binary that made it.
 * **An engine run is not reproducible pixel for pixel, and that is measured rather than assumed.** Two runs of the
   *same* build differ in **1.34% of their pixels** (mean |delta| 0.0013, max 0.89) even with `-PinPose 0`; what pinning
   fixes is the *geometry* - the two pinned silhouettes agree at **IoU 0.9985** and 0.3922 against 0.3923 of the frame.
-  So the framing is reproducible and a PNG hash is **not** evidence that anything changed: the first attempt to A/B the
-  shot pose by hashing reported a difference that turned out to be this noise.
+  So the framing is reproducible and a PNG hash is **not** evidence of anything: the first attempt to A/B the shot pose
+  by hashing reported a difference that turned out to be this noise.
+* **`ImageDraw.floodfill` on an `"L"` image silently does nothing** (Pillow 12.3, measured: 0 of 64 pixels filled on
+  an all-white probe; RGB works). The silhouettes are read from white-background passes by flooding from the corners,
+  so that would have made every silhouette read "1.000 of the frame" - the same shape of failure as the compositor
+  trap, caught only because the numbers were implausible.
 
-Still open: `--shot-distance`, `--shot-elevation` and now `--shot-camera` are not in `docs/CLI.md`; that file carries
-another session's uncommitted work, so it stays untouched here.
+Still open: `--shot-distance`, `--shot-elevation`, `--shot-camera` and `--shot-background` are not in `docs/CLI.md`;
+that file carries another session's uncommitted work, so it stays untouched here.
+
+### First data on the user's own cameras, measured on the two passes
+
+Frame for frame on `camera` (the front portrait): engine beauty and line, then each mode's beauty and line. The line
+counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two pixels of
+the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955 silhouette
+overlap on the very same view, because the two lines sit half a line-width apart).
+
+| view | framing (silhouette IoU) | engine line | geometry | exported |
+|---|---|---|---|---|
+| camera | 0.955 | 26,127 / 49,949 px | 52,779 / 63,472 (**+102%**) | 25,042 / 43,710 (**-4%)** |
+| camera001 | 0.34 vs 0.34 | 11,737 / 19,427 | 12,247 / 17,872 (+4%) | 7,250 / 15,219 (-38%) |
+| camera002 | 0.63 vs 0.69 | 5,939 / 20,827 | 56,421 / 81,127 (**+850%**) | 7,561 / 19,488 (+27%) |
+| camera003 | 0.46 vs 0.49 | 20,446 / 39,633 | 28,196 / 35,863 (+38%) | 15,160 / 27,350 (-26%) |
+
+The story is the one the pictures tell: on the portrait our exported line is within a few percent of the engine's,
+`geometry` puts down twice as much ink, and on `camera002` `geometry` puts down **9.5x** the engine's - the shipped
+group's view-ray term answering to where the camera stands. `exported` ranges -38% to +27% across the four.
+
+What the "within 2px" column says is different and worth keeping honest: on the angled views only 1-8% of our ink lands
+within two pixels of the engine's, even where the silhouettes agree to 1%. That is the pose and content difference -
+the engine plays an idle frame, draws a race bib, and its hair hangs differently - not a line-rendering one, and it is
+the next measurement rather than a conclusion about the outline.
 
 ## Framing had to be measured, not computed
 

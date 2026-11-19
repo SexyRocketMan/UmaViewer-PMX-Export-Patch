@@ -60,17 +60,27 @@ $resolution = if ($spec.resolution) { [int]$spec.resolution } else { 1080 }
 $results = @()
 foreach ($view in $spec.views) {
     $resolution = if ($view.resolution) { [int]$view.resolution } else { $resolution }
-    foreach ($pass in @(@{ suffix = "game"; outline = $true }, @{ suffix = "game_nooutline"; outline = $false })) {
-        $path = Join-Path $Out ("{0}_{1}.png" -f $view.name, $pass.suffix)
-        if ((Test-Path $path) -and -not $Force) {
+    # the two passes the Blender side renders through its compositor, produced here as the same two pictures: the
+    # beauty pass (the character as the game draws it, on white) and the line pass (the Outline pass alone, black on
+    # white). The line pass is composed from `_beauty` and `_noline`, because the viewer has no AOV to read it from.
+    $beautyPath = Join-Path $Out ("{0}_beauty.png" -f $view.name)
+    $nolinePath = Join-Path $Out ("{0}_noline.png" -f $view.name)
+    $outlinePath = Join-Path $Out ("{0}_outline.png" -f $view.name)
+    foreach ($pass in @(
+            @{ suffix = "beauty"; outline = $true; path = $beautyPath },
+            @{ suffix = "noline"; outline = $false; path = $nolinePath })) {
+        if ((Test-Path $pass.path) -and -not $Force) {
             Write-Host "  skip $($view.name) $($pass.suffix) (already there)" -ForegroundColor DarkGray
-            $results += [pscustomobject]@{ View = $view.name; Pass = $pass.suffix; Path = $path; Skipped = $true }
+            $results += [pscustomobject]@{ View = $view.name; Pass = $pass.suffix; Path = $pass.path; Skipped = $true }
             continue
         }
         $arguments = @{
-            Char = $Char; Costume = $Costume; Screenshot = $path
+            Char = $Char; Costume = $Costume; Screenshot = $pass.path
             ShotWidth = $resolution; ShotHeight = $resolution
-            ShotTransparent = $true; ShotOnly = $true
+            ShotOnly = $true
+            # opaque on white, because the Blender side's composited passes are opaque on white: an alpha render and
+            # an opacity render are not the same picture to compare
+            ShotBackground = "white"
         }
         # a camera-stated spec carries no `view` (the preset it frames is not what is being asked for), so the
         # parameter keeps its own default rather than being handed a null
@@ -102,9 +112,23 @@ foreach ($view in $spec.views) {
             Select-String -Pattern 'camera:|stated in character space|cannot read|screenshot view|wrote|FAILED|ShotFloat|ShotGlobal|ignoring|Exception' |
             ForEach-Object { "   " + $_.Line.Trim() }
         $results += [pscustomobject]@{
-            View = $view.name; Pass = $pass.suffix; Path = $path; Skipped = $false
-            Written = (Test-Path $path)
+            View = $view.name; Pass = $pass.suffix; Path = $pass.path; Skipped = $false
+            Written = (Test-Path $pass.path)
         }
+    }
+    # the line pass, from the two draws above: black where the Outline pass changed the frame, white elsewhere. The
+    # Blender side reads this image straight out of its compositor's `outline` AOV, so the comparison is two pictures
+    # of the same pass rather than two different estimators of it.
+    if ((Test-Path $beautyPath) -and (Test-Path $nolinePath)) {
+        & python (Join-Path $PSScriptRoot "compose_outline_pass.py") --beauty $beautyPath --noline $nolinePath --out $outlinePath 2>&1 |
+            Select-String -Pattern 'OUTLINE|STOP' | ForEach-Object { "   " + $_.Line.Trim() }
+        $results += [pscustomobject]@{
+            View = $view.name; Pass = "outline"; Path = $outlinePath; Skipped = $false
+            Written = (Test-Path $outlinePath)
+        }
+    }
+    else {
+        $results += [pscustomobject]@{ View = $view.name; Pass = "outline"; Path = $outlinePath; Skipped = $false; Written = $false }
     }
 }
 

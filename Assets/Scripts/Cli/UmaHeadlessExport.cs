@@ -317,6 +317,9 @@ public static class UmaHeadlessExport
         new Flag { Long = "--shot-camera", Internal = "-umaShotCamera", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "a camera stated in character space: px,py,pz,fx,fy,fz[,ux,uy,uz] along its right/up/forward "
                         + "in model heights from the bounds centre; overrides yaw, distance and elevation" },
+        new Flag { Long = "--shot-background", Internal = "-umaShotBackground", Kind = FlagKind.Value, Group = "screenshot",
+                   Help = "what to draw behind the model: white, or r,g,b in 0-255. A comparison against a composited "
+                        + "Blender render wants white, because that render is opaque on white" },
         new Flag { Long = "--shot-yaws", Internal = "-umaShotYaws", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "several angles, comma separated: one png each" },
         new Flag { Long = "--shot-azimuths", Internal = "-umaShotAzimuths", Kind = FlagKind.Value, Group = "screenshot",
@@ -1020,6 +1023,10 @@ public static class UmaHeadlessExport
         // point is that another renderer can be told the same nine numbers and place its own camera from its own
         // bounds, so neither side has to convert the other's world (this side's up is +Y, the imported pmx's is +Z).
         public string ShotCamera = "";
+        // What sits behind the model: "" keeps the scene's own background (and `--shot-transparent` overrides it with
+        // nothing). A comparison against a composited Blender render wants "white", because that render is opaque on
+        // white - an alpha render and an opacity render are not the same picture to compare.
+        public string ShotBackground = "";
         // several yaws in one run: "-umaShotYaw 0,45,-45" writes one png per angle, the same view under different light directions
         public string ShotYaws = "";
         // azimuths for the face light, in degrees: the Nars face shader shades with _ViewDirX/_ViewDirY
@@ -1164,6 +1171,7 @@ public static class UmaHeadlessExport
                 case "-umaShotDistance": options.ShotDistance = double.Parse(Next()); break;
                 case "-umaShotElevation": options.ShotElevation = double.Parse(Next()); break;
                 case "-umaShotCamera": options.ShotCamera = Next(); break;
+                case "-umaShotBackground": options.ShotBackground = Next(); break;
                     case "-umaShotYaws": options.ShotYaws = Next(); break;
                     case "-umaShotAzimuths": options.ShotAzimuths = Next(); break;
                     case "-umaShotLightElevation": options.ShotLightElevation = double.Parse(Next()); break;
@@ -3135,7 +3143,43 @@ public static class UmaHeadlessExport
     }
 
     /// <summary>
-    /// Reads a camera stated in character space: six or nine comma separated numbers, in invariant culture, as
+    /// Reads the colour to draw behind the model: "white" (the name a comparison asks for), "none"/"" for the scene's
+    /// own, or "r,g,b" in 0-255. Returns false with a reason rather than throwing, so a typo lands in the log instead
+    /// of rendering a background nobody asked for that then looks like a shading difference.
+    /// </summary>
+    private static bool TryParseShotBackground(string stated, out Color colour, out string why)
+    {
+        colour = default;
+        why = null;
+        if (string.IsNullOrWhiteSpace(stated)) return false;
+        string text = stated.Trim();
+        if (string.Equals(text, "none", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(text, "white", StringComparison.OrdinalIgnoreCase))
+        {
+            colour = Color.white;
+            return true;
+        }
+        string[] parts = text.Split(',');
+        if (parts.Length != 3)
+        {
+            why = $"'{stated}' is neither 'white' nor three numbers r,g,b";
+            return false;
+        }
+        var channels = new float[3];
+        for (int index = 0; index < 3; index++)
+        {
+            if (!float.TryParse(parts[index].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out channels[index]))
+            {
+                why = $"'{parts[index].Trim()}' is not a number";
+                return false;
+            }
+            channels[index] = Mathf.Clamp01(channels[index] / 255f);
+        }
+        colour = new Color(channels[0], channels[1], channels[2], 1f);
+        return true;
+    }
+
+    /// <summary>Reads a camera stated in character space: six or nine comma separated numbers, in invariant culture, as
     /// components along the character's own **right / up / forward** - the position first, then the direction it
     /// looks, then optionally the direction that is up for it. Positions are in units of the model's height and
     /// measured from the centre of its bounds, so the number is portable between worlds: the same nine values put a
@@ -3391,6 +3435,24 @@ public static class UmaHeadlessExport
         Vector3 oldPosition = camTransform.position;
         Quaternion oldRotation = camTransform.rotation;
         float oldFov = camera.fieldOfView;
+        // The background goes on the camera *outside* `Screenshot.GrabFrame`, which only overrides a background when
+        // it is asked for a transparent frame and otherwise saves and restores whatever it finds. So setting it here
+        // and putting it back in the finally is the whole mechanism - no change to the shared grab path.
+        CameraClearFlags oldClearFlags = camera.clearFlags;
+        Color oldBackground = camera.backgroundColor;
+        bool statedBackground = TryParseShotBackground(options.ShotBackground, out Color background, out string backgroundWhy);
+        if (statedBackground)
+        {
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = background;
+            Debug.Log($"{Tag} background {options.ShotBackground} behind the model "
+                      + $"({background.r:F2}, {background.g:F2}, {background.b:F2})");
+        }
+        else if (!string.IsNullOrWhiteSpace(options.ShotBackground))
+        {
+            Debug.LogWarning($"{Tag} cannot read --shot-background '{options.ShotBackground}' ({backgroundWhy}); "
+                             + $"keeping the scene's own{(!options.ShotTransparent ? "" : " (and the frame is transparent)")}");
+        }
         // (The physics is already off, and for a comparison shot the pose already re-applied, above - before the frame
         // was measured. Nothing to do here but remember the camera state.)
         try
@@ -3410,6 +3472,8 @@ public static class UmaHeadlessExport
             camTransform.position = oldPosition;
             camTransform.rotation = oldRotation;
             camera.fieldOfView = oldFov;
+            camera.clearFlags = oldClearFlags;
+            camera.backgroundColor = oldBackground;
             camera.ResetProjectionMatrix();
         }
         return null;

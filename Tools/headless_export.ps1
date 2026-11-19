@@ -117,6 +117,9 @@ param(
     # forward in model heights from the bounds centre. It overrides yaw, distance and elevation, and it is the form a
     # second renderer (Blender, up on +Z) can be told exactly - see docs/OUTLINE_COMPARISON.md
     [string]$ShotCamera = "",
+    # what to draw behind the model: "white", or r,g,b in 0-255. A comparison against a composited Blender render
+    # wants white, because that render is opaque on white rather than transparent
+    [string]$ShotBackground = "",
     [string]$ShotYaws = "",
     [string]$ShotAzimuths = "",
 [string]$ShotTexture = "",
@@ -298,6 +301,7 @@ foreach ($entry in ($ShotTexture -split ';')) {
     if ($ShotDistance -gt 0) { $arguments += @("-umaShotDistance", $ShotDistance) }
     if ($ShotElevation -ge 0) { $arguments += @("-umaShotElevation", $ShotElevation) }
     if ($ShotCamera) { $arguments += @("-umaShotCamera", $ShotCamera) }
+    if ($ShotBackground) { $arguments += @("-umaShotBackground", $ShotBackground) }
     if ($ShotLightElevation -ge 0) { $arguments += @("-umaShotLightElevation", $ShotLightElevation) }
     if ($ShotTransparent) { $arguments += "-umaShotTransparent" }
     if ($ShotOnly) { $arguments += "-umaShotOnly" }
