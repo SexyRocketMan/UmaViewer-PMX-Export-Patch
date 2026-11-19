@@ -29,7 +29,12 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+# the one definition of where the character is, shared with `Tools/probe_outline_cameras.py` so a stated camera means
+# the same thing whichever tool is reading it
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import outline_frame
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SPECS, OUT = argv[0], argv[1]
@@ -70,24 +75,73 @@ def outline_objects():
 
 
 def character_bounds(objects):
-    low = Vector((1e18, 1e18, 1e18))
-    high = Vector((-1e18, -1e18, -1e18))
-    for obj in objects:
-        for corner in obj.bound_box:
-            world = obj.matrix_world @ Vector(corner)
-            for axis in range(3):
-                low[axis] = min(low[axis], world[axis])
-                high[axis] = max(high[axis], world[axis])
-    return low, high
+    """The meshes' own box - what the *formula* framing below has always measured, kept for its documented numbers."""
+    return outline_frame.mesh_bounds(objects)
 
 
-def place_camera(scene, spec, low, high):
+def stated_placement(camera_block, frame):
+    """Place a camera from the viewer's own `--shot-camera` numbers: position, forward, and optionally up.
+
+    Nothing is fitted and nothing is inferred here. A stated camera is the whole point of the exercise - it is the
+    one form of framing both renderers can be held to - so it is used as given, and the camera it produces can be
+    compared against the inspection file's own camera by `Tools/verify_shot_camera.py`.
+
+    `frame` comes from `Tools/outline_frame.py`, which is the same measurement the viewer makes for itself: the
+    skeleton's own box, its centre and its height. Uses `--shot-camera`'s basis, so component *a* is the character's
+    right on both sides.
+    """
+    position = frame["centre"] + frame["height"] * outline_frame.read(camera_block["position"], frame)
+    look = outline_frame.read(camera_block["forward"], frame).normalized()
+    world_up = (outline_frame.read(camera_block["up"], frame).normalized()
+                if camera_block.get("up") else frame["up"])
+
+    # a Blender camera looks down its own -Z, and its +Y is the top of the frame. Build that basis directly rather
+    # than with to_track_quat, which keeps +Y as close to the world's up as it can and so cannot express a roll.
+    z_axis = -look
+    y_axis = (world_up - z_axis * world_up.dot(z_axis))
+    if y_axis.length < 1e-6:                      # a stated up parallel to the view: no roll it can mean
+        y_axis = Vector((0.0, 0.0, 1.0)) - z_axis * Vector((0.0, 0.0, 1.0)).dot(z_axis)
+    y_axis.normalize()
+    x_axis = y_axis.cross(z_axis).normalized()
+    rotation = Matrix((x_axis, y_axis, z_axis)).transposed().to_euler()
+    return position, rotation, look, frame["centre"], frame["height"]
+
+
+def place_camera(scene, spec, low, high, frame):
     """The viewer's own placement, in Blender's axes: up is +Z, the model faces -Y, so yaw 0 stands in front of it.
 
     The axis matters and got measured the hard way: the imported pmx maps the game's up onto Blender's **Z**, so the
     model's height is `high.z - low.z` (1.5915 on this character), not its Y extent - which is its depth, and gave a
     camera nearly twice too close on the first run.
+
+    A spec carrying a `camera` block skips the formula: that camera is stated in the character's own frame and is
+    placed verbatim (see `stated_placement`), because it came from a camera somebody composed against this model.
+    The two paths measure the character differently on purpose: the formula below keeps the mesh box its documented
+    numbers were taken with, while a *stated* camera is scaled by `frame` - the skeleton - because that is the box the
+    viewer can measure for itself.
     """
+    camera = bpy.data.objects.get("UmaCompareCamera")
+    if camera is None:
+        data = bpy.data.cameras.new("UmaCompareCamera")
+        camera = bpy.data.objects.new("UmaCompareCamera", data)
+        scene.collection.objects.link(camera)
+    camera.data.lens = float(spec.get("lens", LENS))
+    camera.data.sensor_width = float(spec.get("sensor_width", SENSOR))
+    camera.data.sensor_fit = 'AUTO'
+    camera.data.type = 'PERSP'
+    camera.data.clip_start = 0.01
+
+    if spec.get("camera"):
+        position, rotation, look, centre, height = stated_placement(spec["camera"], frame)
+        camera.location = position
+        camera.rotation_euler = rotation
+        scene.camera = camera
+        print("STATED %r: position %s, looking %s, %.4f heights from the centre %s (%s, %.4f tall)"
+              % (spec.get("name"), tuple(round(v, 4) for v in position), tuple(round(v, 4) for v in look),
+                 (position - centre).length / height, tuple(round(v, 4) for v in centre),
+                 frame["source"], frame["height"]))
+        return camera, centre, (position - centre).length, height
+
     height = max(high.z - low.z, 1e-4)
     centre = (low + high) * 0.5
     if spec.get("view", "full") == "upper":
@@ -104,16 +158,6 @@ def place_camera(scene, spec, low, high):
     direction = (flat * math.cos(elevation) + Vector((0.0, 0.0, 1.0)) * math.sin(elevation)).normalized()
     position = target + direction * distance
 
-    camera = bpy.data.objects.get("UmaCompareCamera")
-    if camera is None:
-        data = bpy.data.cameras.new("UmaCompareCamera")
-        camera = bpy.data.objects.new("UmaCompareCamera", data)
-        scene.collection.objects.link(camera)
-    camera.data.lens = LENS
-    camera.data.sensor_width = SENSOR
-    camera.data.sensor_fit = 'AUTO'
-    camera.data.type = 'PERSP'
-    camera.data.clip_start = 0.01
     camera.location = position
     camera.rotation_euler = (target - position).to_track_quat('-Z', 'Y').to_euler()
     scene.camera = camera
@@ -201,7 +245,7 @@ def silhouette_fraction(path):
     return (high - low + 1) / float(height), (low + high) * 0.5 / float(height)
 
 
-def fit_camera(scene, spec, low, high, reference, tolerance=0.02, attempts=4):
+def fit_camera(scene, spec, low, high, frame, reference, tolerance=0.02, attempts=4):
     """Place the camera by the formula, then move it until the model fills the frame like the reference does.
 
     Distance scales the silhouette roughly as `1/distance`, so the first correction is the ratio of the two
@@ -209,7 +253,7 @@ def fit_camera(scene, spec, low, high, reference, tolerance=0.02, attempts=4):
     way. Two or three attempts converge to within a couple of percent, and the loop reports every step, so a fitted
     camera is auditable rather than hand-tuned.
     """
-    camera, target, distance, height = place_camera(scene, spec, low, high)
+    camera, target, distance, height = place_camera(scene, spec, low, high, frame)
     if not reference:
         return camera, target, distance, height
     for attempt in range(attempts):
@@ -237,7 +281,7 @@ def fit_camera(scene, spec, low, high, reference, tolerance=0.02, attempts=4):
         target = target + Vector((0.0, 0.0, (centre - want_centre) * frame_height))
         camera, target, distance, height = place_camera(scene,
                                                         dict(spec, distance=distance / height, _target=target),
-                                                        low, high)
+                                                        low, high, frame)
         print("FIT %r: %.3f against %.3f, centre %.3f against %.3f -> distance %.4f"
               % (spec.get("name"), mine, want, centre, want_centre, distance))
     return camera, target, distance, height
@@ -251,6 +295,11 @@ def main():
         print("STOP no object in this file wears a copy of the outline group")
         return 2
     low, high = character_bounds(objects)
+    # the frame a *stated* camera is measured in: the skeleton, which is what the viewer can measure for itself
+    frame = outline_frame.character_frame(objects, outline_frame.armatures_for(objects))
+    print("FRAME %s (%d bones): centre %s height %.4f; meshes are %.4f tall, so the two boxes differ by %.1f%%"
+          % (frame["source"], frame["bones"], tuple(round(v, 4) for v in frame["centre"]), frame["height"],
+             high.z - low.z, 100.0 * (frame["height"] / max(high.z - low.z, 1e-6) - 1.0)))
     modifiers = [next(modifier for modifier in obj.modifiers
                       if modifier.type == 'NODES' and modifier.node_group is not None
                       and "[" in modifier.node_group.name) for obj in objects]
@@ -290,7 +339,15 @@ def main():
         reference_path = os.path.join(FIT, "%s_game.png" % spec.get("name")) if FIT else ""
         if reference_path and os.path.exists(reference_path):
             reference = silhouette_fraction(reference_path)
-        camera, target, distance, height = fit_camera(scene, spec, low, high, reference)
+        if spec.get("camera"):
+            # a stated camera is not fitted: fitting it would move exactly the thing the two sides were told to share.
+            # `--fit` still means something in this run - it reports how far apart the two framings really are
+            if reference:
+                print("STATED %r: the engine's silhouette is %.3f of its frame; this camera is used as given, and the "
+                      "difference is the measurement" % (spec.get("name"), reference[0]))
+            camera, target, distance, height = place_camera(scene, spec, low, high, frame)
+        else:
+            camera, target, distance, height = fit_camera(scene, spec, low, high, frame, reference)
         print("CAMERA %r: target %s distance %.4f (height %.4f) position %s rotation %s lens %g"
               % (spec.get("name"), tuple(round(v, 4) for v in target), distance, height,
                  tuple(round(v, 4) for v in camera.location), tuple(round(v, 4) for v in camera.rotation_euler), LENS))

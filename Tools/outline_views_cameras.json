@@ -1,0 +1,115 @@
+{
+  "_comment": [
+    "The user's own inspection cameras, stated in normalised character space by",
+    "Tools/probe_outline_cameras.py: position, forward and up as components along the character's own",
+    "right / up / forward, in units of its height, from the centre of its skeleton. Each renderer",
+    "multiplies them by its own basis and its own frame, so neither converts the other's world.",
+    "pos_x,pos_y,pos_z,fwd_x,fwd_y,fwd_z,up_x,up_y,up_z is the viewer's --shot-camera argument.",
+    "The unit is the skeleton (Tools/outline_frame.py says why it is not a mesh box)."
+  ],
+  "resolution": 1080,
+  "character": {
+    "source": "skeleton",
+    "bones": 427,
+    "height": 1.544437,
+    "centre": [
+      -5e-06,
+      0.12842,
+      0.772219
+    ]
+  },
+  "views": [
+    {
+      "name": "camera",
+      "camera": {
+        "position": [
+          3e-06,
+          0.357536,
+          0.43759
+        ],
+        "forward": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "up": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "lens": 50.0,
+      "sensor_width": 36.0,
+      "resolution": 1080
+    },
+    {
+      "name": "camera001",
+      "camera": {
+        "position": [
+          -0.372348,
+          -0.323463,
+          0.282351
+        ],
+        "forward": [
+          0.833575,
+          -0.195064,
+          -0.51682
+        ],
+        "up": [
+          0.165789,
+          0.98079,
+          -0.102781
+        ]
+      },
+      "lens": 50.0,
+      "sensor_width": 36.0,
+      "resolution": 1080
+    },
+    {
+      "name": "camera002",
+      "camera": {
+        "position": [
+          -0.475094,
+          0.036508,
+          0.346054
+        ],
+        "forward": [
+          0.833575,
+          -0.195064,
+          -0.51682
+        ],
+        "up": [
+          0.165789,
+          0.98079,
+          -0.102781
+        ]
+      },
+      "lens": 50.0,
+      "sensor_width": 36.0,
+      "resolution": 1080
+    },
+    {
+      "name": "camera003",
+      "camera": {
+        "position": [
+          0.172898,
+          0.549909,
+          0.346602
+        ],
+        "forward": [
+          -0.493044,
+          -0.363182,
+          -0.790574
+        ],
+        "up": [
+          -0.192187,
+          0.931718,
+          -0.308165
+        ]
+      },
+      "lens": 50.0,
+      "sensor_width": 36.0,
+      "resolution": 1080
+    }
+  ]
+}

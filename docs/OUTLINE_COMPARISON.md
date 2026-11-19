@@ -42,6 +42,142 @@ difference in the line rather than in the estimator. `Tools/compare_outline_rend
 outline) and prints per view: outline pixels, share of the frame, and the median run of consecutive outline pixels
 along rows and columns - a proxy for thickness where the line is near vertical or near horizontal.
 
+## One camera, stated once, placed by two renderers (`--shot-camera`)
+
+The fitted framing below works, and it is the wrong tool for asking whether the *line* is right: the fit chases
+whatever the engine drew, so a difference in framing can be absorbed into the answer. The user's inspection file has
+four cameras they composed themselves (`Camera`, `Camera.001`, `Camera.002`, `Camera.003`; all 50 mm, 1080²), and the
+protocol now states those instead of fitting anything.
+
+The two worlds have nothing in common to state a camera in - the viewer's up is **+Y** and the character faces
+wherever its head bone points; the imported pmx's up is **+Z** and it faces **-Y** - so nothing is converted. A camera
+is stated as **nine numbers**: position, viewing direction and up, each as components along the character's own
+**right / up / forward**, position in units of its height from the centre of its frame, the two directions unit length.
+
+```
+position/forward/up = (a, b, c)  ->  centre + height * (a*right + b*up + c*forward)
+```
+
+`right = up x forward` is the same construction in both worlds (+Z x -Y is +X, and Unity's +Y x +Z is +X), which is
+what makes component *a* mean the character's right on either side. Where each side gets it:
+
+| side | reads | places |
+|---|---|---|
+| engine | `--shot-camera px,py,pz,fx,fy,fz[,ux,uy,uz]` | `CaptureGameScreenshot`, from its own skeleton |
+| Blender | `camera: {position, forward, up}` in the spec | `render_outline_views.py`, `stated_placement()` |
+| both | `Tools/outline_frame.py` | - |
+
+The nine numbers come out of the blend, not out of anybody's notes:
+
+```
+blender --background rice_inspection.blend --python Tools/probe_outline_cameras.py -- \
+        --json Tools/outline_cameras.json --views Tools/outline_views_cameras.json
+./Tools/capture_outline_views.ps1 -Char 1030 -Costume 00 -Out <dir>\game -PinPose 0 \
+        -Specs Tools\outline_views_cameras.json
+blender --background rice_inspection.blend --python Tools/render_outline_views.py -- \
+        Tools\outline_views_cameras.json <dir>\blender
+python Tools/compare_outline_renders.py --game <dir>\game --blender <dir>\blender --out <dir>\compared \
+        --views camera,camera001,camera002,camera003
+```
+
+**`-PinPose 0` is not optional here.** The unit is made of bone positions, so an unpinned run measures a different
+frame each time - the idle animation is at a different time, the skeleton box moves, and the camera moves with it.
+Measured: the same build, same stated camera, unpinned, framed the character at **0.637 and then 0.380** of the frame.
+
+### The order is pose, then frame, then camera
+
+The first implementation settled the pose *after* measuring the frame, and that is silent: the camera was derived from
+a pose the render did not show. It is what put those two runs 0.637 and 0.380 apart. `CaptureGameScreenshot` now turns
+physics off - and, for a stated camera, re-applies the pose the way `ModelExporter` does - **before** it measures the
+skeleton and places the camera. With that order and `-PinPose 0`, two runs agree: framing shares identical to three
+decimals and the numbers below reproduced exactly.
+
+### The unit had to be measured, and the obvious choice was wrong
+
+The statement needs a *unit*, and the first version used the bounds the viewer already had: the box around every
+renderer on the character. That is wrong, and the picture said so before any number did - the engine framed the tips
+of two ears while Blender framed the face. Measured with `UMA_SHOT_PROBE=1`, which prints every renderer's own box:
+
+* the engine's `M_Body` reports **1.75 x 2.66 x 4.33** for a 1.59-unit character, and that one renderer is the whole
+  of the total; it is an *asset-level* box that spans every morph's reach, not the posed model, so a camera scaled by
+  it stands **1.721x** too far away;
+* the character's **skeleton** is the same in both - and getting there took two steps: `InitBoneTransform` is the
+  *body* mesh's bones plus the controls above them, **115 bones topping out at 1.2329** (the ears and hair are other
+  meshes), where unioning every skinned bone gives **328 bones and 1.5444**;
+* Blender's armature gives **427 bones and 1.5444** - the same height to four decimals, which is the agreement that
+  makes the number portable.
+
+So the unit is the skeleton, and `Tools/verify_shot_camera.py` asserts it rather than trusting it: it fails if the
+renderer box ever stops being visibly different from the skeleton (measured 1.72x).
+
+### Roll is not optional
+
+Three of the four cameras are rolled - **11.25, 11.25 and 21.30 degrees** - so a six-number statement would quietly
+straighten them. The up triple is optional in the flag and always written by the probe; the gate measures what
+dropping it costs (8.92 degrees on its own rolled fixture).
+
+```
+blender --background --factory-startup --python Tools/verify_shot_camera.py -- \
+        BuildDev\shot_camera_gate.txt --blend rice_inspection.blend --views Tools\outline_views_cameras.json
+```
+
+Ten checks, all passing: a stated camera lands back on the matrix it was stated from (gap 0.00e+00 units and degrees),
+the two worlds agree about it as invariants (2e-6 over distance / elevation / azimuth / look), a permuted statement
+lands 1.13 units away (so the round trip is not vacuous), the roll has to travel, the unit is the skeleton, the
+parser reads what the probe writes, **every camera in the file round-trips to its own matrix** (worst 1.0e-6), the
+file's frame is the skeleton's and not a mesh box, the rolled cameras are carried with their roll, and the spec on
+disk carries the same numbers as the file.
+
+### First data on the user's own cameras (Thickness 0.1, the file's own value)
+
+Framing agreement comes first, because it is what makes the rest about the line: `compare_outline_renders.py` now
+prints, per view, how much of the frame each side fills and how far the two silhouettes overlap (IoU).
+
+| view | engine / Blender of frame | overlap (IoU) | engine outline | Blender, geometry norms | Blender, exported set |
+|---|---|---|---|---|---|
+| camera | 0.637 / 0.615 | **0.955** | 60,392 px (9.48 px thick) | 65,974 (+9%) | 47,316 (-22%) |
+| camera001 | 0.327 / 0.328 | 0.406 | 22,512 px (4.70) | 20,020 (-11%) | 17,740 (-21%) |
+| camera002 | 0.617 / 0.666 | 0.590 | 24,582 px (3.82) | 82,240 (+234%) | 21,364 (-13%) |
+| camera003 | 0.448 / 0.483 | 0.730 | 46,118 px (9.23) | 38,520 (-16%) | 31,044 (-33%) |
+
+Three things read off it:
+
+* **The cameras are the same camera.** `camera` overlaps at 0.955 with the same coverage and its centre off by 0.000 -
+  a front portrait on both sides. The angled views overlap 0.41-0.73 *at matching coverage* (0.3-8% apart), which is
+  a difference in **what is in the pose**, not in the framing: the engine is playing an idle frame and draws a race
+  bib the blend's body does not have. That is the next measurement, and it is now possible to ask it, because the
+  framing is no longer free to move.
+* **`exported` is consistently thin at 0.1** - 13-33% under the engine on all four cameras (7.08 px against 9.48 on
+  the portrait). Since coverage is linear in `Thickness`, that points at ~0.12-0.14, consistent with the 0.125 the
+  fitted sweep found.
+* **`geometry` is the erratic one, and the user's own cameras show it worst**: +234% on `camera002` where the same
+  mode is -11% on `camera001` - two cameras with the *same* orientation a little apart. That is the shipped group's
+  view-ray term (78% of its displacement) responding to where the camera stands, which `exported` does not do. On the
+  earlier fitted cameras the same comparison put `geometry` 20-50% over and `exported` 0-17%; at these cameras
+  `exported` is the stable one and `geometry` ranges from -16% to +234%.
+
+### What this replaces, and two traps
+
+The `--fit` path is still there for the formula framing (`outline_views.json`), and a spec carrying a `camera` block
+skips it on purpose: fitting a stated camera would move exactly the thing both sides were told to share. A fit is
+still useful *after* a stated run - as the measurement of how far the two framings disagree.
+
+* **The compositor has to stay off** for these renders, and that includes the AOV mix. `Render Layers.outline` drives
+  a mix that can replace the whole image; with it on the alpha comes back opaque, and a silhouette read from alpha
+  then measures nothing. The renders here set `use_compositing = False` and `film_transparent = True`.
+* **In Blender 5.2+ `scene.node_tree` no longer exists** - the compositor is `scene.compositing_node_group` (in this
+  file, a 5-node tree named `Scene Compositor`). `use_compositing = False` still works because it is a render flag,
+  but a tool that pokes the compositor through the old attribute will do nothing and raise nothing. That is the
+  silent-failure shape `docs/REGRESSIONS.md` exists for.
+* **An engine run is not reproducible pixel for pixel, and that is measured rather than assumed.** Two runs of the
+  *same* build differ in **1.34% of their pixels** (mean |delta| 0.0013, max 0.89) even with `-PinPose 0`; what pinning
+  fixes is the *geometry* - the two pinned silhouettes agree at **IoU 0.9985** and 0.3922 against 0.3923 of the frame.
+  So the framing is reproducible and a PNG hash is **not** evidence that anything changed: the first attempt to A/B the
+  shot pose by hashing reported a difference that turned out to be this noise.
+
+Still open: `--shot-distance`, `--shot-elevation` and now `--shot-camera` are not in `docs/CLI.md`; that file carries
+another session's uncommitted work, so it stays untouched here.
+
 ## Framing had to be measured, not computed
 
 The two sides cannot be framed by the same formula, and the reason is worth keeping: the viewer frames from the
@@ -63,14 +199,21 @@ distance; aiming higher slides the model *down* the frame, not up).
 ## The pose has to be settled before anything is measured
 
 Dynamic bones need frames to settle and a screenshot is a single frame, so an engine capture catches the hair and the
-tail wherever the load left them - measured on 1030, the character's renderers then span **2.66 units tall for a
-1.59-unit body**, i.e. hair hanging in the air above the head. That is not cosmetic here: `full` framing takes its
-distance from those bounds, so an unsettled pose silently reframes every view, and the camera fit then chases the
-error. `CaptureGameScreenshot` now turns dynamic bones off before it grabs - which is what the exporter has always
-done before writing a model - and leaves them off for the rest of the run, so several angles in one run share one pose.
+tail wherever the load left them. `CaptureGameScreenshot` turns dynamic bones off before it grabs and leaves them off
+for the rest of the run, so several angles in one run share one pose.
 
-**Every number measured before that fix is void.** The two sets of figures below are kept only to show the procedure;
-both came from frames with the hair in the air. What survives is the *ordering*, because it compares the two modes on
+**What this section originally claimed is now measured and wrong on one point.** It said the unsettled pose reframed
+every view, because `full` framing takes its distance from the renderers' bounds. The stated-camera work probed those
+bounds (`UMA_SHOT_PROBE=1`) and found them to be *asset-level* boxes that span every morph's reach: `M_Body` reports
+1.75 x 2.66 x 4.33 and does not change when the pose does, so the hair was never what reframed anything. What the pose
+changes is the **picture** - where the hair actually is in the frame - which is a real reason to settle it, just not
+the one written here. Whether a shot's pose *is* settled is still unmeasured, and `ModelExporter`'s
+`UmaAnimator.Rebind()` was deliberately **not** copied into the shot path for that reason: it would overwrite a pose
+set by hand (pose mode, `LoadBones`) and no measurement asks for it. Open row in `docs/REGRESSIONS.md`.
+
+**Every number measured before the physics change is still void**, for the picture reason rather than the framing one.
+The two sets of figures below are kept only to show the procedure. What survives is the *ordering*, because it
+compares the two modes on
 the same frames rather than against the engine: the exported set lands within 0-17% of the engine's coverage where
 the geometry-normal mode is 20-50% over, on three of four views.
 

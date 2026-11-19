@@ -314,6 +314,9 @@ public static class UmaHeadlessExport
                    Help = "how far the camera stands, as a multiple of the model's height; 0 = the view's own default" },
         new Flag { Long = "--shot-elevation", Internal = "-umaShotElevation", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "how far up the camera stands, in degrees above the target; -1 = the view's own default" },
+        new Flag { Long = "--shot-camera", Internal = "-umaShotCamera", Kind = FlagKind.Value, Group = "screenshot",
+                   Help = "a camera stated in character space: px,py,pz,fx,fy,fz[,ux,uy,uz] along its right/up/forward "
+                        + "in model heights from the bounds centre; overrides yaw, distance and elevation" },
         new Flag { Long = "--shot-yaws", Internal = "-umaShotYaws", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "several angles, comma separated: one png each" },
         new Flag { Long = "--shot-azimuths", Internal = "-umaShotAzimuths", Kind = FlagKind.Value, Group = "screenshot",
@@ -1012,6 +1015,11 @@ public static class UmaHeadlessExport
         // up above the target. 0 and -1 mean "whatever the view preset says", so the presets keep their framing.
         public double ShotDistance = 0;
         public double ShotElevation = -1;
+        // A camera stated in the character's own frame rather than the scene's - "px,py,pz,fx,fy,fz[,ux,uy,uz]" as
+        // components along right / up / forward, in units of the model's height, from the centre of its bounds. The
+        // point is that another renderer can be told the same nine numbers and place its own camera from its own
+        // bounds, so neither side has to convert the other's world (this side's up is +Y, the imported pmx's is +Z).
+        public string ShotCamera = "";
         // several yaws in one run: "-umaShotYaw 0,45,-45" writes one png per angle, the same view under different light directions
         public string ShotYaws = "";
         // azimuths for the face light, in degrees: the Nars face shader shades with _ViewDirX/_ViewDirY
@@ -1155,6 +1163,7 @@ public static class UmaHeadlessExport
                     case "-umaShotYaw": options.ShotYaw = double.Parse(Next()); break;
                 case "-umaShotDistance": options.ShotDistance = double.Parse(Next()); break;
                 case "-umaShotElevation": options.ShotElevation = double.Parse(Next()); break;
+                case "-umaShotCamera": options.ShotCamera = Next(); break;
                     case "-umaShotYaws": options.ShotYaws = Next(); break;
                     case "-umaShotAzimuths": options.ShotAzimuths = Next(); break;
                     case "-umaShotLightElevation": options.ShotLightElevation = double.Parse(Next()); break;
@@ -3126,6 +3135,57 @@ public static class UmaHeadlessExport
     }
 
     /// <summary>
+    /// Reads a camera stated in character space: six or nine comma separated numbers, in invariant culture, as
+    /// components along the character's own **right / up / forward** - the position first, then the direction it
+    /// looks, then optionally the direction that is up for it. Positions are in units of the model's height and
+    /// measured from the centre of its bounds, so the number is portable between worlds: the same nine values put a
+    /// camera in the same place relative to the character in Blender, whose up is +Z and whose model faces -Y.
+    ///
+    /// The up triple is optional because most cameras do not roll, and "up is the world's up" is the shorter statement
+    /// of that. It is carried when it exists because rolled cameras are not exotic: measured on the inspection file's
+    /// four cameras, three are rolled - 11.25, 11.25 and 21.30 degrees - and a six-number statement would quietly
+    /// straighten them, changing what is in the frame while reporting nothing.
+    ///
+    /// Returns false with a reason instead of throwing, so a typo falls back to the yaw/distance framing and says so
+    /// in the log, rather than rendering something that silently differs from what was asked for.
+    /// </summary>
+    private static bool TryParseShotCamera(string stated, out float[] numbers, out string why)
+    {
+        numbers = null;
+        why = null;
+        if (string.IsNullOrWhiteSpace(stated)) return false;
+        var parsed = new List<float>();
+        foreach (string part in stated.Split(','))
+        {
+            string trimmed = part.Trim();
+            if (trimmed.Length == 0) continue;
+            if (!float.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
+            {
+                why = $"'{trimmed}' is not a number";
+                return false;
+            }
+            parsed.Add(value);
+        }
+        if (parsed.Count != 6 && parsed.Count != 9)
+        {
+            why = $"{parsed.Count} numbers, and it takes 6 (position and forward) or 9 (position, forward and up)";
+            return false;
+        }
+        if (parsed[3] * parsed[3] + parsed[4] * parsed[4] + parsed[5] * parsed[5] < 1e-8f)
+        {
+            why = "the forward vector has no length, so there is no direction to look in";
+            return false;
+        }
+        if (parsed.Count == 9 && parsed[6] * parsed[6] + parsed[7] * parsed[7] + parsed[8] * parsed[8] < 1e-8f)
+        {
+            why = "the up vector has no length, so the camera would have no roll to keep";
+            return false;
+        }
+        numbers = parsed.ToArray();
+        return true;
+    }
+
+    /// <summary>
     /// Renders the game's own view of the loaded character to a PNG, so a Blender shading setup can be compared
     /// against what the game actually looks like. The camera is moved for the shot - the game keeps its post
     /// processing, so this is the tone mapped result, not a raw buffer - and put back afterwards. Returns null on
@@ -3140,17 +3200,63 @@ public static class UmaHeadlessExport
         Camera camera = ShotCamera();
         if (camera == null) return "the viewer scene has no camera";
 
+        var character = container as UmaContainerCharacter;
+
+        // Is this shot a comparison shot? Asked first, because it decides whether the pose is settled below - and the
+        // pose has to be settled *before* the frame is measured, since the frame is made of bone positions. Getting
+        // that order wrong is silent: the camera is then derived from a pose the render does not show, which is how
+        // two runs of one build framed the same stated camera at 0.637 and 0.380 of the frame.
+        bool statedCamera = TryParseShotCamera(options.ShotCamera, out float[] stated, out string statedWhy);
+
+        // Physics off before anything is measured - the exporter's own order (`ModelExporter.ExportModel`): dynamic
+        // bones need frames to settle and a screenshot is one frame, so the hair and tail are otherwise caught hanging.
+        // Switching the simulation off only *stops* it, so for a comparison shot the animation is re-applied to the
+        // chains too, which is what makes the shot show the pose a *model* carries rather than where the hair fell.
+        // Confined to a stated camera so that a hand-set pose (pose mode, `LoadBones`) is never overwritten by an
+        // ordinary shot. See docs/REGRESSIONS.md - whether the pose is the *same* pose as the file being compared
+        // against is a separate, still-open measurement.
+        if (character != null)
+        {
+            character.SetDynamicBoneEnable(false);
+            if (statedCamera)
+            {
+                character.EnablePhysics = false;
+                character.UmaAnimator?.Rebind();
+            }
+        }
+        Debug.Log($"{Tag} physics off"
+                  + (character == null ? " (not a character: nothing to turn off)"
+                                       : statedCamera ? ", and the pose re-applied, before the frame is measured"
+                                                      : ""));
+
+        // NOTE: the bounds below are NOT a measure of the pose, and were probed to prove it (`UMA_SHOT_PROBE=1`):
+        // `M_Body` reports 1.75 x 2.66 x 4.33 for a 1.59-unit character whether the dynamic bones have settled or not,
+        // because it is an asset-level box spanning every morph's reach. That is why a *stated* camera is scaled by
+        // the skeleton instead (see `frameCentre`/`frameHeight` below) - and why settling the pose is about what the
+        // picture shows, not about the framing.
         Bounds bounds = new Bounds(container.transform.position, Vector3.zero);
         bool any = false;
+        // What the bounds are made of, when the question is "why is this box the size it is": a stated camera is
+        // expressed in units of this height, so a drawer of bounds nobody can name is a framing nobody can check.
+        // `UMA_SHOT_PROBE=1` prints every renderer's own box, largest first, with the running total it produces.
+        bool probe = Environment.GetEnvironmentVariable("UMA_SHOT_PROBE") == "1";
+        var contributions = new List<string>();
         foreach (var renderer in container.GetComponentsInChildren<Renderer>(true))
         {
             if (renderer == null || !renderer.enabled) continue;
             if (!any) { bounds = renderer.bounds; any = true; }
             else bounds.Encapsulate(renderer.bounds);
+            if (probe)
+                contributions.Add($"{renderer.name} ({renderer.GetType().Name}) size {renderer.bounds.size} "
+                                  + $"centre {renderer.bounds.center}");
         }
         if (!any) return "the loaded model has no renderers";
+        if (probe)
+        {
+            foreach (string line in contributions.OrderByDescending(text => text.Length)) Debug.Log($"{Tag} bounds from {line}");
+            Debug.Log($"{Tag} bounds from {contributions.Count} renderer(s): total size {bounds.size} centre {bounds.center}");
+        }
 
-        var character = container as UmaContainerCharacter;
         Transform head = character != null && character.HeadBone != null ? character.HeadBone.transform : null;
         // the game's bone axes point where the character looks, so the head's own forward is the way the face is turned - the axis the exporter aims eye bones with
         Vector3 facing = head != null ? head.forward : container.transform.forward;
@@ -3200,22 +3306,97 @@ public static class UmaHeadlessExport
         }
         Debug.Log($"{Tag} camera: target {target}, distance {distance:F4} ({(options.ShotDistance > 0 ? "stated" : "the view preset")}), "
                   + $"elevation {elevationDegrees:F2} degrees, yaw {(float)options.ShotYaw:F2}, fov 39.6");
+
+        // The frame a *stated* camera is measured in: the character's own skeleton, not any renderer's box. A skinned
+        // renderer reports an asset-level box that spans every morph's reach rather than the posed model - measured on
+        // 1030 with `UMA_SHOT_PROBE=1`, M_Body alone is 1.75 x 2.66 x 4.33 for a 1.59-unit character, so a camera
+        // scaled by it stands 1.7x too far away and frames the tips of the ears. The skeleton is the one thing both
+        // renderers import from the same file; `Tools/outline_frame.py` measures the same box on the Blender side and
+        // `Tools/verify_shot_camera.py` asserts the two agree, so this is a shared definition rather than a guess.
+        Vector3 frameCentre = bounds.center;
+        float frameHeight = height;
+        string frameSource = "renderer bounds (no skeleton to measure)";
+        // Every bone the character's skinned meshes use, not `InitBoneTransform`'s set: that one is the *body* mesh's
+        // bones plus the controls above them, and on 1030 it is 115 bones topping out at 1.23 where the skeleton goes
+        // to 1.5444 - the ears and hair are other meshes, and their bones are what make the top of the box.
+        var bones = new HashSet<Transform>();
+        foreach (var skinned in container.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (skinned == null || skinned.bones == null) continue;
+            foreach (var bone in skinned.bones)
+            {
+                if (bone == null) continue;
+                bones.Add(bone);
+                for (var node = bone.parent; node != null && node != container.transform; node = node.parent)
+                    bones.Add(node);       // the controls between a skinned bone and the root, which nothing skins
+            }
+        }
+        if (bones.Count > 0)
+        {
+            Vector3 low = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 high = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            foreach (var bone in bones)
+            {
+                Vector3 point = bone.position;
+                low = Vector3.Min(low, point);
+                high = Vector3.Max(high, point);
+            }
+            frameCentre = (low + high) * 0.5f;
+            frameHeight = Mathf.Max(high.y - low.y, 0.01f);
+            frameSource = $"skeleton ({bones.Count} bones)";
+            if (probe)
+                Debug.Log($"{Tag} frame from the {frameSource}: low {low} high {high} -> centre {frameCentre} "
+                          + $"height {frameHeight:F4}, against the renderers' centre {bounds.center} "
+                          + $"size {bounds.size}");
+        }
+
+        // Where the camera goes and which way it looks: the yaw/distance formula above, unless a camera was stated in
+        // character space, in which case those nine numbers are used verbatim and every preset is overridden.
+        Vector3 camPosition = target + direction * distance;
+        Quaternion camRotation = Quaternion.LookRotation(-direction, Vector3.up);
+        if (statedCamera)
+        {
+            // The character's own frame, so no world is converted here: an offset's components along the character's
+            // right, up and forward mean the same thing in either renderer. `right = cross(up, forward)` is that same
+            // construction in both - Unity's cross(+Y, +Z) is +X, the imported pmx's cross(+Z, -Y) is +X - which is
+            // the invariant `Tools/verify_shot_camera.py` asserts rather than assumes.
+            Vector3 right = Vector3.Cross(Vector3.up, facing).normalized;
+            Vector3 upAxis = Vector3.up;
+            camPosition = frameCentre + frameHeight * (right * stated[0] + upAxis * stated[1] + facing * stated[2]);
+            Vector3 look = (right * stated[3] + upAxis * stated[4] + facing * stated[5]).normalized;
+            Vector3 statedUp = stated.Length >= 9
+                ? (right * stated[6] + upAxis * stated[7] + facing * stated[8]).normalized
+                : upAxis;
+            camRotation = Quaternion.LookRotation(look, statedUp);
+            Debug.Log($"{Tag} camera stated in character space: position ({stated[0]:F4}, {stated[1]:F4}, {stated[2]:F4}) "
+                      + $"forward ({stated[3]:F4}, {stated[4]:F4}, {stated[5]:F4})"
+                      + (stated.Length >= 9
+                          ? $" up ({stated[6]:F4}, {stated[7]:F4}, {stated[8]:F4})"
+                          : " up the world's (no roll stated)")
+                      + $" -> world position {camPosition} looking {look}; basis right {right}, up {upAxis}, "
+                      + $"forward {facing}; from the {frameSource}'s centre {frameCentre} at a height of {frameHeight:F4}");
+            // the framing the stated camera replaces, printed so a difference between the two is visible rather than
+            // re-derived by hand when a view comes out somewhere unexpected
+            Debug.Log($"{Tag} camera stated in character space: it stands {(camPosition - frameCentre).magnitude / frameHeight:F4} "
+                      + $"heights from the {frameSource}'s centre, {(camPosition - target).magnitude:F4} units from the "
+                      + "view's own target");
+        }
+        else if (!string.IsNullOrWhiteSpace(options.ShotCamera))
+        {
+            Debug.LogWarning($"{Tag} cannot read --shot-camera '{options.ShotCamera}' ({statedWhy}); "
+                             + "framing with the view preset and its yaw/distance/elevation instead");
+        }
+
         Transform camTransform = camera.transform;
         Vector3 oldPosition = camTransform.position;
         Quaternion oldRotation = camTransform.rotation;
         float oldFov = camera.fieldOfView;
-        // Physics off for the shot. Dynamic bones need frames to settle and a screenshot is a single frame, so the
-        // hair and the tail are caught wherever the load left them - measured on 1030, the character's renderers then
-        // span 2.66 units tall against a 1.59-unit body, which is hair hanging in the air above the head (and that
-        // inflated box is what the `full` framing measures its distance from). The exporter has always done this
-        // before writing a model (`ModelExporter`), so a shot and an export now agree about where the hair is.
-        var posedPhysics = container as UmaContainerCharacter;
-        if (posedPhysics != null) posedPhysics.SetDynamicBoneEnable(false);
-        Debug.Log($"{Tag} physics off for the shot{(posedPhysics != null ? "" : " (not a character: nothing to turn off)")}");
+        // (The physics is already off, and for a comparison shot the pose already re-applied, above - before the frame
+        // was measured. Nothing to do here but remember the camera state.)
         try
         {
-            camTransform.position = target + direction * distance;
-            camTransform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+            camTransform.position = camPosition;
+            camTransform.rotation = camRotation;
             camera.fieldOfView = 39.6f;     // what a 50 mm lens on a 36 mm sensor sees, like the Blender tool
             camera.ResetProjectionMatrix();
 

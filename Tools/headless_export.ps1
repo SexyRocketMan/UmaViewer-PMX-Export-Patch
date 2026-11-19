@@ -113,6 +113,10 @@ param(
     [double]$ShotYaw = 0,
     [double]$ShotDistance = 0,
     [double]$ShotElevation = -1,
+    # a camera stated in the character's own frame: px,py,pz,fx,fy,fz[,ux,uy,uz], components along its right / up /
+    # forward in model heights from the bounds centre. It overrides yaw, distance and elevation, and it is the form a
+    # second renderer (Blender, up on +Z) can be told exactly - see docs/OUTLINE_COMPARISON.md
+    [string]$ShotCamera = "",
     [string]$ShotYaws = "",
     [string]$ShotAzimuths = "",
 [string]$ShotTexture = "",
@@ -293,6 +297,7 @@ foreach ($entry in ($ShotTexture -split ';')) {
     $arguments += @("-umaShotYaw", $ShotYaw)
     if ($ShotDistance -gt 0) { $arguments += @("-umaShotDistance", $ShotDistance) }
     if ($ShotElevation -ge 0) { $arguments += @("-umaShotElevation", $ShotElevation) }
+    if ($ShotCamera) { $arguments += @("-umaShotCamera", $ShotCamera) }
     if ($ShotLightElevation -ge 0) { $arguments += @("-umaShotLightElevation", $ShotLightElevation) }
     if ($ShotTransparent) { $arguments += "-umaShotTransparent" }
     if ($ShotOnly) { $arguments += "-umaShotOnly" }

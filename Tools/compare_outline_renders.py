@@ -108,6 +108,31 @@ def to_image(rgb, mask=None):
     return Image.fromarray((np.clip(data, 0.0, 1.0) * 255.0).astype(np.uint8), "RGB")
 
 
+def framing(engine_alpha, blender_alpha):
+    """How closely the two renderers framed the same picture - the check that a stated camera was placed alike.
+
+    A stated camera is the one form of framing both sides can be held to (`docs/OUTLINE_COMPARISON.md`), so a
+    comparison run has to be able to say that they were: this reads each side's silhouette from its own alpha and
+    reports how much of the frame each fills, where its centre sits, and how far the two outlines overlap (IoU). A
+    pair that is a couple of percent apart is the same camera; one that is 70% apart is two cameras, and every number
+    below it is then about the framing rather than about the line.
+    """
+    result = {"engine_share": float(engine_alpha.mean()), "blender_share": float(blender_alpha.mean()),
+              "iou": 0.0, "centre_offset": [0.0, 0.0]}
+    union = np.logical_or(engine_alpha, blender_alpha)
+    if union.any():
+        result["iou"] = float(np.logical_and(engine_alpha, blender_alpha).sum() / union.sum())
+    rows = np.where(engine_alpha.any(axis=1))[0]
+    other_rows = np.where(blender_alpha.any(axis=1))[0]
+    if len(rows) and len(other_rows):
+        result["centre_offset"] = [float((rows.mean() - other_rows.mean()) / engine_alpha.shape[0]), 0.0]
+    columns = np.where(engine_alpha.any(axis=0))[0]
+    other_columns = np.where(blender_alpha.any(axis=0))[0]
+    if len(columns) and len(other_columns):
+        result["centre_offset"][1] = float((columns.mean() - other_columns.mean()) / engine_alpha.shape[1])
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", required=True)
@@ -141,7 +166,13 @@ def main():
         entry = {"game": describe(game_outline > THRESHOLD, game_perimeter)}
         for mode, mask in modes.items():
             entry[mode] = describe(mask > THRESHOLD, blender_perimeter)
+        # the framing first: everything below is about the line only if the two sides are looking at the same picture
+        entry["framing"] = framing(load_alpha(game_off_path), load_alpha(none_path))
         summary[view] = entry
+        print("%-13s framing  engine %.3f of its frame, Blender %.3f, overlap %.3f, centre off by %.3f x %.3f"
+              % (view, entry["framing"]["engine_share"], entry["framing"]["blender_share"],
+                 entry["framing"]["iou"], entry["framing"]["centre_offset"][0],
+                 entry["framing"]["centre_offset"][1]))
         print("%-13s engine  outline %6d px over a %5d px perimeter = %.2f px thick (median run %.0f x %.0f)"
               % (view, entry["game"]["pixels"], entry["game"]["perimeter_px"], entry["game"]["width_px"],
                  entry["game"]["median_run_rows"], entry["game"]["median_run_columns"]))
