@@ -59,6 +59,17 @@ public class ModelExporter
 
             if (FbxExporter.IsFbxPath(path))
             {
+                // An FBX export cannot carry the outline normal set: `FbxExporter` writes six UV layers (UVMap, UV1..UV3
+                // and their _UV twins) from `ExtraUvCount = 3`, so the fourth spare UV never reaches the file. Before
+                // this line the run said nothing and the add-on's shell quietly kept the shipped arithmetic - the
+                // silent-wrong-result shape docs/REGRESSIONS.md exists for. A pmx carries it; an fbx does not.
+                if (Config.Instance != null && Config.Instance.PmxOutlineNormals)
+                {
+                    Debug.LogWarning($"{Tag} this is an FBX export, which has no place for the outline normal set: the "
+                                     + "fourth spare UV is a pmx feature (FbxExporter writes six UV layers and no "
+                                     + "more), so the file will NOT carry it - the add-on's Uma Outlines will keep the "
+                                     + "shell's own normals. Export a .pmx instead if the set matters.");
+                }
                 WriteFbx(path, model);
                 return;
             }

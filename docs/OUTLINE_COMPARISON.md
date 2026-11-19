@@ -94,17 +94,22 @@ python Tools\compare_outline_renders.py --game <dir>\game --blender <dir>\blende
         --views camera,camera001,camera002,camera003
 ```
 
-**`-PinPose 0` is not optional here.** The unit is made of bone positions, so an unpinned run measures a different
-frame each time - the idle animation is at a different time, the skeleton box moves, and the camera moves with it.
-Measured: the same build, same stated camera, unpinned, framed the character at **0.637 and then 0.380** of the frame.
+**`-PinPose` does nothing for a stated camera, and this doc used to claim it was essential.** Measured: the same
+statement run at `-PinPose 0.2` and at `0.9` produced **byte-identical frames** and identical skeleton-frame log lines.
+The reason is that a stated-camera shot re-applies the exported pose (bind pose via `Rebind()`, then the A-pose), which
+discards the animation frame a pin would freeze. What makes those runs agree is therefore the **forced pose**, not the
+pin - and the 0.637/0.380 pair that used to be blamed on an unpinned pose was in fact the ordering bug below, where the
+frame was measured before the pose was settled. `CaptureGameScreenshot` now warns when both flags are given rather than
+letting a pin quietly do nothing.
 
 ### The order is pose, then frame, then camera
 
 The first implementation settled the pose *after* measuring the frame, and that is silent: the camera was derived from
 a pose the render did not show. It is what put those two runs 0.637 and 0.380 apart. `CaptureGameScreenshot` now turns
 physics off - and, for a stated camera, re-applies the pose the way `ModelExporter` does - **before** it measures the
-skeleton and places the camera. With that order and `-PinPose 0`, two runs agree: framing shares identical to three
-decimals and the numbers below reproduced exactly.
+skeleton and places the camera. With that order two runs agree: framing shares identical to three decimals and the
+numbers below reproduced exactly - and, as the section above says, that reproducibility comes from the forced pose, not
+from a pin.
 
 **And it is the A-pose, not the viewer's T-pose.** The blend is a model that was *exported*, and `ModelExporter` writes
 the A-pose when asked (`--a-pose`: both upper arms **38.5 degrees** down from the T-pose, the pose recorded motions are

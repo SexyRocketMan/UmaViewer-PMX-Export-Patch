@@ -316,7 +316,8 @@ public static class UmaHeadlessExport
                    Help = "how far up the camera stands, in degrees above the target; -1 = the view's own default" },
         new Flag { Long = "--shot-camera", Internal = "-umaShotCamera", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "a camera stated in character space: px,py,pz,fx,fy,fz[,ux,uy,uz] along its right/up/forward "
-                        + "in model heights from the bounds centre; overrides yaw, distance and elevation" },
+                        + "in model heights from the centre of the character's skeleton; overrides yaw, distance "
+                        + "and elevation (and, for a stated camera, the pose is the exported A-pose)" },
         new Flag { Long = "--shot-background", Internal = "-umaShotBackground", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "what to draw behind the model: white, or r,g,b in 0-255. A comparison against a composited "
                         + "Blender render wants white, because that render is opaque on white" },
@@ -1144,7 +1145,7 @@ public static class UmaHeadlessExport
                     case "-umaShotTexture": options.ShotTextures.Add(Next()); break;
                     case "-umaShotGlobal": options.ShotGlobals.Add(Next()); break;
                     case "-umaShotFloat": options.ShotFloats.Add(Next()); break;
-                    case "-umaPinPose": options.PinPose = double.Parse(Next()); break;
+                    case "-umaPinPose": options.PinPose = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
                     case "-umaShotMaterial": options.ShotMaterial = Next(); break;
                     case "-umaVariant": options.Variant = Next(); break;
                     case "-umaMorphNameMode": options.MorphNameMode = int.Parse(Next()); break;
@@ -1159,22 +1160,22 @@ public static class UmaHeadlessExport
                     case "-umaRecordFps": options.RecordFps = int.Parse(Next()); break;
                     case "-umaRecordReduction": options.RecordReduction = int.Parse(Next()); break;
                     case "-umaRecordMode": options.RecordMode = Next(); break;
-                    case "-umaTimeout": options.TimeoutSeconds = double.Parse(Next()); break;
-                    case "-umaBootTimeout": options.BootTimeoutSeconds = double.Parse(Next()); break;
+                    case "-umaTimeout": options.TimeoutSeconds = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
+                    case "-umaBootTimeout": options.BootTimeoutSeconds = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
                     case "-umaExtraFrames": options.ExtraFrames = int.Parse(Next()); break;
-                    case "-umaPlaySeconds": options.PlaySeconds = double.Parse(Next()); break;
+                    case "-umaPlaySeconds": options.PlaySeconds = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
                     case "-umaScreenshot": options.Screenshot = Next(); break;
                     case "-umaShotView": options.ShotView = Next().ToLowerInvariant(); break;
                     case "-umaShotWidth": options.ShotWidth = int.Parse(Next()); break;
                     case "-umaShotHeight": options.ShotHeight = int.Parse(Next()); break;
-                    case "-umaShotYaw": options.ShotYaw = double.Parse(Next()); break;
-                case "-umaShotDistance": options.ShotDistance = double.Parse(Next()); break;
-                case "-umaShotElevation": options.ShotElevation = double.Parse(Next()); break;
+                    case "-umaShotYaw": options.ShotYaw = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
+                case "-umaShotDistance": options.ShotDistance = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
+                case "-umaShotElevation": options.ShotElevation = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
                 case "-umaShotCamera": options.ShotCamera = Next(); break;
                 case "-umaShotBackground": options.ShotBackground = Next(); break;
                     case "-umaShotYaws": options.ShotYaws = Next(); break;
                     case "-umaShotAzimuths": options.ShotAzimuths = Next(); break;
-                    case "-umaShotLightElevation": options.ShotLightElevation = double.Parse(Next()); break;
+                    case "-umaShotLightElevation": options.ShotLightElevation = double.Parse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture); break;
                     case "-umaShotTransparent": options.ShotTransparent = true; break;
                     case "-umaShotOnly": options.ShotOnly = true; break;
                     case "--help": options.Help = true; break;
@@ -3252,6 +3253,17 @@ public static class UmaHeadlessExport
         // two runs of one build framed the same stated camera at 0.637 and 0.380 of the frame.
         bool statedCamera = TryParseShotCamera(options.ShotCamera, out float[] stated, out string statedWhy);
 
+        // `--pin-pose` freezes an animation frame, and a stated camera re-applies the exported pose instead (below), so
+        // the two cannot both be honoured. Measured: the same statement at -PinPose 0.2 and at 0.9 produced byte
+        // identical frames and identical skeleton-frame log lines, because the Rebind put the rig back in the bind pose
+        // first. Saying so is the difference between a documented consequence and a flag that quietly does nothing.
+        if (statedCamera && options.PinPose >= 0.0)
+        {
+            Debug.LogWarning($"{Tag} --pin-pose {options.PinPose:g} does not apply to a stated camera: the shot "
+                             + "re-applies the exported pose (bind pose, then the A-pose), which discards the animation "
+                             + "frame a pin would freeze. Drop one of the two, or pin a camera that is not stated.");
+        }
+
         // Physics off before anything is measured - the exporter's own order (`ModelExporter.ExportModel`): dynamic
         // bones need frames to settle and a screenshot is one frame, so the hair and tail are otherwise caught hanging.
         // Switching the simulation off only *stops* it, so for a comparison shot the animation is re-applied to the
@@ -3510,8 +3522,10 @@ public static class UmaHeadlessExport
             camera.clearFlags = oldClearFlags;
             camera.backgroundColor = oldBackground;
             camera.ResetProjectionMatrix();
+            // inside the finally, beside the camera restore: an exception while grabbing or writing the frame would
+            // otherwise leave the forced A-pose applied, which is wrong for a sweep that carries on past a failure
+            comparisonPose?.Dispose();
         }
-        comparisonPose?.Dispose();
         return null;
     }
 
