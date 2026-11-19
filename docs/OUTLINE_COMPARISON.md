@@ -163,7 +163,7 @@ read against, not as the current answer: the passes are what the file was built 
 Framing agreement comes first, because it is what makes the rest about the line: `compare_outline_renders.py` now
 prints, per view, how much of the frame each side fills and how far the two silhouettes overlap (IoU).
 
-| view | engine / Blender of frame | overlap (IoU) | engine outline | Blender, geometry norms | Blender, exported set |
+| view | engine / Blender of frame | overlap (IoU) | engine outline | Blender, geometry norms | Blender, outline normals |
 |---|---|---|---|---|---|
 | camera | 0.637 / 0.615 | **0.955** | 60,392 px (9.48 px thick) | 65,974 (+9%) | 47,316 (-22%) |
 | camera001 | 0.327 / 0.328 | 0.406 | 22,512 px (4.70) | 20,020 (-11%) | 17,740 (-21%) |
@@ -252,10 +252,12 @@ that file carries another session's uncommitted work, so it stays untouched here
 ### First data on the user's own cameras, measured on the two passes
 
 The montage is laid out for reading rather than for dumping: **two columns**, beauty passes down the first and the
-line passes down the second, and **three rows** - engine, Blender `geometry`, Blender `exported` - so a row is one
-renderer and a column is one question. Each row carries its **badge** (a Unity mark for the engine, a Blender one for
-the shell) drawn in code, so the sheet needs no binary assets; drop `unity.png` / `blender.png` into `Tools/logos/`
-and those are used instead. Captions are set at 38 px in a real font with a dark bar, and the view name lives in a
+line passes down the second, and **three rows** - engine, geometry normals, outline normals - so a row is one renderer
+and a column is one question. Each panel carries its renderer's **logo in the upper-left corner**, and they are the
+real marks: `Tools/logos/unity.png` is the 192x192 entry of the editor's own `WindowsPlayer.ico`, and
+`Tools/logos/blender.png` is the 32x32 icon out of `blender.exe` - the only size that binary carries, so it reads a
+little soft at 72 px on a 1080 panel, and dropping a larger file in changes nothing else. Captions are short because the
+logo already says which renderer a row is, set at 38 px in a real font with a dark bar, and the view name lives in a
 title strip across the top - six captions each repeating "camera003" was what made them run off a 1080-wide panel.
 
 **The line column shows the pass itself, never a mask of it.** This was a real fault and worth writing down: the
@@ -264,12 +266,15 @@ missing - correctly reported as "they're missing parts, like they were passed th
 thresholds now live only where they belong, in the numbers, and the numbers print which two were used. A human reading
 the picture decides what the line looks like; the thresholds only answer arithmetic questions.
 
-**And each system is rendered with its own switches**, which is the difference between a comparison and a scoreboard:
+**And each system is rendered with its own switches**, which is the difference between a comparison and a scoreboard.
+The mode *keys* on disk are `geometry` and `exported` (they are in every file name); the sheets call them **geometry
+normals** and **outline normals**, because "exported" is a word about plumbing rather than about what you are looking
+at.
 
 | mode | `Use Exported Outline Normals` | `Cut Shell At Material Cutouts` | what it is |
 |---|---|---|---|
 | `geometry` | off | **off** | the **old** system: the shipped group's own arithmetic, which had no cutout step at all |
-| `exported` | on | **on** | the current system, which cuts the shell where the character's material cuts |
+| `exported` | on | **on** | the current system - **outline normals** - which cuts the shell where the character's material cuts |
 
 Switching both together would flatter whichever system got the other's switches - and the cutout step is part of the
 update under test, so it belongs to `exported` only. `render_outline_views.py` prints what it set and reads it back
@@ -293,14 +298,14 @@ So `geometry` renders the same `Uma Outlines` group the old add-on shipped, with
 unwind is the width**: the pmx edge weight x vertex-colour-red wiring was written into the file's group copies by the
 shading step, so both modes carry it. That is a real limit of the "before" for the *width* question - but not for the
 question this table answers, because the width wiring is **identical in both rows** and therefore cannot bias the
-`geometry`-vs-`exported` comparison. Unwinding it would mean re-deriving the pre-2.38.0 width wiring inside the
+geometry-normals-versus-outline-normals comparison. Unwinding it would mean re-deriving the pre-2.38.0 width wiring inside the
 renderer; that is deliberately not attempted, and `docs/REGRESSIONS.md` records it as open.
 
 The line counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two
 pixels of the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955
 silhouette overlap on one view, the two lines sitting half a line-width apart).
 
-| view | framing (silhouette, engine vs Blender) | engine line | geometry | exported |
+| view | framing (silhouette, engine vs Blender) | engine line | geometry normals | outline normals |
 |---|---|---|---|---|
 | camera | 0.663 / 0.658 | 27,323 / 51,706 px | 52,779 / 63,472 (**+93%**) | 25,042 / 43,710 (-8%) |
 | camera001 | 0.341 / 0.338 | 12,070 / 19,522 | 12,247 / 17,872 (+1.5%) | 7,250 / 15,219 (**-40%**) |
@@ -308,7 +313,7 @@ silhouette overlap on one view, the two lines sitting half a line-width apart).
 | camera003 | 0.495 / 0.489 | 22,422 / 38,801 | 28,196 / 35,863 (+26%) | 15,160 / 27,350 (-32%) |
 
 Read plainly, with the mirror fixed and the shot in the A-pose: the two sides now frame the same character at matching
-size and place, `exported` lands within -8% to -34% of the engine's ink, and `geometry` is the erratic one - +1.5% on
+size and place, the outline-normals row lands within -8% to -34% of the engine's ink, and `geometry` is the erratic one - +1.5% on
 `camera001` where the same mode is **+878%** on `camera002`, because it answers to where the camera stands.
 
 **`camera002` is the view that earns the cutout step its place**, and it is worth looking at rather than counting: the
@@ -358,26 +363,26 @@ set by hand (pose mode, `LoadBones`) and no measurement asks for it. Open row in
 **Every number measured before the physics change is still void**, for the picture reason rather than the framing one.
 The two sets of figures below are kept only to show the procedure. What survives is the *ordering*, because it
 compares the two modes on
-the same frames rather than against the engine: the exported set lands within 0-17% of the engine's coverage where
+the same frames rather than against the engine: the outline-normals set lands within 0-17% of the engine's coverage where
 the geometry-normal mode is 20-50% over, on three of four views.
 
 ## First numbers (Thickness = 0.1, the value the inspection file carried)
 
-| view | engine outline | Blender, geometry norms | Blender, exported set |
+| view | engine outline | Blender, geometry norms | Blender, outline normals |
 |---|---|---|---|
 | front | 6,164 px (0.53% of frame) | 6,947 px (0.60%) | **5,667 px (0.49%)** |
 | three-quarter | 6,642 px (0.57%) | 7,548 px (0.65%) | **5,629 px (0.48%)** |
 | side | 4,410 px (0.38%) | 5,892 (0.51%) | 5,167 px (0.44%) |
 | upper | 21,818 px (1.87%) | 32,630 px (2.80%) | **22,177 px (1.90%)** |
 
-Read plainly: at the same camera, the exported set lands within about 8% of the game's own outline coverage on the
+Read plainly: at the same camera, the outline-normals set lands within about 8% of the game's own outline coverage on the
 front view and 15% on the three-quarter, and is 17% over on the side; the geometry-normal mode is 20-50% over on
 three of four. That matches the user's own read of it - *"there's a discrepancy between the two modes, the thickness
-value affects them to very different degrees"* - and it says the exported set is the closer reproduction.
+value affects them to very different degrees"* - and it says the outline-normals set is the closer reproduction.
 
 ## Matching the width (`Tools/sweep_outline_thickness.py`)
 
-The sweep renders the exported mode at `Thickness` 0.05, 0.075, 0.1, 0.15 and 0.2 from the fitted cameras and
+The sweep renders the outline-normals mode at `Thickness` 0.05, 0.075, 0.1, 0.15 and 0.2 from the fitted cameras and
 measures the same isolated coverage each time. Coverage is linear in thickness over that range, so the ratio to the
 engine is also the factor to move the dial by:
 
@@ -400,14 +405,14 @@ Measuring the ink and measuring the line are different questions, and at the sam
 `width_px` is outline pixels over the length of the silhouette's own boundary, which is an average line thickness
 that does not care about frame size or pose:
 
-| view | engine | ours, exported set (0.095) | ours, geometry norms (0.095) |
+| view | engine | ours, outline-normals set (0.095) | ours, geometry norms (0.095) |
 |---|---|---|---|
 | front | 1.79 px | 2.04 px | 2.56 px |
 | three-quarter | 1.93 px | 2.11 px | 2.90 px |
 | side | 1.68 px | 2.18 px | 2.54 px |
 | upper | 4.76 px | 3.74 px | 5.63 px |
 
-So **coverage matches at `Thickness` ≈ 0.125 and per-pixel width at ≈ 0.09**, with the exported set within 10-30% at
+So **coverage matches at `Thickness` ≈ 0.125 and per-pixel width at ≈ 0.09**, with the outline-normals set within 10-30% at
 either. The gap between the two match points has a measured cause: the boundaries are not the same length - the
 engine's outline traces **3,446 px of boundary** on the front view where ours traces **2,705 px**. The game's line
 also runs along the dress hem's transparent sections and around features our shell merges over, and the inspection
@@ -417,6 +422,6 @@ spread over less boundary, is a thicker line per pixel.
 That is the next measurement rather than an open question: turn that switch on for the body and re-run, and the
 perimeter - and with it the width - should move toward the engine's on its own.
 
-At either match point the exported set is the closer of the two modes: at `Thickness` 0.1 the geometry-normal mode
-covers 20-50% more of the frame than the engine on three of four views, and the exported set 0-17%.
+At either match point the outline-normals set is the closer of the two modes: at `Thickness` 0.1 the geometry-normal mode
+covers 20-50% more of the frame than the engine on three of four views, and the outline-normals set 0-17%.
 

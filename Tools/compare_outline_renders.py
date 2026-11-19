@@ -31,10 +31,16 @@ MODES = ("geometry", "exported")
 #: is the shipped group's own arithmetic with the switches the old add-on had, so the montage calls it the old system
 #: rather than "the other mode".
 MODE_LABELS = {
-    "geometry": "Blender, geometry normals (old system)",
-    "exported": "Blender, exported normals (current)",
-    "none": "Blender, no shell",
+    "geometry": "geometry normals",
+    "exported": "outline normals",
+    "none": "no shell",
 }
+#: Which mark goes in a row's upper-left corner. The files are the real logos: `unity.png` extracted from the player
+#: icon that ships with the editor (`WindowsPlayer.ico`, 192x192) and `blender.png` from `blender.exe` (32x32 - the
+#: only size that binary carries, so it is scaled up and reads slightly soft). Replace either file with better artwork
+#: and nothing else has to change.
+LOGO_HEIGHT = 72
+LOGO_MARGIN = 14
 
 
 def load(path):
@@ -125,63 +131,46 @@ def label_font(size=LABEL_SIZE):
         return ImageFont.load_default()
 
 
-def badge(kind, height=44):
-    """A small marker for the renderer a row belongs to, so a montage says "engine" and "Blender" without reading.
+def logo(kind, height=LOGO_HEIGHT):
+    """The renderer's own mark, or a drawn stand-in if the artwork is missing.
 
-    Drawn rather than loaded, so the tool needs no binary assets: if real logo files are put in `Tools/logos/`
-    (`unity.png`, `blender.png`) they are used instead, which is the only change needed to swap in the real artwork.
-    The colours are the two brands' own - Blender's orange and a near-black for the viewer.
+    `Tools/logos/<kind>.png` is preferred and is the real thing; the fallback draws a shape so a fresh checkout still
+    produces a readable sheet instead of failing on a missing file.
     """
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos", "%s.png" % kind)
     if os.path.exists(path):
-        logo = Image.open(path).convert("RGBA")
-        scale = height / float(logo.height)
-        logo = logo.resize((max(1, int(logo.width * scale)), height), Image.LANCZOS)
-        canvas = Image.new("RGBA", (logo.width + 16, height), (0, 0, 0, 0))
-        canvas.paste(logo, (8, 0), logo)
-        return canvas
-
+        mark = Image.open(path).convert("RGBA")
+        scale = height / float(mark.height)
+        return mark.resize((max(1, int(mark.width * scale)), height), Image.LANCZOS)
     style = {"unity": ((24, 24, 28), (255, 255, 255)), "blender": ((234, 118, 13), (255, 255, 255))}
     background, ink = style.get(kind, ((90, 90, 90), (255, 255, 255)))
-    word = kind.upper()
-    font = label_font(int(height * 0.52))
-    text_width = int(font.getbbox(word)[2] - font.getbbox(word)[0])
-    width = maybe = text_width + height + 22
-    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    canvas = Image.new("RGBA", (height, height), background + (255,))
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=height // 5, fill=background + (255,))
-    centre = (height // 2 + 5, height // 2)
-    radius = int(height * 0.28)
+    radius = int(height * 0.3)
+    centre = (height // 2, height // 2)
     if kind == "blender":
-        # a dot inside a ring, the shape its icon is built from
         draw.ellipse((centre[0] - radius, centre[1] - radius, centre[0] + radius, centre[1] + radius),
-                     outline=ink + (255,), width=max(2, height // 14))
-        dot = radius // 2
-        draw.ellipse((centre[0] - dot, centre[1] - dot, centre[0] + dot, centre[1] + dot), fill=ink + (255,))
+                     outline=ink + (255,), width=max(2, height // 12))
     else:
-        # three diamonds, as the viewer's own mark is built from
-        size = max(3, int(radius * 0.7))
+        size = max(3, int(radius * 0.8))
         for dx, dy in ((0, -radius), (-radius, radius // 2), (radius, radius // 2)):
             cx, cy = centre[0] + dx, centre[1] + dy
             draw.polygon([(cx, cy - size), (cx + size, cy), (cx, cy + size), (cx - size, cy)], fill=ink + (255,))
-    draw.text((height + 8, int((height - font.size) * 0.42)), word, fill=ink + (255,), font=font)
     return canvas
 
 
 def label(image, text, kind=None):
-    """A panel with its caption in a bar above it, big enough to read at a glance, and a renderer badge."""
+    """A panel with a short caption bar above it and the renderer's logo in its upper-left corner."""
     font = label_font()
     bar = max(LABEL_BAR, int(font.size * 1.35))
     canvas = Image.new("RGB", (image.width, image.height + bar), (255, 255, 255))
     canvas.paste(image, (0, bar))
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((0, 0, canvas.width, bar), fill=(20, 20, 20))
-    text_x = 14
+    draw.text((16, int((bar - font.size) * 0.45)), text, fill=(255, 255, 255), font=font)
     if kind:
-        mark = badge(kind, height=max(24, bar - 12))
-        canvas.paste(mark, (10, (bar - mark.height) // 2), mark)
-        text_x = 10 + mark.width + 12
-    draw.text((text_x, int((bar - font.size) * 0.45)), text, fill=(255, 255, 255), font=font)
+        mark = logo(kind)
+        canvas.paste(mark, (LOGO_MARGIN, bar + LOGO_MARGIN), mark)
     return canvas
 
 
@@ -385,19 +374,25 @@ def pass_mode(arguments, view):
     # antialiased ink disappeared from whole areas of the picture (reported as "missing parts, like they were passed
     # through a threshold" - they were). The thresholds survive only where they belong, in the numbers, and they are
     # printed with the numbers so a reader knows what was counted.
-    rows = [("engine", engine_beauty, engine_line, "unity")]
+    # Short captions: the logo says which renderer a row is, so the caption only has to say what it is showing. The
+    # engine row needs no name at all - the Unity mark is the name.
+    rows = [("", engine_beauty, engine_line, "unity")]
     for mode in MODES:
         beauty = os.path.join(arguments.blender, "%s_%s_beauty.png" % (view, mode))
         line = os.path.join(arguments.blender, "%s_%s_outline.png" % (view, mode))
         if os.path.exists(beauty) and os.path.exists(line):
-            rows.append((MODE_LABELS.get(mode, "Blender, %s normals" % mode), beauty, line, "blender"))
+            rows.append((MODE_LABELS.get(mode, mode), beauty, line, "blender"))
+
+    def caption(name, column):
+        return "%s - %s" % (name, column) if name else column
+
     cells = [
-        [label(Image.open(beauty).convert("RGB"), "%s - beauty" % caption, kind)
-         for caption, beauty, _, kind in rows],
-        [label(Image.open(line).convert("RGB"), "%s - outline pass" % caption, kind)
-         for caption, _, line, kind in rows],
+        [label(Image.open(beauty).convert("RGB"), caption(name, "beauty"), kind)
+         for name, beauty, _, kind in rows],
+        [label(Image.open(line).convert("RGB"), caption(name, "outline pass"), kind)
+         for name, _, line, kind in rows],
     ]
-    return entry, cells, "%s - beauty (left) against the renderer's own outline pass (right)" % view
+    return entry, cells, view
 
 
 def main():
