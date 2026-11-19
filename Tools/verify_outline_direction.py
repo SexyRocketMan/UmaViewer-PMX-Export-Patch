@@ -418,6 +418,50 @@ def main():
                    bool(width_nodes) and neutral,
                    "width node type(s) %s" % sorted({node.type for node in width_nodes})))
 
+    # 11: containment must never edit the library's own group. `bind_cutout` makes a private copy when it succeeds, but
+    # it returns early when there is nothing to cut (no base map, no Flip Faces), and then `contain_outline` runs with
+    # the modifier still pointing at the shared `Uma Outlines` - whose `point_outline_group_at` rewrites attribute nodes
+    # *in place*. Measured on a two-character fixture: one character's containment step changed the width source for
+    # both, while docs/OUTLINES.md promises the step "only ever acts on a copy".
+    manifest_module = getattr(shading, "ShaderManifest", None)
+    manifest = None
+    if manifest_module is not None:
+        try:
+            manifest, _ = manifest_module.load("umashader-0.2.6")
+        except Exception:                                     # noqa: BLE001 - reported as a failed check
+            manifest = None
+    if manifest is None or not hasattr(shading, "contain_outline"):
+        checks.append(("the containment step never edits the library's own group", False,
+                       "no manifest / contain_outline to test with"))
+    else:
+        class _Stub:
+            def report(self, *_args, **_kwargs):
+                pass
+
+        obj, modifier, _copy = fixture(shading, with_layer=True)
+        # fetched *after* the fixture: `fixture` resets the file, which removes any group reference taken before it
+        library = bpy.data.node_groups.get(GROUP)
+        if library is None:
+            checks.append(("the containment step never edits the library's own group", False,
+                           "the library group %r is not in the file the fixture built" % GROUP))
+            return finish(checks)
+        modifier.node_group = library
+        before = {node.name: node.inputs["Name"].default_value
+                  for node in library.nodes if node.type == 'INPUT_ATTRIBUTE'}
+        try:
+            shading.contain_outline(_Stub(), modifier, obj,
+                                    manifest_module.blend_path(manifest["blend"]), manifest, {})
+        except Exception as error:                            # noqa: BLE001 - reported, not raised
+            say("CONTAINMENT raised: %s: %s" % (type(error).__name__, error))
+        after = {node.name: node.inputs["Name"].default_value
+                 for node in library.nodes if node.type == 'INPUT_ATTRIBUTE'}
+        now_points_at = modifier.node_group.name if modifier.node_group else None
+        private = now_points_at is not None and now_points_at != library.name
+        checks.append(("the containment step never edits the library's own group",
+                       before == after and private,
+                       "library attribute nodes %s -> %s; the modifier now points at %r"
+                       % (sorted(set(before.values())), sorted(set(after.values())), now_points_at)))
+
     return finish(checks)
 
 
