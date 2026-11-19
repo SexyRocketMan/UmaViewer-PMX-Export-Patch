@@ -362,8 +362,14 @@ def main():
         if white is None or black is None:
             return finish([("the material's pipe responds", False,
                             "outline_cutout_material returned nothing - no transparency pipe to feed")])
-        say("SELFTEST all-white mask: the material draws %.2f%% of the plane" % white)
-        say("SELFTEST all-black mask: the material draws %.2f%% of the plane" % black)
+        # `coverage()` returns two numbers - the share of the frame drawn and the mean alpha - and printing the tuple
+        # with one placeholder raised `TypeError: not all arguments converted` on the line after the fixtures had
+        # already rendered. The gate therefore crashed before it could report anything, which is the failure mode
+        # docs/REGRESSIONS.md calls out for gates nobody runs: it looked like a tool that had nothing to say.
+        say("SELFTEST all-white mask: the material draws %.2f%% of the plane (mean alpha %.2f)"
+            % (white[0], white[1]))
+        say("SELFTEST all-black mask: the material draws %.2f%% of the plane (mean alpha %.2f)"
+            % (black[0], black[1]))
         return finish([
             ("an all-white mask leaves the shell drawn", white[0] > 50.0, "%.2f%% of the frame" % white[0]),
             ("an all-black mask draws nothing", black[0] < 0.5, "%.2f%% of the frame" % black[0]),
