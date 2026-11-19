@@ -111,6 +111,8 @@ param(
     [int]$ShotWidth = 1280,
     [int]$ShotHeight = 720,
     [double]$ShotYaw = 0,
+    [double]$ShotDistance = 0,
+    [double]$ShotElevation = -1,
     [string]$ShotYaws = "",
     [string]$ShotAzimuths = "",
 [string]$ShotTexture = "",
@@ -289,6 +291,8 @@ foreach ($entry in ($ShotTexture -split ';')) {
     # the camera angle and the light height are independent: the editor side reads -umaShotYaw for the
     # camera and -umaShotLightElevation to rebuild the light's direction, so both are always passed
     $arguments += @("-umaShotYaw", $ShotYaw)
+    if ($ShotDistance -gt 0) { $arguments += @("-umaShotDistance", $ShotDistance) }
+    if ($ShotElevation -ge 0) { $arguments += @("-umaShotElevation", $ShotElevation) }
     if ($ShotLightElevation -ge 0) { $arguments += @("-umaShotLightElevation", $ShotLightElevation) }
     if ($ShotTransparent) { $arguments += "-umaShotTransparent" }
     if ($ShotOnly) { $arguments += "-umaShotOnly" }

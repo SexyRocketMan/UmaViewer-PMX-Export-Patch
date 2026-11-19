@@ -1,0 +1,310 @@
+"""Render the Blender side of an engine-vs-Blender outline comparison, from one stated camera spec.
+
+    blender --background <file.blend> --python Tools/render_outline_views.py -- <specs.json> <out dir> [--thickness N]
+
+The specs are the ones `Tools/capture_outline_views.ps1` hands the viewer, so both sides are the same camera stated
+the same way: an azimuth around the model, an elevation above the target, a distance as a multiple of the model's
+height, and a 50 mm lens on a 36 mm sensor (39.6 degrees), which is exactly what the viewer's `--screenshot` uses.
+Three modes per view, because the question is not only "does ours look like theirs" but "what does each direction
+source contribute":
+
+  * `none`      - the outline modifier switched off entirely: the shaded surface on its own;
+  * `geometry`  - `Use Exported Outline Normals` off: the shipped group's own arithmetic (a view-ray term plus a
+                  normal term), i.e. what the add-on did before 2.38.0;
+  * `exported`  - on: the offset the add-on wires from the game's outline normal set.
+
+The pair (`none`, X) is also how the outline pass is isolated on this side: the difference between the two is the
+shell and nothing else, which is the same estimator the engine side uses (`_OutlineWidth = 0` versus the normal
+draw), so neither renderer gets to define the outline differently from the other.
+
+**Every render's path is verified after it is written.** A file's output directory is not the renderer's to trust -
+an add-on in the user's setup is known to redirect it - so each render checks that a fresh file of the expected
+size exists where it was asked for, and if not, saves the `Render Result` datablock itself and says where the
+missing one went. Silent redirects are the failure mode this whole tool exists to avoid on the other side of the
+comparison, and it would be absurd to be caught by it here.
+"""
+import json
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+SPECS, OUT = argv[0], argv[1]
+FIT = argv[argv.index("--fit") + 1] if "--fit" in argv else ""
+THICKNESS = None
+if "--thickness" in argv:
+    THICKNESS = float(argv[argv.index("--thickness") + 1])
+
+LENS, SENSOR = 50.0, 36.0
+RESOLUTION = 1080
+
+
+def load_specs():
+    with open(SPECS, encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data["views"] if isinstance(data, dict) else data
+
+
+def outline_objects():
+    """The character's meshes: everything wearing a copy of the outline group, not the library's own carrier."""
+    found = []
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH':
+            continue
+        for modifier in obj.modifiers:
+            if modifier.type != 'NODES' or modifier.node_group is None:
+                continue
+            name = modifier.node_group.name
+            if name.startswith("Uma Outlines") and ("[" in name):
+                found.append(obj)
+                break
+    return found
+
+
+def character_bounds(objects):
+    low = Vector((1e18, 1e18, 1e18))
+    high = Vector((-1e18, -1e18, -1e18))
+    for obj in objects:
+        for corner in obj.bound_box:
+            world = obj.matrix_world @ Vector(corner)
+            for axis in range(3):
+                low[axis] = min(low[axis], world[axis])
+                high[axis] = max(high[axis], world[axis])
+    return low, high
+
+
+def place_camera(scene, spec, low, high):
+    """The viewer's own placement, in Blender's axes: up is +Z, the model faces -Y, so yaw 0 stands in front of it.
+
+    The axis matters and got measured the hard way: the imported pmx maps the game's up onto Blender's **Z**, so the
+    model's height is `high.z - low.z` (1.5915 on this character), not its Y extent - which is its depth, and gave a
+    camera nearly twice too close on the first run.
+    """
+    height = max(high.z - low.z, 1e-4)
+    centre = (low + high) * 0.5
+    if spec.get("view", "full") == "upper":
+        target = Vector((centre.x, centre.y, low.z + height * 0.82))
+    else:
+        target = centre
+    if spec.get("_target") is not None:                  # the fit pass sliding the model up or down the frame
+        target = spec["_target"]
+    distance = height * float(spec.get("distance", 1.9))
+    yaw = math.radians(float(spec.get("yaw", 0.0)))
+    elevation = math.radians(float(spec.get("elevation", 0.0)))
+    # in front of the character is -Y; +yaw turns the camera the same way the viewer's Quaternion.AngleAxis does
+    flat = Vector((math.sin(yaw), -math.cos(yaw), 0.0))
+    direction = (flat * math.cos(elevation) + Vector((0.0, 0.0, 1.0)) * math.sin(elevation)).normalized()
+    position = target + direction * distance
+
+    camera = bpy.data.objects.get("UmaCompareCamera")
+    if camera is None:
+        data = bpy.data.cameras.new("UmaCompareCamera")
+        camera = bpy.data.objects.new("UmaCompareCamera", data)
+        scene.collection.objects.link(camera)
+    camera.data.lens = LENS
+    camera.data.sensor_width = SENSOR
+    camera.data.sensor_fit = 'AUTO'
+    camera.data.type = 'PERSP'
+    camera.data.clip_start = 0.01
+    camera.location = position
+    camera.rotation_euler = (target - position).to_track_quat('-Z', 'Y').to_euler()
+    scene.camera = camera
+    return camera, target, distance, height
+
+
+def set_switch(modifier, name, value):
+    """Set one of the group copy's boolean inputs, the same way the add-on does (re-point the group, then read back)."""
+    group = modifier.node_group
+    identifier = None
+    for item in group.interface.items_tree:
+        if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == name:
+            identifier = item.identifier
+            break
+    if identifier is None:
+        return None
+    modifier.node_group = None
+    modifier.node_group = group
+    modifier.properties.inputs[identifier]["value"] = value
+    try:
+        return bool(modifier.properties.inputs[identifier]["value"])
+    except (TypeError, KeyError):
+        return None
+
+
+def apply_mode(objects, modifiers, mode):
+    for obj, modifier in zip(objects, modifiers):
+        modifier.show_render = mode != "none"
+        if mode == "none":
+            continue
+        set_switch(modifier, "Use Exported Outline Normals", True if mode == "exported" else False)
+
+
+def render(scene, path):
+    """Render to `path`, then check that the file landed there: an add-on may redirect the output directory."""
+    if os.path.exists(path):
+        os.remove(path)
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        return path, "written"
+    # the hijack case: save the result ourselves, and report where the file we asked for went missing
+    elsewhere = []
+    for candidate in bpy.data.images:
+        if candidate.name.startswith("Render Result"):
+            image = bpy.data.images.new("uma compare save", image_width := candidate.size[0],
+                                        image_height := candidate.size[1], alpha=True)
+            image.pixels = list(candidate.pixels)
+            image.filepath_raw = path
+            image.file_format = 'PNG'
+            image.save()
+            bpy.data.images.remove(image)
+            break
+    recent = os.path.abspath(scene.render.filepath)
+    if os.path.exists(path):
+        return path, "saved from the Render Result (the render was redirected)"
+    elsewhere.append(recent)
+    return None, "MISSING: %r (render reported %r)" % (path, elsewhere)
+
+
+def silhouette_fraction(path):
+    """How tall the drawn model is inside the frame, and where its centre sits, from a render with alpha.
+
+    The two sides cannot be framed by the same formula, and measurement says why: the viewer frames from the bounds
+    of every renderer on the character, and on 1030 those are 2.66 tall by 4.33 deep - the tail and the hair reach
+    far past the body - so `distance = 1.9 x bounds height` leaves the model filling barely a third of the frame,
+    where the Blender side (1.59 tall) fills most of it. What both sides *can* be held to is what the camera
+    actually sees: the model's own silhouette. This reads it from a PNG and returns (height fraction, centre
+    fraction), which is what `fit_camera` matches.
+    """
+    image = bpy.data.images.load(path, check_existing=False)
+    try:
+        width, height = image.size
+        pixels = list(image.pixels)
+    finally:
+        bpy.data.images.remove(image)
+    alpha = pixels[3::4]
+    rows = [index for index in range(height) if any(alpha[index * width:(index + 1) * width])]
+    if not rows:
+        return None
+    low, high = min(rows), max(rows)
+    if low == 0 or high == height - 1:
+        # a clipped silhouette has no size to match: the `upper` view runs off the bottom of the frame on purpose
+        return None
+    return (high - low + 1) / float(height), (low + high) * 0.5 / float(height)
+
+
+def fit_camera(scene, spec, low, high, reference, tolerance=0.02, attempts=4):
+    """Place the camera by the formula, then move it until the model fills the frame like the reference does.
+
+    Distance scales the silhouette roughly as `1/distance`, so the first correction is the ratio of the two
+    fractions; the vertical centre is corrected by sliding the target along `up`, which moves the model the same
+    way. Two or three attempts converge to within a couple of percent, and the loop reports every step, so a fitted
+    camera is auditable rather than hand-tuned.
+    """
+    camera, target, distance, height = place_camera(scene, spec, low, high)
+    if not reference:
+        return camera, target, distance, height
+    for attempt in range(attempts):
+        scene.render.filepath = os.path.join(OUT, "_fit.png")
+        bpy.ops.render.render(write_still=True)
+        measured = silhouette_fraction(scene.render.filepath)
+        if measured is None:
+            print("FIT %r: nothing drawn, leaving the formula's framing" % spec.get("name"))
+            return camera, target, distance, height
+        mine, centre = measured
+        want, want_centre = reference
+        if abs(mine - want) < tolerance and abs(centre - want_centre) < tolerance:
+            print("FIT %r: %.3f of the frame against %.3f after %d attempt(s)" % (spec.get("name"), mine, want, attempt))
+            return camera, target, distance, height
+        if mine > 0.995 and attempt > 0:
+            print("FIT %r: the silhouette reads %.3f of the frame, which is a measurement failure - keeping the "
+                  "distance from the previous attempt" % (spec.get("name"), mine))
+            return camera, target, distance, height
+        # the silhouette shrinks as the camera backs off, so shrinking it to `want` means dividing by the ratio
+        distance *= mine / max(want, 1e-4)
+        # vertical framing: the centre moved by (centre - want_centre) of the frame; at this distance the frame's
+        # height in world units is 2 * distance * tan(fov/2), so the shift is that fraction of it
+        frame_height = 2.0 * distance * math.tan(math.radians(19.8))
+        # aiming higher slides the model *down* the frame, so the correction is (measured - wanted), not its inverse
+        target = target + Vector((0.0, 0.0, (centre - want_centre) * frame_height))
+        camera, target, distance, height = place_camera(scene,
+                                                        dict(spec, distance=distance / height, _target=target),
+                                                        low, high)
+        print("FIT %r: %.3f against %.3f, centre %.3f against %.3f -> distance %.4f"
+              % (spec.get("name"), mine, want, centre, want_centre, distance))
+    return camera, target, distance, height
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    scene = bpy.context.scene
+    objects = outline_objects()
+    if not objects:
+        print("STOP no object in this file wears a copy of the outline group")
+        return 2
+    low, high = character_bounds(objects)
+    modifiers = [next(modifier for modifier in obj.modifiers
+                      if modifier.type == 'NODES' and modifier.node_group is not None
+                      and "[" in modifier.node_group.name) for obj in objects]
+
+    # anything that is not the character stays out of the frame: the library's carrier sphere arrives with every
+    # append, and the viewer side of the comparison has no such thing
+    hidden = []
+    for obj in bpy.data.objects:
+        if obj.type == 'MESH' and obj not in objects and not obj.hide_render:
+            obj.hide_render = True
+            hidden.append(obj.name)
+    if hidden:
+        print("HIDDEN %s" % hidden)
+
+    scene.render.film_transparent = True                 # composited onto white afterwards, on both sides alike
+    # the file's compositor is an AOV outline setup - `Render Layers.outline` drives a mix that can replace the
+    # whole image - and with it on, alpha comes back opaque and the silhouette cannot be measured at all (measured:
+    # the fit read "1.000 of the frame" for every attempt and walked the camera into the model). This comparison
+    # isolates the outline by subtracting two renders of the same scene, so it wants the plain render
+    scene.render.use_compositing = False
+    scene.render.use_sequencer = False
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    engines = {item.identifier for item in scene.render.bl_rna.properties['engine'].enum_items}
+    print("ENGINE %s, resolution %dx%d, view transform %s"
+          % (scene.render.engine, scene.render.resolution_x, scene.render.resolution_y,
+             scene.view_settings.view_transform))
+    print("OBJECTS %s" % [obj.name for obj in objects])
+    print("BOUNDS low %s high %s" % (tuple(round(v, 4) for v in low), tuple(round(v, 4) for v in high)))
+
+    written = []
+    for spec in load_specs():
+        scene.render.resolution_x = int(spec.get("resolution", RESOLUTION))
+        scene.render.resolution_y = int(spec.get("resolution", RESOLUTION))
+        scene.render.resolution_percentage = 100
+        reference = None
+        reference_path = os.path.join(FIT, "%s_game.png" % spec.get("name")) if FIT else ""
+        if reference_path and os.path.exists(reference_path):
+            reference = silhouette_fraction(reference_path)
+        camera, target, distance, height = fit_camera(scene, spec, low, high, reference)
+        print("CAMERA %r: target %s distance %.4f (height %.4f) position %s rotation %s lens %g"
+              % (spec.get("name"), tuple(round(v, 4) for v in target), distance, height,
+                 tuple(round(v, 4) for v in camera.location), tuple(round(v, 4) for v in camera.rotation_euler), LENS))
+        if THICKNESS is not None:
+            for modifier in modifiers:
+                for item in modifier.node_group.interface.items_tree:
+                    if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == "Thickness":
+                        modifier.properties.inputs[item.identifier]["value"] = THICKNESS
+        for mode in ("none", "geometry", "exported"):
+            apply_mode(objects, modifiers, mode)
+            bpy.context.view_layer.update()
+            path = os.path.join(OUT, "%s_%s.png" % (spec.get("name"), mode))
+            result, why = render(scene, path)
+            print("RENDER %s %s" % (result or path, why))
+            if result:
+                written.append(result)
+    print("WROTE %d image(s) into %s" % (len(written), OUT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

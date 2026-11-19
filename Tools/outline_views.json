@@ -1,0 +1,17 @@
+{
+  "_comment": [
+    "The one camera spec both sides of the comparison read. `Tools/capture_outline_views.ps1` hands each entry to the",
+    "viewer's --screenshot (yaw / --shot-distance / --shot-elevation / --shot-view), and",
+    "Tools/render_outline_views.py places a Blender camera from the same numbers: azimuth around the character,",
+    "elevation above the target, distance as a multiple of the model's height, 50 mm on a 36 mm sensor (39.6 degrees,",
+    "which is the viewer's own --screenshot field of view). `view: upper` moves the target to 82% of the model's",
+    "height, the same point the viewer's `upper` preset aims at."
+  ],
+  "resolution": 1080,
+  "views": [
+    { "name": "front",        "view": "full",  "yaw": 0,  "elevation": 0, "distance": 1.9,  "resolution": 1080 },
+    { "name": "threequarter", "view": "full",  "yaw": 35, "elevation": 0, "distance": 1.9,  "resolution": 1080 },
+    { "name": "side",         "view": "full",  "yaw": 90, "elevation": 0, "distance": 1.9,  "resolution": 1080 },
+    { "name": "upper",        "view": "upper", "yaw": 20, "elevation": 0, "distance": 0.85, "resolution": 1080 }
+  ]
+}

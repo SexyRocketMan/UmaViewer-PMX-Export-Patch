@@ -310,6 +310,10 @@ public static class UmaHeadlessExport
                    Help = "pixels; 0 follows the screen" },
         new Flag { Long = "--shot-yaw", Internal = "-umaShotYaw", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "camera angle around the model, in degrees" },
+        new Flag { Long = "--shot-distance", Internal = "-umaShotDistance", Kind = FlagKind.Value, Group = "screenshot",
+                   Help = "how far the camera stands, as a multiple of the model's height; 0 = the view's own default" },
+        new Flag { Long = "--shot-elevation", Internal = "-umaShotElevation", Kind = FlagKind.Value, Group = "screenshot",
+                   Help = "how far up the camera stands, in degrees above the target; -1 = the view's own default" },
         new Flag { Long = "--shot-yaws", Internal = "-umaShotYaws", Kind = FlagKind.Value, Group = "screenshot",
                    Help = "several angles, comma separated: one png each" },
         new Flag { Long = "--shot-azimuths", Internal = "-umaShotAzimuths", Kind = FlagKind.Value, Group = "screenshot",
@@ -1004,6 +1008,10 @@ public static class UmaHeadlessExport
         public int ShotWidth = 0;
         public int ShotHeight = 0;
         public double ShotYaw = 0;
+        // a camera a comparison can state exactly: how far it stands as a multiple of the model's height, and how far
+        // up above the target. 0 and -1 mean "whatever the view preset says", so the presets keep their framing.
+        public double ShotDistance = 0;
+        public double ShotElevation = -1;
         // several yaws in one run: "-umaShotYaw 0,45,-45" writes one png per angle, the same view under different light directions
         public string ShotYaws = "";
         // azimuths for the face light, in degrees: the Nars face shader shades with _ViewDirX/_ViewDirY
@@ -1145,6 +1153,8 @@ public static class UmaHeadlessExport
                     case "-umaShotWidth": options.ShotWidth = int.Parse(Next()); break;
                     case "-umaShotHeight": options.ShotHeight = int.Parse(Next()); break;
                     case "-umaShotYaw": options.ShotYaw = double.Parse(Next()); break;
+                case "-umaShotDistance": options.ShotDistance = double.Parse(Next()); break;
+                case "-umaShotElevation": options.ShotElevation = double.Parse(Next()); break;
                     case "-umaShotYaws": options.ShotYaws = Next(); break;
                     case "-umaShotAzimuths": options.ShotAzimuths = Next(); break;
                     case "-umaShotLightElevation": options.ShotLightElevation = double.Parse(Next()); break;
@@ -3176,7 +3186,20 @@ public static class UmaHeadlessExport
         Debug.Log($"{Tag} screenshot view '{options.ShotView}': bounds {bounds.size} centre {bounds.center} "
                   + $"head {headPoint} facing {facing} target {target} distance {distance:F3}");
 
+        // a stated camera, for comparing against a renderer that can be told exactly where to put its own: the
+        // distance is in model heights so it means the same thing on any character, and the elevation is degrees
+        // above the target, which is what a Blender camera's position decomposes into
+        if (options.ShotDistance > 0) distance = (float)(height * options.ShotDistance);
+        float elevationDegrees = options.ShotElevation >= 0 ? (float)options.ShotElevation : 0f;
+
         Vector3 direction = Quaternion.AngleAxis((float)options.ShotYaw, Vector3.up) * facing;
+        if (elevationDegrees != 0f)
+        {
+            float radians = elevationDegrees * Mathf.Deg2Rad;
+            direction = (direction * Mathf.Cos(radians) + Vector3.up * Mathf.Sin(radians)).normalized;
+        }
+        Debug.Log($"{Tag} camera: target {target}, distance {distance:F4} ({(options.ShotDistance > 0 ? "stated" : "the view preset")}), "
+                  + $"elevation {elevationDegrees:F2} degrees, yaw {(float)options.ShotYaw:F2}, fov 39.6");
         Transform camTransform = camera.transform;
         Vector3 oldPosition = camTransform.position;
         Quaternion oldRotation = camTransform.rotation;
