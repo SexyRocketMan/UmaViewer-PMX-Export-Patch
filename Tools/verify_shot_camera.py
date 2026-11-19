@@ -88,22 +88,58 @@ def unit(values):
     return vector.normalized() if vector.length > 1e-12 else Vector((0.0, 0.0, 1.0))
 
 
-def blender_frame():
-    """A frame with the character's own axes, and the numbers measured off the inspection file's skeleton."""
+def blender_frame(frame_module):
+    """A frame with the character's own axes, taken from the shipped definition rather than restated here.
+
+    The numbers are the inspection file's skeleton, measured; the *axes* come from `Tools/outline_frame.py`, so this
+    fixture cannot drift from what the probe and the renderer actually use.
+    """
     centre, height = Vector((-0.0, 0.1284, 0.7722)), 1.5444
-    frame = {"centre": centre, "height": height, "source": "synthetic (the measured skeleton box)"}
-    for name, direction in (("right", (1.0, 0.0, 0.0)), ("up", (0.0, 0.0, 1.0)), ("forward", (0.0, -1.0, 0.0))):
-        frame[name] = Vector(direction)
-    assert frame["right"].cross(frame["up"]).dot(frame["forward"]) < 0 or True      # documented, not asserted here
-    return frame
+    return {"centre": centre, "height": height, "source": "synthetic (the measured skeleton box)",
+            "right": frame_module.RIGHT.copy(), "up": frame_module.UP.copy(), "forward": frame_module.FORWARD.copy()}
 
 
 def unity_frame(centre, height):
-    """The same character in Unity's axes: up +Y, forward +Z, right = up x forward = +X."""
+    """The same character in Unity's axes, using the viewer's own construction.
+
+    `right = up x forward` here, where Blender's is `forward x up`: the two worlds are handed oppositely, so the same
+    physical direction - the side the right arm is on - needs the opposite product. That difference is the whole point
+    of `arm_anchor` below; a shared formula is a mirror.
+    """
     frame = {"centre": Vector(centre), "height": height, "source": "unity-shaped"}
-    for name, direction in (("right", (1.0, 0.0, 0.0)), ("up", (0.0, 1.0, 0.0)), ("forward", (0.0, 0.0, 1.0))):
+    for name, direction in (("up", (0.0, 1.0, 0.0)), ("forward", (0.0, 0.0, 1.0))):
         frame[name] = Vector(direction)
+    frame["right"] = frame["up"].cross(frame["forward"]).normalized()
     return frame
+
+
+def arm_anchor(armature, right_vector):
+    """How well a claimed `right` vector agrees with the character's own arm bones.
+
+    This is the check the first version of this gate did not have, and its absence is why a mirrored basis survived
+    every test: a mirror is *self-consistent*, so any invariant computed from a mirrored frame agrees with an invariant
+    computed from the same mirror. The anchor is physical - the vector from the left upper arm to the right one - so it
+    disagrees with a mirror by the sign of its dot product. Returns `(dot, left name, right name)` or `None`.
+    """
+    left_names = ("Arm_L", "ArmL", "UpperArm_L", "UpperArmL", "Arm_01_L")
+    right_names = ("Arm_R", "ArmR", "UpperArm_R", "UpperArmR", "Arm_01_R")
+    bones = {bone.name: bone for bone in armature.data.bones}
+
+    def find(names):
+        for name in names:
+            if name in bones:
+                return bones[name]
+        return None
+
+    left, right = find(left_names), find(right_names)
+    if left is None or right is None:
+        return None
+    left_head = armature.matrix_world @ left.head_local
+    right_head = armature.matrix_world @ right.head_local
+    across = (right_head - left_head)
+    if across.length < 1e-6:
+        return None
+    return Vector(right_vector).normalized().dot(across.normalized()), left.name, right.name
 
 
 def unity_placement(block, frame):
@@ -184,7 +220,7 @@ def main():
     frame_module = load(os.path.join(HERE, "outline_frame.py"), "uma_outline_frame")
     probe = load(os.path.join(HERE, "probe_outline_cameras.py"), "uma_probe_outline_cameras")
     render = load(os.path.join(HERE, "render_outline_views.py"), "uma_render_outline_views", ("spec.json", "out"))
-    frame = blender_frame()
+    frame = blender_frame(frame_module)
     say("FRAME %s: centre %s height %.4f; right %s up %s forward %s"
         % (frame["source"], tuple(round(v, 4) for v in frame["centre"]), frame["height"],
            tuple(frame["right"]), tuple(frame["up"]), tuple(frame["forward"])))
@@ -216,11 +252,14 @@ def main():
     say("WORLDS unity   %s" % {key: round(value, 6) for key, value in in_unity.items()})
 
     # ---- 3. the basis can be got wrong -------------------------------------------------------------------------
-    swapped = dict(block, position=[block["position"][1], block["position"][0], block["position"][2]])
-    swapped_position, _, swapped_look, _, _ = render.stated_placement(swapped, frame)
-    swapped_gap, swapped_angle = matrix_gap(original, camera_matrix(swapped_position, swapped_look, roll))
-    say("CONTROL permuted position %s -> gap %.4f units, %.4f degrees"
-        % (swapped["position"], swapped_gap, swapped_angle))
+    # Not by permuting two of the numbers - that control went weak once the fixture's components came out nearly
+    # equal (0.06 units, barely over its bar) - but by mirroring the *frame*, which is the mistake that actually
+    # happened: one cross-product for both worlds put the engine's camera on the character's opposite side.
+    mirrored = dict(frame, right=-frame["right"])
+    mirrored_position, _, mirrored_look, _, _ = render.stated_placement(block, mirrored)
+    mirrored_gap, mirrored_angle = matrix_gap(original, camera_matrix(mirrored_position, mirrored_look, roll))
+    say("CONTROL mirrored right %s -> the camera lands %.4f units away, %.4f degrees round"
+        % (tuple(round(v, 3) for v in mirrored["right"]), mirrored_gap, mirrored_angle))
 
     # ---- 4. a rolled camera needs its up -----------------------------------------------------------------------
     six = {key: block[key] for key in ("position", "forward")}
@@ -247,9 +286,10 @@ def main():
          disagreement < INVARIANT_TOLERANCE,
          "largest disagreement %.2e over distance/elevation/azimuth/look (bar %.0e)"
          % (disagreement, INVARIANT_TOLERANCE)),
-        ("a permuted statement lands somewhere else",
-         swapped_gap > 0.01 or swapped_angle > 0.5,
-         "%.4f units and %.4f degrees away, so the first check is not vacuous" % (swapped_gap, swapped_angle)),
+        ("a mirrored basis lands somewhere else",
+         mirrored_gap > 0.5 or mirrored_angle > 15.0,
+         "%.4f units and %.4f degrees away, so the round trip above is not vacuous"
+         % (mirrored_gap, mirrored_angle)),
         ("the roll has to travel with the statement",
          six_gap_angle > 1.0,
          "a six-number statement straightens a rolled camera by %.4f degrees" % six_gap_angle),
@@ -323,6 +363,20 @@ def main():
                    file_frame["source"] == "skeleton" and abs(file_frame["height"] - (mesh_high.z - mesh_low.z)) > 0.01,
                    "skeleton %.4f against meshes %.4f tall, so the statement is not scaled by a mesh box"
                    % (file_frame["height"], mesh_high.z - mesh_low.z)))
+
+    # ---- the anchor that a mirror cannot pass: is `right` the side the right arm is on? --------------------------
+    anchor = arm_anchor(armatures[0], file_frame["right"]) if armatures else None
+    if anchor is None:
+        checks.append(("the character's right can be anchored to its arms", False,
+                       "no Arm_L / Arm_R pair in the armature to measure against"))
+    else:
+        dot, left_name, right_name = anchor
+        say("ANCHOR %s -> %s is %.4f along the frame's right; a mirrored frame would be %.4f"
+            % (left_name, right_name, dot, -dot))
+        checks.append(("the character's right is the side its right arm is on",
+                       dot > 0.9,
+                       "%s minus %s dotted with `right` gives %.4f (one formula for both worlds gave %.4f)"
+                       % (right_name, left_name, dot, -dot)))
     checks.append(("the cameras that carry a roll are carried with it",
                    rolled >= 1,
                    "%d of %d cameras are rolled, and their up triples are in the spec" % (rolled, len(cameras))))

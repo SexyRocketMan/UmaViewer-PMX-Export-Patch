@@ -23,7 +23,7 @@ import json
 import os
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 THRESHOLD = 0.05
 MODES = ("geometry", "exported")
@@ -92,11 +92,59 @@ def describe(mask, perimeter=None):
     return out
 
 
+#: The montage is read at a glance, so its labels are set in a real font at a real size rather than Pillow's built-in
+#: bitmap font, which is unreadable once four 1080-wide panels sit side by side.
+LABEL_SIZE = 38
+LABEL_BAR = 52
+FONT_CANDIDATES = (
+    r"C:\Windows\Fonts\segoeuib.ttf",
+    r"C:\Windows\Fonts\arialbd.ttf",
+    r"C:\Windows\Fonts\arial.ttf",
+    r"C:\Windows\Fonts\segoeui.ttf",
+)
+
+
+def label_font(size=LABEL_SIZE):
+    for path in FONT_CANDIDATES:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except OSError:
+                continue
+    try:
+        return ImageFont.load_default(size=size)      # Pillow 10+ can scale the built-in face
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def label(image, text):
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, image.width, 18), fill=(255, 255, 255))
-    draw.text((6, 4), text, fill=(0, 0, 0))
-    return image
+    """A panel with its caption in a bar above it, big enough to read at a glance."""
+    font = label_font()
+    bar = max(LABEL_BAR, int(font.size * 1.35))
+    canvas = Image.new("RGB", (image.width, image.height + bar), (255, 255, 255))
+    canvas.paste(image, (0, bar))
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, 0, canvas.width, bar), fill=(20, 20, 20))
+    draw.text((14, int((bar - font.size) * 0.45)), text, fill=(255, 255, 255), font=font)
+    return canvas
+
+
+def grid_sheet(cells, columns):
+    """Lay the panels out in a grid: `columns` lists per column, each a list of (heading, image) down the rows."""
+    if not cells or not cells[0]:
+        return None
+    cell_width = max(image.width for column in cells for image in column)
+    row_heights = [max(column[row].height for column in cells) for row in range(len(cells[0]))]
+    sheet = Image.new("RGB", (cell_width * len(cells), sum(row_heights)), (255, 255, 255))
+    y = 0
+    for row, height in enumerate(row_heights):
+        x = 0
+        for column in cells:
+            panel = column[row]
+            sheet.paste(panel, (x, y))
+            x += cell_width
+        y += height
+    return sheet
 
 
 def to_image(rgb, mask=None):
@@ -250,17 +298,19 @@ def pass_mode(arguments, view):
                  described["median_run_rows"], described["median_run_columns"],
                  100.0 * described["ink_within_2px"], described["framing_share"]))
 
-    panels = [
-        label(Image.open(engine_beauty).convert("RGB"), "%s: engine, beauty (outlines on white)" % view),
-        label(to_image(None, engine_total), "engine: outline pass (composed)"),
-    ]
+    # Two columns, so the two questions sit side by side: what the picture looks like, and what the line alone looks
+    # like. Rows are the two renderers - engine, then each Blender mode - in that order down each column.
+    rows = [(view + ": engine", engine_beauty, engine_total)]
     for mode in MODES:
         beauty = os.path.join(arguments.blender, "%s_%s_beauty.png" % (view, mode))
         line = os.path.join(arguments.blender, "%s_%s_outline.png" % (view, mode))
         if os.path.exists(beauty) and os.path.exists(line):
-            panels.append(label(Image.open(beauty).convert("RGB"), "Blender %s: beauty" % mode))
-            panels.append(label(to_image(None, ink_masks(line)[1]), "Blender %s: outline pass (AOV)" % mode))
-    return entry, panels
+            rows.append(("%s: Blender, %s normals" % (view, mode), beauty, ink_masks(line)[1]))
+    cells = [
+        [label(Image.open(beauty).convert("RGB"), "%s - beauty" % caption) for caption, beauty, _ in rows],
+        [label(to_image(None, line_mask), "%s - outline pass" % caption) for caption, _, line_mask in rows],
+    ]
+    return entry, cells
 
 
 def main():
@@ -277,18 +327,13 @@ def main():
         # the composited-pass layout first: it is what the file was built for, and it needs no subtraction anywhere
         composed = pass_mode(arguments, view)
         if composed is not None:
-            entry, panels = composed
+            entry, cells = composed
             summary[view] = entry
-            width = sum(panel.width for panel in panels)
-            height = max(panel.height for panel in panels)
-            sheet = Image.new("RGB", (width, height), (255, 255, 255))
-            x = 0
-            for panel in panels:
-                sheet.paste(panel, (x, 0))
-                x += panel.width
-            path = os.path.join(arguments.out, "compare_%s.png" % view)
-            sheet.save(path)
-            print("WROTE %s" % path)
+            sheet = grid_sheet(cells, columns=2)
+            if sheet is not None:
+                path = os.path.join(arguments.out, "compare_%s.png" % view)
+                sheet.save(path)
+                print("WROTE %s" % path)
             continue
 
         game_path = os.path.join(arguments.game, "%s_game.png" % view)

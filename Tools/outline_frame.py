@@ -17,16 +17,28 @@ So the unit is the skeleton, in the character's current pose. Both sides compute
 for Blender, `UmaHeadlessExport.CaptureGameScreenshot` for the viewer - and `Tools/verify_shot_camera.py` asserts the
 two agree rather than trusting it.
 
-The basis is `right = up x forward`, which is the same construction in both worlds (+Z x -Y is +X, and Unity's
-+Y x +Z is +X), so component *a* means the character's own right on either side.
+The basis is the character's own **right / up / forward**, and that word *right* is where this file earns its keep.
+It is a physical direction - the side the character's right arm is on - and the two worlds are handed oppositely, so
+the same cross-product does **not** produce it in both:
+
+* Blender is right-handed, and a character facing `-Y` with up `+Z` has its right hand at **-X**; there
+  `right = forward x up`;
+* Unity's world is left-handed, and a character facing `+Z` with up `+Y` has its right hand at **+X**; there
+  `right = up x forward`.
+
+Both are the same direction on the same character. Using one formula in both places is what put the engine's camera on
+the *opposite side* of the character from the blend's - a mirror that every self-consistent check passes, because
+each side was mirrored relative to the other in exactly the same way. It was caught by eye, and
+`Tools/verify_shot_camera.py` now anchors the vector to the skeleton's own arm bones rather than trusting a product.
 """
 import math
 
 from mathutils import Vector
 
-RIGHT = Vector((1.0, 0.0, 0.0))
 UP = Vector((0.0, 0.0, 1.0))
 FORWARD = Vector((0.0, -1.0, 0.0))
+#: The character's right, in a right-handed world: `forward x up`, which is -X for a model facing -Y. See the docstring.
+RIGHT = FORWARD.cross(UP).normalized()
 
 
 def mesh_bounds(objects):

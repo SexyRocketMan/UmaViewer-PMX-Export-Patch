@@ -3278,8 +3278,7 @@ public static class UmaHeadlessExport
         // because it is an asset-level box spanning every morph's reach. That is why a *stated* camera is scaled by
         // the skeleton instead (see `frameCentre`/`frameHeight` below) - and why settling the pose is about what the
         // picture shows, not about the framing.
-        Bounds bounds = new Bounds(container.transform.position, Vector3.zero);
-        bool any = false;
+        Bounds bounds = new Bounds(container.transform.position, Vector3.zero);        bool any = false;
         // What the bounds are made of, when the question is "why is this box the size it is": a stated camera is
         // expressed in units of this height, so a drawer of bounds nobody can name is a framing nobody can check.
         // `UMA_SHOT_PROBE=1` prints every renderer's own box, largest first, with the running total it produces.
@@ -3300,6 +3299,14 @@ public static class UmaHeadlessExport
             foreach (string line in contributions.OrderByDescending(text => text.Length)) Debug.Log($"{Tag} bounds from {line}");
             Debug.Log($"{Tag} bounds from {contributions.Count} renderer(s): total size {bounds.size} centre {bounds.center}");
         }
+
+        // A comparison is against a model that was *exported*, and `ModelExporter` writes the A-pose when the file came
+        // from a run that asked for it (`--a-pose`: both upper arms 38.5 degrees down from the T-pose, which is the pose
+        // recorded motions are relative to). The viewer's own rest pose is the T-pose, so a stated-camera shot is posed
+        // into the A-pose too - measured the hard way: the first comparison put a T-pose render beside an A-pose one and
+        // the arms sat in different places in every view. Forced, because this is about matching the file rather than
+        // about the user's export preference. Scoped, so the arms and the animator go back afterwards.
+        UmaAPose.Scope comparisonPose = statedCamera && character != null ? UmaAPose.Enter(character, true) : null;
 
         Transform head = character != null && character.HeadBone != null ? character.HeadBone.transform : null;
         // the game's bone axes point where the character looks, so the head's own forward is the way the face is turned - the axis the exporter aims eye bones with
@@ -3401,11 +3408,39 @@ public static class UmaHeadlessExport
         if (statedCamera)
         {
             // The character's own frame, so no world is converted here: an offset's components along the character's
-            // right, up and forward mean the same thing in either renderer. `right = cross(up, forward)` is that same
-            // construction in both - Unity's cross(+Y, +Z) is +X, the imported pmx's cross(+Z, -Y) is +X - which is
-            // the invariant `Tools/verify_shot_camera.py` asserts rather than assumes.
+            // right, up and forward mean the same thing in either renderer. The *right* vector is where the two worlds
+            // part company: it is a physical direction (the side the right arm is on) and the worlds are handed
+            // oppositely, so Blender computes `forward x up` - a model facing -Y has its right hand at -X - where this
+            // side computes `up x forward` - a model facing +Z has it at +X. Both are the same direction on the same
+            // character. One formula for both is a *mirror*, and a mirror passes every self-consistent check: measured,
+            // it put this camera on the character's opposite side from the blend's. `Tools/outline_frame.py` states the
+            // Blender half, and `Tools/verify_shot_camera.py` anchors both halves to the skeleton's own arm bones.
             Vector3 right = Vector3.Cross(Vector3.up, facing).normalized;
             Vector3 upAxis = Vector3.up;
+            if (probe)
+            {
+                // The anchor, measured rather than assumed: `right` has to be the side the character's right arm is
+                // on. A mirrored basis is self-consistent and passes every other check, so this line is the one that
+                // asks the question physically - the same question `Tools/verify_shot_camera.py` asks in Blender,
+                // where the arm bones are `Arm_L` / `Arm_R`.
+                Transform leftArm = null, rightArm = null;
+                foreach (var bone in bones)
+                {
+                    if (leftArm == null && (bone.name == "Arm_L" || bone.name == "ArmL")) leftArm = bone;
+                    if (rightArm == null && (bone.name == "Arm_R" || bone.name == "ArmR")) rightArm = bone;
+                }
+                if (leftArm != null && rightArm != null)
+                {
+                    Vector3 across = (rightArm.position - leftArm.position).normalized;
+                    float along = Vector3.Dot(right, across);
+                    Debug.Log($"{Tag} anchor: {rightArm.name} minus {leftArm.name} is {along:F4} along the frame's "
+                              + $"right (a mirrored frame would read {-along:F4})");
+                }
+                else
+                {
+                    Debug.Log($"{Tag} anchor: this model has no Arm_L/Arm_R pair to check `right` against");
+                }
+            }
             camPosition = frameCentre + frameHeight * (right * stated[0] + upAxis * stated[1] + facing * stated[2]);
             Vector3 look = (right * stated[3] + upAxis * stated[4] + facing * stated[5]).normalized;
             Vector3 statedUp = stated.Length >= 9
@@ -3476,6 +3511,7 @@ public static class UmaHeadlessExport
             camera.backgroundColor = oldBackground;
             camera.ResetProjectionMatrix();
         }
+        comparisonPose?.Dispose();
         return null;
     }
 

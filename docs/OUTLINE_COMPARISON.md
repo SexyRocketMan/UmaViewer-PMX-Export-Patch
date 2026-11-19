@@ -58,14 +58,28 @@ is stated as **nine numbers**: position, viewing direction and up, each as compo
 position/forward/up = (a, b, c)  ->  centre + height * (a*right + b*up + c*forward)
 ```
 
-`right = up x forward` is the same construction in both worlds (+Z x -Y is +X, and Unity's +Y x +Z is +X), which is
-what makes component *a* mean the character's right on either side. Where each side gets it:
+**`right` is the one word the two worlds do not share, and getting it wrong is a mirror.** It is a *physical*
+direction - the side the character's right arm is on - and the two worlds are handed oppositely, so the same
+cross-product does not produce it in both:
+
+| world | basis | why |
+|---|---|---|
+| Blender (right-handed) | `right = forward x up` | a model facing **-Y** with up **+Z** has its right hand at **-X** |
+| Unity (left-handed) | `right = up x forward` | a model facing **+Z** with up **+Y** has its right hand at **+X** |
+
+Both are the same direction on the same character. Using **one** formula in both places is what put the engine's camera
+on the *opposite side* of Rice from the blend's camera - and it survived every check this protocol had, because a
+mirror is self-consistent: any invariant computed from a mirrored frame agrees with the same invariant computed from
+the same mirror. It was caught by eye, and the gate now anchors the vector to the skeleton's own `Arm_L`/`Arm_R`
+instead of trusting a product (`Arm_R - Arm_L` dots with `right` at **1.0000**; a mirrored frame reads **-1.0000**).
+
+Where each side gets it:
 
 | side | reads | places |
 |---|---|---|
 | engine | `--shot-camera px,py,pz,fx,fy,fz[,ux,uy,uz]` | `CaptureGameScreenshot`, from its own skeleton |
 | Blender | `camera: {position, forward, up}` in the spec | `render_outline_views.py`, `stated_placement()` |
-| both | `Tools/outline_frame.py` | - |
+| both | `Tools/outline_frame.py` (the Blender basis; the engine's is stated beside it) | - |
 
 The nine numbers come out of the blend, not out of anybody's notes:
 
@@ -91,6 +105,13 @@ a pose the render did not show. It is what put those two runs 0.637 and 0.380 ap
 physics off - and, for a stated camera, re-applies the pose the way `ModelExporter` does - **before** it measures the
 skeleton and places the camera. With that order and `-PinPose 0`, two runs agree: framing shares identical to three
 decimals and the numbers below reproduced exactly.
+
+**And it is the A-pose, not the viewer's T-pose.** The blend is a model that was *exported*, and `ModelExporter` writes
+the A-pose when asked (`--a-pose`: both upper arms **38.5 degrees** down from the T-pose, the pose recorded motions are
+relative to). So a stated-camera shot enters `UmaAPose.Enter(character, force: true)` - forced, because this is about
+matching the file rather than the user's export preference - before the frame is measured, since the arm bones are part
+of the skeleton box. Measured: without it, a T-pose render sat beside an A-pose render and the arms were in different
+places in every view.
 
 ### The unit had to be measured, and the obvious choice was wrong
 
@@ -121,12 +142,16 @@ blender --background --factory-startup --python Tools/verify_shot_camera.py -- \
         BuildDev\shot_camera_gate.txt --blend rice_inspection.blend --views Tools\outline_views_cameras.json
 ```
 
-Ten checks, all passing: a stated camera lands back on the matrix it was stated from (gap 0.00e+00 units and degrees),
-the two worlds agree about it as invariants (2e-6 over distance / elevation / azimuth / look), a permuted statement
-lands 1.13 units away (so the round trip is not vacuous), the roll has to travel, the unit is the skeleton, the
-parser reads what the probe writes, **every camera in the file round-trips to its own matrix** (worst 1.0e-6), the
-file's frame is the skeleton's and not a mesh box, the rolled cameras are carried with their roll, and the spec on
-disk carries the same numbers as the file.
+Eleven checks, all passing: a stated camera lands back on the matrix it was stated from (gap 0.00e+00 units and
+degrees), the two worlds agree about it as invariants (2e-6 over distance / elevation / azimuth / look), **a mirrored
+basis lands 0.84 units and 94 degrees away** (so the round trip is not vacuous - and that control replaced a
+permutation one that had gone weak, 0.06 units, once the fixture's components came out nearly equal), the roll has to
+travel (8.92 degrees), the unit is the skeleton (the renderer box is 1.72x it), the parser reads what the probe writes,
+**every camera in the file round-trips to its own matrix** (worst 1.0e-6), the file's frame is the skeleton's and not a
+mesh box, **`right` is anchored to the arms** (`Arm_R - Arm_L` dotted with it is **1.0000**, where one formula for both
+worlds reads -1.0000), the rolled cameras are carried with their roll, and the spec on disk carries the same numbers as
+the file. The same anchor is printed by the engine under `UMA_SHOT_PROBE=1`, reading **1.0000** there too - which is
+how the mirror is now measured on both sides rather than reasoned about.
 
 ### First data on the user's own cameras, by subtraction (`Thickness` 0.1, the file's own value)
 
@@ -226,26 +251,30 @@ that file carries another session's uncommitted work, so it stays untouched here
 
 ### First data on the user's own cameras, measured on the two passes
 
-Frame for frame on `camera` (the front portrait): engine beauty and line, then each mode's beauty and line. The line
-counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two pixels of
-the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955 silhouette
-overlap on the very same view, because the two lines sit half a line-width apart).
+The montage is laid out for reading rather than for dumping: **two columns**, beauty passes down the first and the
+line passes down the second, and **three rows** - engine, Blender `geometry`, Blender `exported` - so a row is one
+renderer and a column is one question. Captions are set at 38 px in a real font, because at four panels wide the
+built-in bitmap font was unreadable.
 
-| view | framing (silhouette IoU) | engine line | geometry | exported |
+The line counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two
+pixels of the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955
+silhouette overlap on one view, the two lines sitting half a line-width apart).
+
+| view | framing (silhouette, engine vs Blender) | engine line | geometry | exported |
 |---|---|---|---|---|
-| camera | 0.955 | 26,127 / 49,949 px | 52,779 / 63,472 (**+102%**) | 25,042 / 43,710 (**-4%)** |
-| camera001 | 0.34 vs 0.34 | 11,737 / 19,427 | 12,247 / 17,872 (+4%) | 7,250 / 15,219 (-38%) |
-| camera002 | 0.63 vs 0.69 | 5,939 / 20,827 | 56,421 / 81,127 (**+850%**) | 7,561 / 19,488 (+27%) |
-| camera003 | 0.46 vs 0.49 | 20,446 / 39,633 | 28,196 / 35,863 (+38%) | 15,160 / 27,350 (-26%) |
+| camera | 0.663 / 0.658 | 27,323 / 51,706 px | 52,779 / 63,472 (**+93%**) | 25,042 / 43,710 (-8%) |
+| camera001 | 0.341 / 0.338 | 12,070 / 19,522 | 12,247 / 17,872 (+1.5%) | 7,250 / 15,219 (**-40%**) |
+| camera002 | 0.690 / 0.689 | 5,772 / 17,033 | 56,421 / 81,127 (**+878%**) | 7,561 / 19,488 (+31%) |
+| camera003 | 0.495 / 0.489 | 22,422 / 38,801 | 28,196 / 35,863 (+26%) | 15,160 / 27,350 (-32%) |
 
-The story is the one the pictures tell: on the portrait our exported line is within a few percent of the engine's,
-`geometry` puts down twice as much ink, and on `camera002` `geometry` puts down **9.5x** the engine's - the shipped
-group's view-ray term answering to where the camera stands. `exported` ranges -38% to +27% across the four.
+Read plainly, with the mirror fixed and the shot in the A-pose: the two sides now frame the same character at matching
+size and place, `exported` lands within -8% to -40% of the engine's ink, and `geometry` is the erratic one - +1.5% on
+`camera001` where the same mode is **+878%** on `camera002`, because it answers to where the camera stands. The
+"within 2px" column went from 1-8% to **32-66%** on the three angled views when the basis was corrected, so most of
+what had looked like a content difference was the mirror.
 
-What the "within 2px" column says is different and worth keeping honest: on the angled views only 1-8% of our ink lands
-within two pixels of the engine's, even where the silhouettes agree to 1%. That is the pose and content difference -
-the engine plays an idle frame, draws a race bib, and its hair hangs differently - not a line-rendering one, and it is
-the next measurement rather than a conclusion about the outline.
+What is left in that column is content, and it is the next measurement: the engine draws a race bib the blend's body
+does not have, and its hair hangs differently. It is a conclusion about the *poses and the props*, not about the line.
 
 ## Framing had to be measured, not computed
 

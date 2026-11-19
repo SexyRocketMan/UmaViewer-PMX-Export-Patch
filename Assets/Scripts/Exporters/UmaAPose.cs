@@ -35,9 +35,14 @@ public static class UmaAPose
     /// Exports inside the A-pose rest pose for the lifetime of the returned scope, then restores the arm rotations and animator
     /// state, leaving the viewer as it was.
     /// </summary>
-    public static Scope Enter(UmaContainerCharacter container)
+    /// <param name="force">
+    /// Take the pose even when <see cref="Config.PmxAPoseRestPose"/> is off. For a caller whose subject is a model that was
+    /// *already* exported in this pose - the engine-vs-Blender comparison shoots a stated camera against an inspection
+    /// blend, and comparing a T-pose render with an A-pose render is comparing two different characters.
+    /// </param>
+    public static Scope Enter(UmaContainerCharacter container, bool force = false)
     {
-        return new Scope(container);
+        return new Scope(container, force);
     }
 
     /// <summary>See <see cref="Enter"/>.</summary>
@@ -52,9 +57,10 @@ public static class UmaAPose
         readonly float _normalizedTime;
         bool _disposed;
 
-        internal Scope(UmaContainerCharacter container)
+        internal Scope(UmaContainerCharacter container, bool force = false)
         {
-            if (container == null || Config.Instance == null || !Config.Instance.PmxAPoseRestPose) return;
+            if (container == null) return;
+            if (!force && (Config.Instance == null || !Config.Instance.PmxAPoseRestPose)) return;
 
             var bones = container.GetComponentsInChildren<Transform>(true);
             _leftArm = FindArm(bones, LeftArmNames);
