@@ -242,12 +242,29 @@ def set_switch(modifier, name, value):
         return None
 
 
+#: Which switches each mode stands for, and this table is the difference between a comparison and a scoreboard.
+#: `geometry` is the **old** system's arithmetic - the shipped group, a normal term plus a view-ray term - and the old
+#: system had no cutout step at all, so `Cut Shell At Material Cutouts` is off there. `exported` is the current one,
+#: which does cut the shell where the character's own material cuts, so it is on. Switching both together would flatter
+#: whichever system happens to be rendered with the other's switches.
+MODE_SWITCHES = {
+    "geometry": {"Use Exported Outline Normals": False, "Cut Shell At Material Cutouts": False},
+    "exported": {"Use Exported Outline Normals": True, "Cut Shell At Material Cutouts": True},
+}
+
+
 def apply_mode(objects, modifiers, mode):
+    """Put the meshes into one mode's switches, and return what they read back as."""
+    settings = MODE_SWITCHES.get(mode, {})
+    read_back = {}
     for obj, modifier in zip(objects, modifiers):
         modifier.show_render = mode != "none"
         if mode == "none":
             continue
-        set_switch(modifier, "Use Exported Outline Normals", True if mode == "exported" else False)
+        for name, value in settings.items():
+            got = set_switch(modifier, name, value)
+            read_back.setdefault(name, set()).add(got)
+    return read_back
 
 
 def render(scene, path):
@@ -434,7 +451,9 @@ def main():
                     if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == "Thickness":
                         modifier.properties.inputs[item.identifier]["value"] = THICKNESS
         for mode in MODES:
-            apply_mode(objects, modifiers, mode)
+            read_back = apply_mode(objects, modifiers, mode)
+            if read_back:
+                print("MODE %-9s %s" % (mode, {name: sorted(values) for name, values in read_back.items()}))
             bpy.context.view_layer.update()
             base = os.path.join(OUT, "%s_%s" % (spec.get("name"), mode))
             if COMPOSITOR:

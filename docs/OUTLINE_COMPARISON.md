@@ -253,8 +253,28 @@ that file carries another session's uncommitted work, so it stays untouched here
 
 The montage is laid out for reading rather than for dumping: **two columns**, beauty passes down the first and the
 line passes down the second, and **three rows** - engine, Blender `geometry`, Blender `exported` - so a row is one
-renderer and a column is one question. Captions are set at 38 px in a real font, because at four panels wide the
-built-in bitmap font was unreadable.
+renderer and a column is one question. Each row carries its **badge** (a Unity mark for the engine, a Blender one for
+the shell) drawn in code, so the sheet needs no binary assets; drop `unity.png` / `blender.png` into `Tools/logos/`
+and those are used instead. Captions are set at 38 px in a real font with a dark bar, and the view name lives in a
+title strip across the top - six captions each repeating "camera003" was what made them run off a 1080-wide panel.
+
+**The line column shows the pass itself, never a mask of it.** This was a real fault and worth writing down: the
+montage used to display `luma < 224`, so every faint or antialiased pixel was deleted and whole areas of a line went
+missing - correctly reported as "they're missing parts, like they were passed through a threshold". They were. The
+thresholds now live only where they belong, in the numbers, and the numbers print which two were used. A human reading
+the picture decides what the line looks like; the thresholds only answer arithmetic questions.
+
+**And each system is rendered with its own switches**, which is the difference between a comparison and a scoreboard:
+
+| mode | `Use Exported Outline Normals` | `Cut Shell At Material Cutouts` | what it is |
+|---|---|---|---|
+| `geometry` | off | **off** | the **old** system: the shipped group's own arithmetic, which had no cutout step at all |
+| `exported` | on | **on** | the current system, which cuts the shell where the character's material cuts |
+
+Switching both together would flatter whichever system got the other's switches - and the cutout step is part of the
+update under test, so it belongs to `exported` only. `render_outline_views.py` prints what it set and reads it back
+(`MODE geometry {'Use Exported Outline Normals': [False], 'Cut Shell At Material Cutouts': [False]}`) so a run says
+which system it rendered rather than leaving it to the reader.
 
 The line counts are `core` at luma < 128, `with fringe` at < 224; "within 2px" asks whether our ink lands within two
 pixels of the engine's, which exact-pixel IoU cannot answer for a two-pixel line (measured: 0.29 exact against 0.955

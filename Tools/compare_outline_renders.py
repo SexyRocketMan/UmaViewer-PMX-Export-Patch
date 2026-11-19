@@ -27,6 +27,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 THRESHOLD = 0.05
 MODES = ("geometry", "exported")
+#: What each mode *is*, in the words a reader needs to judge the comparison fairly. `geometry` is not a strawman: it
+#: is the shipped group's own arithmetic with the switches the old add-on had, so the montage calls it the old system
+#: rather than "the other mode".
+MODE_LABELS = {
+    "geometry": "Blender, geometry normals (old system)",
+    "exported": "Blender, exported normals (current)",
+    "none": "Blender, no shell",
+}
 
 
 def load(path):
@@ -117,31 +125,89 @@ def label_font(size=LABEL_SIZE):
         return ImageFont.load_default()
 
 
-def label(image, text):
-    """A panel with its caption in a bar above it, big enough to read at a glance."""
+def badge(kind, height=44):
+    """A small marker for the renderer a row belongs to, so a montage says "engine" and "Blender" without reading.
+
+    Drawn rather than loaded, so the tool needs no binary assets: if real logo files are put in `Tools/logos/`
+    (`unity.png`, `blender.png`) they are used instead, which is the only change needed to swap in the real artwork.
+    The colours are the two brands' own - Blender's orange and a near-black for the viewer.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos", "%s.png" % kind)
+    if os.path.exists(path):
+        logo = Image.open(path).convert("RGBA")
+        scale = height / float(logo.height)
+        logo = logo.resize((max(1, int(logo.width * scale)), height), Image.LANCZOS)
+        canvas = Image.new("RGBA", (logo.width + 16, height), (0, 0, 0, 0))
+        canvas.paste(logo, (8, 0), logo)
+        return canvas
+
+    style = {"unity": ((24, 24, 28), (255, 255, 255)), "blender": ((234, 118, 13), (255, 255, 255))}
+    background, ink = style.get(kind, ((90, 90, 90), (255, 255, 255)))
+    word = kind.upper()
+    font = label_font(int(height * 0.52))
+    text_width = int(font.getbbox(word)[2] - font.getbbox(word)[0])
+    width = maybe = text_width + height + 22
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=height // 5, fill=background + (255,))
+    centre = (height // 2 + 5, height // 2)
+    radius = int(height * 0.28)
+    if kind == "blender":
+        # a dot inside a ring, the shape its icon is built from
+        draw.ellipse((centre[0] - radius, centre[1] - radius, centre[0] + radius, centre[1] + radius),
+                     outline=ink + (255,), width=max(2, height // 14))
+        dot = radius // 2
+        draw.ellipse((centre[0] - dot, centre[1] - dot, centre[0] + dot, centre[1] + dot), fill=ink + (255,))
+    else:
+        # three diamonds, as the viewer's own mark is built from
+        size = max(3, int(radius * 0.7))
+        for dx, dy in ((0, -radius), (-radius, radius // 2), (radius, radius // 2)):
+            cx, cy = centre[0] + dx, centre[1] + dy
+            draw.polygon([(cx, cy - size), (cx + size, cy), (cx, cy + size), (cx - size, cy)], fill=ink + (255,))
+    draw.text((height + 8, int((height - font.size) * 0.42)), word, fill=ink + (255,), font=font)
+    return canvas
+
+
+def label(image, text, kind=None):
+    """A panel with its caption in a bar above it, big enough to read at a glance, and a renderer badge."""
     font = label_font()
     bar = max(LABEL_BAR, int(font.size * 1.35))
     canvas = Image.new("RGB", (image.width, image.height + bar), (255, 255, 255))
     canvas.paste(image, (0, bar))
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((0, 0, canvas.width, bar), fill=(20, 20, 20))
-    draw.text((14, int((bar - font.size) * 0.45)), text, fill=(255, 255, 255), font=font)
+    text_x = 14
+    if kind:
+        mark = badge(kind, height=max(24, bar - 12))
+        canvas.paste(mark, (10, (bar - mark.height) // 2), mark)
+        text_x = 10 + mark.width + 12
+    draw.text((text_x, int((bar - font.size) * 0.45)), text, fill=(255, 255, 255), font=font)
     return canvas
 
 
-def grid_sheet(cells, columns):
-    """Lay the panels out in a grid: `columns` lists per column, each a list of (heading, image) down the rows."""
+def grid_sheet(cells, title=""):
+    """Lay the panels out in a grid - one column per list - under a title strip naming the view.
+
+    The view name lives in the title rather than in every caption: six captions each repeating "camera003" is what made
+    them run off the edge of a 1080-wide panel and get clipped.
+    """
     if not cells or not cells[0]:
         return None
     cell_width = max(image.width for column in cells for image in column)
     row_heights = [max(column[row].height for column in cells) for row in range(len(cells[0]))]
-    sheet = Image.new("RGB", (cell_width * len(cells), sum(row_heights)), (255, 255, 255))
+    font = label_font(LABEL_SIZE + 4)
+    title_bar = title and max(LABEL_BAR, int(font.size * 1.4))
+    sheet = Image.new("RGB", (cell_width * len(cells), sum(row_heights) + (title_bar or 0)), (255, 255, 255))
     y = 0
+    if title_bar:
+        draw = ImageDraw.Draw(sheet)
+        draw.rectangle((0, 0, sheet.width, title_bar), fill=(0, 0, 0))
+        draw.text((16, int((title_bar - font.size) * 0.4)), title, fill=(255, 255, 255), font=font)
+        y = title_bar
     for row, height in enumerate(row_heights):
         x = 0
         for column in cells:
-            panel = column[row]
-            sheet.paste(panel, (x, y))
+            sheet.paste(column[row], (x, y))
             x += cell_width
         y += height
     return sheet
@@ -300,17 +366,24 @@ def pass_mode(arguments, view):
 
     # Two columns, so the two questions sit side by side: what the picture looks like, and what the line alone looks
     # like. Rows are the two renderers - engine, then each Blender mode - in that order down each column.
-    rows = [(view + ": engine", engine_beauty, engine_total)]
+    #
+    # The line column shows the **pass itself**, not a mask of it: thresholding the display is how faint and
+    # antialiased ink disappeared from whole areas of the picture (reported as "missing parts, like they were passed
+    # through a threshold" - they were). The thresholds survive only where they belong, in the numbers, and they are
+    # printed with the numbers so a reader knows what was counted.
+    rows = [("engine", engine_beauty, engine_line, "unity")]
     for mode in MODES:
         beauty = os.path.join(arguments.blender, "%s_%s_beauty.png" % (view, mode))
         line = os.path.join(arguments.blender, "%s_%s_outline.png" % (view, mode))
         if os.path.exists(beauty) and os.path.exists(line):
-            rows.append(("%s: Blender, %s normals" % (view, mode), beauty, ink_masks(line)[1]))
+            rows.append((MODE_LABELS.get(mode, "Blender, %s normals" % mode), beauty, line, "blender"))
     cells = [
-        [label(Image.open(beauty).convert("RGB"), "%s - beauty" % caption) for caption, beauty, _ in rows],
-        [label(to_image(None, line_mask), "%s - outline pass" % caption) for caption, _, line_mask in rows],
+        [label(Image.open(beauty).convert("RGB"), "%s - beauty" % caption, kind)
+         for caption, beauty, _, kind in rows],
+        [label(Image.open(line).convert("RGB"), "%s - outline pass" % caption, kind)
+         for caption, _, line, kind in rows],
     ]
-    return entry, cells
+    return entry, cells, "%s - beauty (left) against the renderer's own outline pass (right)" % view
 
 
 def main():
@@ -327,9 +400,9 @@ def main():
         # the composited-pass layout first: it is what the file was built for, and it needs no subtraction anywhere
         composed = pass_mode(arguments, view)
         if composed is not None:
-            entry, cells = composed
+            entry, cells, title = composed
             summary[view] = entry
-            sheet = grid_sheet(cells, columns=2)
+            sheet = grid_sheet(cells, title)
             if sheet is not None:
                 path = os.path.join(arguments.out, "compare_%s.png" % view)
                 sheet.save(path)
