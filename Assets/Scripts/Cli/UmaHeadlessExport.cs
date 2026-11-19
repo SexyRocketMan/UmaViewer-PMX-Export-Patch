@@ -3204,6 +3204,14 @@ public static class UmaHeadlessExport
         Vector3 oldPosition = camTransform.position;
         Quaternion oldRotation = camTransform.rotation;
         float oldFov = camera.fieldOfView;
+        // Physics off for the shot. Dynamic bones need frames to settle and a screenshot is a single frame, so the
+        // hair and the tail are caught wherever the load left them - measured on 1030, the character's renderers then
+        // span 2.66 units tall against a 1.59-unit body, which is hair hanging in the air above the head (and that
+        // inflated box is what the `full` framing measures its distance from). The exporter has always done this
+        // before writing a model (`ModelExporter`), so a shot and an export now agree about where the hair is.
+        var posedPhysics = container as UmaContainerCharacter;
+        if (posedPhysics != null) posedPhysics.SetDynamicBoneEnable(false);
+        Debug.Log($"{Tag} physics off for the shot{(posedPhysics != null ? "" : " (not a character: nothing to turn off)")}");
         try
         {
             camTransform.position = target + direction * distance;
