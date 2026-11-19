@@ -62,6 +62,27 @@ what the user also saw by eye, and it is the one result that should survive the 
 4. **Then test the perimeter hypothesis**: turn `Cut Shell At Material Cutouts` on for the body mesh and re-measure.
    If the perimeter grows toward the engine's, one `Thickness` may serve every view; if it does not, the residual is
    the world-space-versus-clip-space difference and should be documented as a limit rather than chased.
+5. **Document `--shot-distance` and `--shot-elevation` in `docs/CLI.md`** - they exist, the wrapper passes them, and
+   nothing outside this handover and the commit message names them. Deliberately not touched here: `docs/CLI.md` is
+   uncommitted work from another session in this checkout, and editing it would mix two people's changes in one file.
+
+## What would catch a regression here
+
+Five gates stand between the outline work and a silent return, and the point of listing them together is that nobody
+has to rediscover which command answers which fear:
+
+| the fear | the command | what a red run looks like |
+|---|---|---|
+| the shell goes back to sliding along the view ray | `blender --background --factory-startup --python Tools/verify_outline_direction.py -- <out.txt>` | `FAIL` on *with the set, the shell expands along it, not as one translation* - the direction coherence climbs back toward 1.0, or the offset length stops being `width x Thickness x 0.03` |
+| the shell follows a camera again, so the viewport and a render disagree | same gate | `FAIL` on *the camera is not part of the offset* - moving the camera 30x changes the displacement |
+| the width step rewrites our direction nodes, so the shell moves `+Z` | same gate | `FAIL` on *the containment step leaves the direction nodes alone* - the nodes' `Name` sockets stop saying `UV4` / `_UV4` |
+| a part gets the wrong line width, or a part the game leaves bare gets one | `blender --background --factory-startup --python Tools/verify_outline_width.py -- <out.txt>` | `FAIL` on any of its six, e.g. weight 0 giving width 0, the eyebrows at 3.08x the body, the colour modulating corner by corner |
+| the shell draws across a transparent section again | `blender --background --factory-startup --python Tools/verify_outline_cutout.py -- <out.txt>` | `FAIL` on the frame alpha, or on the copy's slot node replacing the `Flip Faces` link |
+| the export flag stops being reachable from the editor | `./Tools/verify_outline_normals_menu.ps1 -SelfTest` (no Unity needed), or without `-SelfTest` for the live round trip | `FAIL` on the menu check - no `[MenuItem]`, or the setter not writing `Config.json` |
+
+What none of them catches is the wiring never being **called**: the gate calls `point_outline_at_normals()` itself, so
+a `bind_cutout()` that forgets it passes every check. That one is an Open row in `docs/REGRESSIONS.md` with what a
+test would take.
 
 ## Traps, each of which cost real time
 

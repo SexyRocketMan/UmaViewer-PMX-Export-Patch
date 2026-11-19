@@ -60,6 +60,20 @@ alpha comes back opaque, so the fit read "1.000 of the frame" for every attempt 
 model), and **three sign errors of mine** in the fit loop's first version (the fraction scales as 1/distance, not
 distance; aiming higher slides the model *down* the frame, not up).
 
+## The pose has to be settled before anything is measured
+
+Dynamic bones need frames to settle and a screenshot is a single frame, so an engine capture catches the hair and the
+tail wherever the load left them - measured on 1030, the character's renderers then span **2.66 units tall for a
+1.59-unit body**, i.e. hair hanging in the air above the head. That is not cosmetic here: `full` framing takes its
+distance from those bounds, so an unsettled pose silently reframes every view, and the camera fit then chases the
+error. `CaptureGameScreenshot` now turns dynamic bones off before it grabs - which is what the exporter has always
+done before writing a model - and leaves them off for the rest of the run, so several angles in one run share one pose.
+
+**Every number measured before that fix is void.** The two sets of figures below are kept only to show the procedure;
+both came from frames with the hair in the air. What survives is the *ordering*, because it compares the two modes on
+the same frames rather than against the engine: the exported set lands within 0-17% of the engine's coverage where
+the geometry-normal mode is 20-50% over, on three of four views.
+
 ## First numbers (Thickness = 0.1, the value the inspection file carried)
 
 | view | engine outline | Blender, geometry norms | Blender, exported set |
