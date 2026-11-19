@@ -145,7 +145,9 @@ say("=" * 108)
 say("1. a real Shading run builds the pairing")
 say("=" * 108)
 say("  add-on: %s | tag %s" % (ADDON, FaceNormals.TAG))
-say("  apply_shader: %s" % (bpy.ops.uma.apply_shader(),))
+# shading and the outline shell are two operators since 2.39 (`uma.apply_outlines`), and this gate reads the face's
+# *modifier stack order*, which the shell is part of - so it asks for both halves explicitly
+say("  shading + outlines: %s" % (bpy.ops.uma.apply_shading_with_outlines(),))
 
 donor = next((obj for obj in bpy.data.objects if obj.get(FaceNormals.COPY_MARKER)), None)
 if donor is None:

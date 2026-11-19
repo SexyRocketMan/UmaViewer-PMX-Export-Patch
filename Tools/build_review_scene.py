@@ -188,7 +188,7 @@ def run_steps(label, added, meshes, options, fixture=None):
                 scene_props = getattr(bpy.context.scene, "uma_scene", None)
                 if scene_props is not None:
                     scene_props.shader = wanted
-            result = bpy.ops.uma.apply_shader()
+            result = bpy.ops.uma.apply_shading_with_outlines()
             # only this model's slots: `bpy.data.materials` is the whole file, and a row of models
             # wearing different shaders would otherwise have every label claim both
             slots = [slot.material for piece in meshes for slot in piece.material_slots if slot.material]

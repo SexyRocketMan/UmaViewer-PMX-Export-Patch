@@ -74,7 +74,7 @@ def report_one(path):
     mesh.select_set(True)
     bpy.context.view_layer.objects.active = mesh
     try:
-        result = bpy.ops.uma.apply_shader()
+        result = bpy.ops.uma.apply_shading_with_outlines()
         block.append("  shading: %s" % (result,))
     except Exception as error:
         block.append("  SHADING FAILED: %s" % error)

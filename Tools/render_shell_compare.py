@@ -53,7 +53,7 @@ def main():
     for candidate in bpy.data.objects:
         candidate.select_set(candidate is mesh_obj)
     bpy.context.view_layer.objects.active = mesh_obj
-    print("SHADING %s" % (bpy.ops.uma.apply_shader(),))
+    print("SHADING %s" % (bpy.ops.uma.apply_shading_with_outlines(),))
 
     shading = importlib.import_module(
         "bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators.Umashader")

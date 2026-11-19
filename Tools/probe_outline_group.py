@@ -60,7 +60,7 @@ def open_model():
     for candidate in bpy.data.objects:
         candidate.select_set(candidate is mesh_obj)
     bpy.context.view_layer.objects.active = mesh_obj
-    print("SHADING %s" % (bpy.ops.uma.apply_shader(),))
+    print("SHADING %s" % (bpy.ops.uma.apply_shading_with_outlines(),))
     return mesh_obj, camera_object
 
 
