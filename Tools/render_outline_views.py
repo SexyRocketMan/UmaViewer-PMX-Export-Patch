@@ -33,6 +33,11 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SPECS, OUT = argv[0], argv[1]
+MODES = ("none", "geometry", "exported")
+if "--modes" in argv:
+    MODES = tuple(part.strip() for part in argv[argv.index("--modes") + 1].split(",") if part.strip())
+    if "none" not in MODES:
+        MODES = ("none",) + MODES               # every mode is measured against `none`
 FIT = argv[argv.index("--fit") + 1] if "--fit" in argv else ""
 THICKNESS = None
 if "--thickness" in argv:
@@ -294,7 +299,7 @@ def main():
                 for item in modifier.node_group.interface.items_tree:
                     if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == "Thickness":
                         modifier.properties.inputs[item.identifier]["value"] = THICKNESS
-        for mode in ("none", "geometry", "exported"):
+        for mode in MODES:
             apply_mode(objects, modifiers, mode)
             bpy.context.view_layer.update()
             path = os.path.join(OUT, "%s_%s.png" % (spec.get("name"), mode))

@@ -74,8 +74,48 @@ front view and 15% on the three-quarter, and is 17% over on the side; the geomet
 three of four. That matches the user's own read of it - *"there's a discrepancy between the two modes, the thickness
 value affects them to very different degrees"* - and it says the exported set is the closer reproduction.
 
-Two honest limits on those numbers: **coverage is a proxy for thickness, not thickness itself** (it also counts how
-much silhouette the line has to cover, which differs between a world-space offset and the game's screen-space one),
-and the mismatch is *directional* - the side view over-covers where the surface is nearly parallel to the view, which
-is exactly what a world-space offset does and a clip-space injection does not. Matching thickness per view is the
-next step: sweep `Thickness`, fit `engine / ours`, and report the ratio at which each view agrees.
+## Matching the width (`Tools/sweep_outline_thickness.py`)
+
+The sweep renders the exported mode at `Thickness` 0.05, 0.075, 0.1, 0.15 and 0.2 from the fitted cameras and
+measures the same isolated coverage each time. Coverage is linear in thickness over that range, so the ratio to the
+engine is also the factor to move the dial by:
+
+| Thickness | front (ratio) | three-quarter | side | upper |
+|---|---|---|---|---|
+| 0.050 | 0.63 | 0.61 | 0.85 | 0.73 |
+| 0.075 | 0.79 | 0.74 | 1.02 | 0.89 |
+| 0.100 | 0.92 | 0.85 | 1.17 | 1.02 |
+| 0.150 | 1.12 | 1.00 | 1.39 | 1.24 |
+| 0.200 | 1.30 | 1.16 | 1.58 | 1.47 |
+
+Each view on its own would match at **front 0.132, three-quarter 0.146, side 0.106, upper 0.118** - a spread of
+±17% around 0.125, which is the world-space-versus-clip-space difference showing up as a view-dependence (a
+world-space offset's apparent width tracks the surface's angle to the viewer; the game's is screen-constant). One
+value cannot satisfy every view, and the spread is the size of the disagreement.
+
+### Two match points, and why they are not the same one
+
+Measuring the ink and measuring the line are different questions, and at the same camera they answer differently.
+`width_px` is outline pixels over the length of the silhouette's own boundary, which is an average line thickness
+that does not care about frame size or pose:
+
+| view | engine | ours, exported set (0.095) | ours, geometry norms (0.095) |
+|---|---|---|---|
+| front | 1.79 px | 2.04 px | 2.56 px |
+| three-quarter | 1.93 px | 2.11 px | 2.90 px |
+| side | 1.68 px | 2.18 px | 2.54 px |
+| upper | 4.76 px | 3.74 px | 5.63 px |
+
+So **coverage matches at `Thickness` ≈ 0.125 and per-pixel width at ≈ 0.09**, with the exported set within 10-30% at
+either. The gap between the two match points has a measured cause: the boundaries are not the same length - the
+engine's outline traces **3,446 px of boundary** on the front view where ours traces **2,705 px**. The game's line
+also runs along the dress hem's transparent sections and around features our shell merges over, and the inspection
+file has `Cut Shell At Material Cutouts` **off** on the body mesh (on only for the face object). Same total ink,
+spread over less boundary, is a thicker line per pixel.
+
+That is the next measurement rather than an open question: turn that switch on for the body and re-run, and the
+perimeter - and with it the width - should move toward the engine's on its own.
+
+At either match point the exported set is the closer of the two modes: at `Thickness` 0.1 the geometry-normal mode
+covers 20-50% more of the frame than the engine on three of four views, and the exported set 0-17%.
+

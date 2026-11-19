@@ -53,17 +53,43 @@ def runs(mask_1d):
     return edges[1::2] - edges[::2]
 
 
-def describe(mask):
+def load_alpha(path):
+    """The drawn-model mask, from the render's own alpha (both sides render onto nothing)."""
+    return np.asarray(Image.open(path).convert("RGBA"), dtype=np.float32)[:, :, 3] > 0.5
+
+
+def boundary(mask):
+    """How long the silhouette's edge is, in pixels: the mask minus its erosion, counted.
+
+    Without a distance transform (no scipy here) this is the cheapest honest width estimate available: an outline
+    that traces a silhouette of perimeter `p` and covers `n` pixels is `n / p` pixels thick on average, whatever the
+    frame size or the pose. It is a mean - a line that is 3 px one place and 1 px another averages to 2 - which is
+    exactly what "does our line look as thick as theirs" is asking.
+    """
+    if not mask.any():
+        return 0
+    padded = np.zeros((mask.shape[0] + 2, mask.shape[1] + 2), dtype=bool)
+    padded[1:-1, 1:-1] = mask
+    core = (padded[1:-1, 1:-1] & padded[:-2, 1:-1] & padded[2:, 1:-1]
+            & padded[1:-1, :-2] & padded[1:-1, 2:])                 # a 4-neighbour erosion, zero padded
+    return int(mask.sum() - core.sum())
+
+
+def describe(mask, perimeter=None):
     pixels = int(mask.sum())
     rows = np.concatenate([runs(row) for row in mask]) if pixels else np.zeros(0)
     columns = np.concatenate([runs(column) for column in mask.T]) if pixels else np.zeros(0)
-    return {
+    out = {
         "pixels": pixels,
         "share_of_frame": pixels / float(mask.size),
         "median_run_rows": float(np.median(rows)) if len(rows) else 0.0,
         "median_run_columns": float(np.median(columns)) if len(columns) else 0.0,
         "max_run": int(max(rows.max() if len(rows) else 0, columns.max() if len(columns) else 0)),
     }
+    if perimeter:
+        out["width_px"] = pixels / float(perimeter)
+        out["perimeter_px"] = int(perimeter)
+    return out
 
 
 def label(image, text):
@@ -103,22 +129,25 @@ def main():
         game = load(game_path)
         game_outline = difference(game, load(game_off_path))
         blender_none = load(none_path)
+        # the perimeter each outline has to trace, which turns coverage into a width in pixels
+        game_perimeter = boundary(load_alpha(game_off_path))
+        blender_perimeter = boundary(load_alpha(none_path))
         modes = {}
         for mode in MODES:
             path = os.path.join(arguments.blender, "%s_%s.png" % (view, mode))
             if os.path.exists(path):
                 modes[mode] = difference(load(path), blender_none)
 
-        entry = {"game": describe(game_outline > THRESHOLD)}
+        entry = {"game": describe(game_outline > THRESHOLD, game_perimeter)}
         for mode, mask in modes.items():
-            entry[mode] = describe(mask > THRESHOLD)
+            entry[mode] = describe(mask > THRESHOLD, blender_perimeter)
         summary[view] = entry
-        print("%-13s engine outline %6d px (%.2f%% of frame, median run %.0f x %.0f), "
-              % (view, entry["game"]["pixels"], 100.0 * entry["game"]["share_of_frame"],
+        print("%-13s engine  outline %6d px over a %5d px perimeter = %.2f px thick (median run %.0f x %.0f)"
+              % (view, entry["game"]["pixels"], entry["game"]["perimeter_px"], entry["game"]["width_px"],
                  entry["game"]["median_run_rows"], entry["game"]["median_run_columns"]))
         for mode in modes:
-            print("%-13s blender %-9s %6d px (%.2f%% of frame, median run %.0f x %.0f)"
-                  % ("", mode, entry[mode]["pixels"], 100.0 * entry[mode]["share_of_frame"],
+            print("%-13s blender %-9s %6d px over a %5d px perimeter = %.2f px thick (median run %.0f x %.0f)"
+                  % ("", mode, entry[mode]["pixels"], entry[mode]["perimeter_px"], entry[mode]["width_px"],
                      entry[mode]["median_run_rows"], entry[mode]["median_run_columns"]))
 
         panels = [
