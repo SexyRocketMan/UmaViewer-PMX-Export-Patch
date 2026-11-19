@@ -335,6 +335,51 @@ def shell_fixture(shading, mask_path):
     return checks
 
 
+def manifest_checks(shading):
+    """The two facts that decide *whether* the cutout - and the offset that rides behind it - applies at all.
+
+    Both were literals in the add-on: the shader's group name defaulted to `"Uma Shader"` (right for the 0.2.6 library,
+    wrong for Spork's `Simple Diff + Shaded`), and the base map was looked up as a *group input* called `Base Texture`
+    (which Spork's group does not have - its inputs are `Diffuse`, `Shaded`, `Base`). With either wrong, every slot
+    resolved to no image, `cutout_mask_for` returned no mask, and `apply_cutout` returned before `bind_cutout` - so the
+    cutout *and the whole exported-normal offset* silently did not apply, while the one console line complained about a
+    missing base map and said nothing about normals.
+
+    No fixtures needed, so this runs in `--selftest` too. Measured on a Spork-shaded character before the fix: 0
+    direction nodes and no offset switch; after: "outline direction now UV4 (100% unit, 88% signed)", the offset
+    replacement, and 17,506 faces marked on `tex_bdy1030_00_base.png`.
+    """
+    manifest_module = getattr(shading, "ShaderManifest", None)
+    group_names_of = getattr(shading, "shader_group_names", None)
+    base_node_of = getattr(shading, "base_map_node_name", None)
+    if group_names_of is None or base_node_of is None:
+        # the pre-fix add-on had a single hardcoded group name and no notion of a declared base node, so this check has
+        # nothing to read: report it red rather than letting an AttributeError stand in for a verdict
+        return [("the shader's group and base map come from its manifest", False,
+                 "the add-on exposes no manifest-driven group name / base node (shader_group_names=%r, "
+                 "base_map_node_name=%r)" % (group_names_of, base_node_of))]
+    expected = {"umashader-0.2.6": ("Uma Shader", "Base Map"), "spork-1.0": ("Simple Diff + Shaded", "Base Map")}
+    wanted, problems = {}, []
+    for shader_id, (wanted_group, wanted_node) in expected.items():
+        manifest = None
+        if manifest_module is not None:
+            try:
+                manifest, _ = manifest_module.load(shader_id)
+            except Exception as error:                        # noqa: BLE001 - reported, not raised
+                problems.append("%s: %s" % (shader_id, error))
+        if manifest is None:
+            problems.append("%s: no manifest" % shader_id)
+            continue
+        wanted[shader_id] = (tuple(group_names_of(manifest)), base_node_of(manifest))
+    wrong = [shader for shader, (names, base_node) in wanted.items()
+             if not names or names[0] != expected[shader][0] or base_node != expected[shader][1]]
+    return [("the shader's group and base map come from its manifest",
+             len(wanted) == len(expected) and not wrong and not problems,
+             " / ".join("%s -> %s, %r" % (shader, names, base_node)
+                        for shader, (names, base_node) in sorted(wanted.items()))
+             + ("" if not problems else " | problems: %s" % "; ".join(problems)))]
+
+
 def main():
     out, selftest = arguments()
     report = []
@@ -373,9 +418,12 @@ def main():
         return finish([
             ("an all-white mask leaves the shell drawn", white[0] > 50.0, "%.2f%% of the frame" % white[0]),
             ("an all-black mask draws nothing", black[0] < 0.5, "%.2f%% of the frame" % black[0]),
-        ])
+        ] + manifest_checks(shading))
 
-    checks = []
+    checks = [] + manifest_checks(shading)
+    # 9: the two facts that decide *whether* the cutout - and the exported-normal offset that rides behind it - applies
+    # the manifest check is a function so it runs in --selftest too - it needs no fixtures, and it is the check that
+    # would have caught Spork's shader silently losing the cutout *and* the offset
     white = material_fixture(shading, lambda: flat_mask(1.0))
     black = material_fixture(shading, lambda: flat_mask(0.0))
     checks.append(("the material's pipe responds to the mask",
