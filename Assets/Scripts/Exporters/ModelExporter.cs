@@ -1098,6 +1098,17 @@ public class ModelExporter
         // the maps an MMD material has no field for, by name so the addon does not have to guess file names
         Map("triple", "_TripleMaskMap");
         Map("option", "_OptionMaskMap");
+        // What the game discards and an MMD material cannot say. `_CutoffType` picks the map the discard tests - 3 is
+        // the `*_base` map's blue channel (the lace holes in a dress hem or a veil), 1 the diffuse alpha - and
+        // `_Cutoff` is the threshold. It matters to more than the surface: the game's outline is a second pass in the
+        // same shader and re-runs the same discard, so an outline built as separate geometry has to be cut by the same
+        // numbers or it draws across the hole (docs/OUTLINES.md in the addon repo has the veiled-hair case).
+        //
+        // A material wearing the viewer's own `Uma/Base` shader has no `_CutoffType` field at all - that shader clips
+        // the base map at a constant 0.5 - so it carries neither token, and a reader applies the constant. That is
+        // deliberate: the tokens describe the material, they do not invent a value for one that has none.
+        Number("cutoff_type", "_CutoffType");
+        Number("cutoff", "_Cutoff");
         Map("toon", "_ToonMap");
         Map("env", "_EnvMap");
         Map("emissive", "_EmissiveTex");

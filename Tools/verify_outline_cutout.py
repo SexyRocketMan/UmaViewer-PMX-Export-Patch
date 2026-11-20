@@ -174,9 +174,14 @@ def mark_faces(obj, value):
 
 
 def load_shading_module():
-    """The add-on's own shading module, so this gate calls the wiring the operator calls."""
+    """The add-on's own shading module, so this gate calls the wiring the operator calls.
+
+    `mmd_tools` comes with it: the tokens this gate is about live on `material.mmd_material.comment`, which that
+    add-on registers - reading them off a mock would test the mock.
+    """
     try:
         import addon_utils
+        addon_utils.enable("bl_ext.blender_org.mmd_tools", default_set=True, persistent=False)
         addon_utils.enable("bl_ext.user_default.uma_addon")
         import importlib
         return importlib.import_module(
@@ -212,35 +217,151 @@ def material_fixture(shading, mask_source):
     return coverage("material_%s" % image.name.replace(" ", "_"))
 
 
-def shell_fixture(shading, mask_path):
-    """`apply_cutout` on a two-slot mesh, inside a closed shape, then the render and the wiring's own numbers.
+def ensure_mmd():
+    """`bpy.ops.wm.read_factory_settings` drops every add-on, and `mmd_material` comes back only when mmd_tools is
+    enabled again - so each fixture that resets the file asks for it before writing a comment."""
+    import addon_utils
+    if hasattr(bpy.types.Material, "mmd_material"):
+        return True
+    addon_utils.enable("bl_ext.blender_org.mmd_tools", default_set=True, persistent=False)
+    return hasattr(bpy.types.Material, "mmd_material")
 
-    Two slots on purpose: one wears the shader and one does not, so "the mask is scoped to the faces that carry
-    it" is a number rather than a hope. A sphere on purpose too: the shell's far side is what a hole exposes, and
-    a flat sheet has none.
+
+def token_material(name, comment, group=None, image=None):
+    """A material with a pmx comment on it, and optionally our shader group and an image behind its base socket.
+
+    `mmd_material` is a pointer mmd_tools registers, so this needs that add-on enabled - which is the point: the
+    tokens are read off the *real* place the exporter writes them, not off a mock.
+    """
+    material = flat_material(name, transparent=True)
+    material.mmd_material.comment = comment
+    if group is not None:
+        tree = material.node_tree
+        group_node = tree.nodes.new("ShaderNodeGroup")
+        group_node.node_tree = group
+        if image is not None:
+            image_node = tree.nodes.new("ShaderNodeTexImage")
+            image_node.image = image
+            tree.links.new(image_node.outputs["Color"], group_node.inputs["Base Texture"])
+    return material
+
+
+def token_fixture(shading, mask_source):
+    """`material_cutout` against the tokens the exporter writes - no mesh, no render, so this runs in `--selftest`.
+
+    Three rules, and each one is a defect this file has had or would have had:
+
+    * `cutoff_type=3` with `cutoff=` is the material's own threshold, per material - one number for the whole
+      character cut the body's `Alpha` sheets at 0.5 where the export says 0.2;
+    * `cutoff_type=1` is the diffuse alpha, which the shell cannot sample, so it is **skipped** rather than
+      approximated by a base-map test nobody asked for;
+    * the mask is found from the export's `triple=` token alone, so a material wearing someone else's shader - or no
+      shader of ours at all - still contributes its cut.
+    """
+    checks = []
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    ensure_mmd()
+    cut_of = getattr(shading, "material_cutout", None)
+    if cut_of is None:
+        # the pre-fix add-on decided the cut from one hardcoded channel and threshold for the whole character, so the
+        # tokens were not read at all: report that as the failure rather than letting an AttributeError stand in
+        return [("the tokens decide the cut", False,
+                 "the add-on has no material_cutout - it reads no cutoff_type= / cutoff= token, and `triple=` only "
+                 "for nothing at all")]
+    image = mask_source()
+    image.name = "tex_selftest_00_base.png"
+    cases = [
+        ("type 3 with a threshold", "uma1 triple=tex_selftest_00_base cutoff_type=3 cutoff=0.2", True,
+         "tex_selftest_00_base.png", 2, 0.2),
+        ("type 3, no threshold token", "uma1 triple=tex_selftest_00_base cutoff_type=3", True,
+         "tex_selftest_00_base.png", 2, 0.5),
+        # the tail on Curren Chan 1038 carries `cutoff=` and no type at all
+        ("no type, a threshold", "uma1 triple=tex_selftest_00_base cutoff=0.35", True,
+         "tex_selftest_00_base.png", 2, 0.35),
+        ("type 1 is the diffuse alpha", "uma1 triple=tex_selftest_00_base cutoff_type=1 cutoff=0.5", False,
+         "", 0, 0.0),
+        ("no tokens at all, no base map", "uma1 toon_step=0.4", False, "", 0, 0.0),
+    ]
+    verdicts = []
+    for label, comment, wanted, wanted_image, wanted_channel, wanted_threshold in cases:
+        material = token_material("selftest %s" % label, comment)
+        spec = cut_of(material, None)
+        if spec is None:
+            got = (False, "", 0, 0.0)
+        else:
+            got = (True, spec[0].name, spec[1], spec[2])
+        ok = (got[0] == wanted
+              and (not wanted or (got[1] == wanted_image and got[2] == wanted_channel
+                                  and abs(got[3] - wanted_threshold) < 1e-6)))
+        verdicts.append((label, ok, "%s" % (("none" if not got[0] else
+                                             "%s channel %d below %.2f (%s)" % (got[1], got[2], got[3],
+                                                                                spec[3])))))
+    for label, ok, detail in verdicts:
+        checks.append(("the tokens decide the cut: %s" % label, ok, detail))
+    # a material named after its mask, with nothing else to go on
+    named = token_material("mtl_selftest_00", "uma1 toon_step=0.4")
+    spec = cut_of(named, None)
+    checks.append(("a material named after its mask finds it with no tokens",
+                   spec is not None and spec[0] is image,
+                   "none" if spec is None else "%s channel %d below %.2f (%s)"
+                   % (spec[0].name, spec[1], spec[2], spec[3])))
+
+    # the unshaded-character route: the mask exists only as a file beside the model, named by the token alone.
+    # Measured, this is the normal case - `mmd_tools` imports no `*_base` map at all.
+    folder = os.path.join(tempfile.gettempdir(), "uma_outline_cutout_gate_textures")
+    os.makedirs(folder, exist_ok=True)
+    beside = os.path.join(folder, "tex_selftest_00_diff.png")
+    wanted_file = os.path.join(folder, "tex_selftest_onfile_base.png")
+    for path in (beside, wanted_file):
+        scratch = bpy.data.images.new("scratch %s" % os.path.basename(path), width=8, height=8)
+        scratch.pixels.foreach_set([0.3] * (8 * 8 * 4))
+        scratch.filepath_raw = path
+        scratch.file_format = 'PNG'
+        scratch.save()
+        bpy.data.images.remove(scratch)
+    # only the diffuse map is "imported"; the mask stays on disk, exactly as a real import leaves it
+    bpy.data.images.load(beside, check_existing=False)
+    onfile = token_material("selftest on disk", "uma1 triple=tex_selftest_onfile_base cutoff_type=3 cutoff=0.4")
+    spec = cut_of(onfile, None)
+    checks.append(("a mask that is only a file beside the model is loaded",
+                   spec is not None and spec[0].name.startswith("tex_selftest_onfile_base")
+                   and abs(spec[2] - 0.4) < 1e-6
+                   and spec[0].colorspace_settings.name == 'Non-Color',
+                   "none" if spec is None else "%s channel %d below %.2f, colorspace %r (%s)"
+                   % (spec[0].name, spec[1], spec[2], spec[0].colorspace_settings.name, spec[3])))
+    return checks
+
+
+def shell_fixture(shading, mask_path):
+    """`apply_cutout` on a three-slot mesh, inside a closed shape, then the render and the wiring's own numbers.
+
+    Three slots on purpose: one cut by a mask found through our shader group (the default 0.5), one cut by a mask
+    named in its own `triple=` token at the material's own 0.2, and one that says nothing and must never be cut. A
+    sphere on purpose too: the shell's far side is what a hole exposes, and a flat sheet has none.
     """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     engine(scene)
+    ensure_mmd()
     append("NodeTree", GROUP)
     append("NodeTree", SHADER)
     image, pixels = load_mask(mask_path)
+    other = bpy.data.images.new("tex_selftest_hugette_base", width=8, height=8)
+    other.pixels.foreach_set([1.0] * (8 * 8 * 4))
+    other.pack()
     bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
     obj = bpy.context.object
     obj.name = "cutout fixture"
     mesh = obj.data
-    shaded, bare = flat_material("shaded", transparent=True), flat_material("bare", transparent=True)
-    mesh.materials.append(shaded)
-    mesh.materials.append(bare)
-    tree = shaded.node_tree
-    group_node = tree.nodes.new("ShaderNodeGroup")
-    group_node.node_tree = bpy.data.node_groups[SHADER]
-    image_node = tree.nodes.new("ShaderNodeTexImage")
-    image_node.image = image
-    tree.links.new(image_node.outputs["Color"], group_node.inputs["Base Texture"])
+    # slot 0: our shader carries the image; slot 1: a token names a different one at 0.2; slot 2: says nothing
+    shaded = token_material("shaded", "uma1 toon_step=0.4", group=bpy.data.node_groups[SHADER], image=image)
+    tokenised = token_material("tokenised", "uma1 triple=tex_selftest_hugette_base cutoff_type=3 cutoff=0.2")
+    bare = flat_material("bare", transparent=True)
+    for material in (shaded, tokenised, bare):
+        mesh.materials.append(material)
     for polygon in mesh.polygons:
-        polygon.material_index = polygon.index % 2            # slot 0 on the even faces, slot 1 on the odd ones
-    on_shader = sum(1 for polygon in mesh.polygons if polygon.material_index == 0)
+        polygon.material_index = polygon.index % 3
+    counts = {index: sum(1 for polygon in mesh.polygons if polygon.material_index == index) for index in range(3)}
 
     bpy.ops.object.camera_add(location=(0.0, 0.0, 5.0))
     camera = bpy.context.object
@@ -259,39 +380,68 @@ def shell_fixture(shading, mask_path):
     bound = modifier.node_group
     checks = []
 
-    # 2. the mark, on the domain a shader reads
+    # 2. the mark, on the domain a shader reads, and only on the slots that cut
     attribute = mesh.attributes.get(shading.CUTOUT_ATTRIBUTE)
     values = [0.0] * len(attribute.data) if attribute is not None else []
     if values:
         attribute.data.foreach_get("value", values)
     marked_loops = sum(1 for value in values if value)
-    expected_loops = sum(len(polygon.loop_indices) for polygon in mesh.polygons if polygon.material_index == 0)
-    checks.append(("the shading step marks only the faces that carry the mask",
+    expected_loops = sum(len(polygon.loop_indices) for polygon in mesh.polygons if polygon.material_index in (0, 1))
+    checks.append(("the shading step marks only the faces that carry a mask",
                    attribute is not None and attribute.domain == 'CORNER' and marked_loops == expected_loops,
-                   "%s/%s corner(s) marked of %d expected, domain %s"
-                   % (marked_loops, len(values), expected_loops,
+                   "%s/%s corner(s) marked of %d expected (slots 0 and 1: %d + %d face(s)), domain %s"
+                   % (marked_loops, len(values), expected_loops, counts[0], counts[1],
                       attribute.domain if attribute is not None else "no attribute")))
 
-    # 3. the binding: the slot node replaces the Flip Faces link, and points at the material's own slot
+    # 3. one group copy, and the slot read per face from a face attribute
     slot_node = bound.nodes.get(shading.CUTOUT_MARK + " Slot") if bound is not None else None
-    cutout_material = (mesh.materials[-1] if len(mesh.materials) > 2 else None)
-    index = (int(slot_node.inputs["Material Index"].default_value) if slot_node is not None else -1)
-    at_material = 0 <= index < len(mesh.materials) and mesh.materials[index] == cutout_material
-    joins = [node for node in (bound.nodes if bound is not None else []) if node.type == 'JOIN_GEOMETRY']
-    flip = [node for node in (bound.nodes if bound is not None else []) if node.type == 'FLIP_FACES']
-    replaced = False
-    if slot_node is not None and flip:
-        for join in joins:
-            for socket in join.inputs:
-                sources = [link.from_node.name for link in socket.links]
-                if slot_node.name in sources:
-                    replaced = flip[0].name not in sources
-    checks.append(("the copy hands the shell the material's own slot",
-                   bound is not None and slot_node is not None and at_material and replaced,
-                   "group %s, index %d (%s), %s where Flip Faces fed the join"
-                   % (bound.name if bound is not None else "none", index,
-                      mesh.materials[index].name if at_material else "not the cutout material",
-                      "slot node replaces it" if replaced else "BOTH - the shell is joined twice")))
+    source = bound.nodes.get(shading.CUTOUT_MARK + " Slots") if bound is not None else None
+    linked = (slot_node is not None
+              and [link.from_node.name for link in slot_node.inputs["Material Index"].links]
+              == [source.name] if source is not None else False)
+    name_socket = source.inputs["Name"].default_value if source is not None else ""
+    # the attribute name the add-on uses, read off the module so a rename cannot leave this check testing a constant
+    slot_attribute = getattr(shading, "SHELL_SLOT_ATTRIBUTE", "uma_shell_slot")
+    slots = mesh.attributes.get(slot_attribute)
+    per_face = [0] * len(mesh.polygons)
+    if slots is not None:
+        slots.data.foreach_get("value", per_face)
+    cut_materials = {}
+    for index, material in enumerate(mesh.materials):
+        if material is not None and material.name.startswith(shading.CUTOUT_MATERIAL + " ["):
+            cut_materials[index] = material
+    # each face points at a cutout material when its own material cuts, and at one plain slot when it does not
+    consistent = True
+    detail = []
+    for polygon in mesh.polygons:
+        slot = per_face[polygon.index] if per_face else -1
+        if polygon.material_index in (0, 1):
+            material = cut_materials.get(slot)
+            if material is None:
+                consistent = False
+                detail.append("face %d (slot %d) -> %d, not a cutout" % (polygon.index, polygon.material_index, slot))
+        elif slot in cut_materials:
+            consistent = False
+            detail.append("face %d (bare) -> %d, a cutout" % (polygon.index, slot))
+    # the hole test lives inside the group copy the cutout material wears, not beside its output
+    thresholds = set()
+    for material in cut_materials.values():
+        for node in material.node_tree.nodes:
+            if node.type != 'GROUP' or node.node_tree is None:
+                continue
+            for inner in node.node_tree.nodes:
+                if inner.name == "UMA_Cutout Hole":
+                    thresholds.add(round(inner.inputs[1].default_value, 4))
+    thresholds = sorted(thresholds)
+    checks.append(("each shell face is pointed at its own material's cutout",
+                   bound is not None and slot_node is not None and linked and consistent
+                   and name_socket == slot_attribute
+                   and len(cut_materials) == 2 and thresholds == [0.2, 0.5],
+                   "group %s reads %r (%s), %d cutout slot(s) %s at thresholds %s%s"
+                   % (bound.name if bound is not None else "none", name_socket,
+                      "linked" if linked else "NOT linked to the attribute node",
+                      len(cut_materials), sorted(cut_materials), thresholds,
+                      "" if consistent else " | " + "; ".join(detail[:3]))))
 
     # 4. a second run must not nest the copy
     shading.apply_cutout(None, modifier, obj, manifest, GROUP)
@@ -307,14 +457,14 @@ def shell_fixture(shading, mask_path):
     in_frame = slot_node is not None and any(slot_node.parent is not None
                                              and slot_node.parent.name == frame.name for frame in frames)
     on_group = bound is not None and phrase in str(bound.get(note_property, ""))
-    on_material = cutout_material is not None and phrase in str(
-        cutout_material.get(note_property, ""))
+    on_material = bool(cut_materials) and all(phrase in str(material.get(note_property, ""))
+                                              for material in cut_materials.values())
     checks.append(("the fix is labelled where a reader will find it",
                    in_frame and on_group and on_material,
-                   "%r: %d frame(s) around the slot node, on the group %s, on the material %s"
+                   "%r: %d frame(s) around the slot node, on the group %s, on every cutout material %s"
                    % (phrase, len(frames), "yes" if on_group else "NO", "yes" if on_material else "NO")))
 
-    # 5. the cut, through the modifier, on the closed shape
+    # 6. the cut, through the modifier, on the closed shape
     share = 100.0 * (pixels[:, :, MASK_CHANNEL] < THRESHOLD).mean()
     cut_share, cut_mean = coverage("shell_cut")
     mark_faces(obj, 0.0)
@@ -402,6 +552,7 @@ def main():
                         "is it installed as an extension (bl_ext.user_default.uma_addon)?")])
 
     if selftest:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
         white = material_fixture(shading, lambda: flat_mask(1.0))
         black = material_fixture(shading, lambda: flat_mask(0.0))
         if white is None or black is None:
@@ -418,9 +569,9 @@ def main():
         return finish([
             ("an all-white mask leaves the shell drawn", white[0] > 50.0, "%.2f%% of the frame" % white[0]),
             ("an all-black mask draws nothing", black[0] < 0.5, "%.2f%% of the frame" % black[0]),
-        ] + manifest_checks(shading))
+        ] + manifest_checks(shading) + token_fixture(shading, lambda: flat_mask(1.0)))
 
-    checks = [] + manifest_checks(shading)
+    checks = [] + manifest_checks(shading) + token_fixture(shading, lambda: flat_mask(1.0))
     # 9: the two facts that decide *whether* the cutout - and the exported-normal offset that rides behind it - applies
     # the manifest check is a function so it runs in --selftest too - it needs no fixtures, and it is the check that
     # would have caught Spork's shader silently losing the cutout *and* the offset

@@ -142,6 +142,20 @@ class Vertex:
     weight_type: int
     bones: list[int]
     weights: list[float]
+    #: the texture coordinates, which the reader used to skip - `uv` is the pmx's own pair and `extra_uvs` the spare
+    #: sets (each a Vector4, of which the exporter's outline normals use x, y and the z in the fourth) along with the
+    #: first spare set's leading pair. Kept because what a mask says under a material is a per-texel question: the
+    #: corner of a mesh samples a fine lace pattern at almost nothing
+    uv: tuple = (0.0, 0.0)
+    extra_uvs: list = field(default_factory=list)
+
+    def texcoords(self, channel=0):
+        """The 2-component texcoord `channel`: 0 is the pmx's own UV, 1.. are the spare sets (docs/PMX_EXTENSIONS.md)."""
+        if channel <= 0:
+            return tuple(self.uv[:2])
+        if channel - 1 < len(self.extra_uvs):
+            return tuple(self.extra_uvs[channel - 1][:2])
+        return (0.0, 0.0)
 
 
 @dataclass
@@ -203,7 +217,8 @@ def read_model(path: str) -> Model:
     note("vertices")
     for _ in range(r.i32()):
         pos = r.vec(3)
-        r.vec(3); r.vec(2)
+        r.vec(3)
+        uv = r.vec(2)
         # each extra uv is one Vector4, so g[1] extra sets cost 4 * g[1] floats
         extra_uvs = [r.vec(4) for _ in range(g[1])]
         wt = r.u8()
@@ -227,7 +242,7 @@ def read_model(path: str) -> Model:
         else:
             raise ValueError(f"unknown weight type {wt}")
         r.f32()
-        model.vertices.append(Vertex(pos, wt, bones, weights))
+        model.vertices.append(Vertex(pos, wt, bones, weights, tuple(uv), extra_uvs))
 
     note("surfaces")
     for _ in range(r.i32()):
