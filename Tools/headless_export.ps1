@@ -102,6 +102,8 @@ param(
     [switch]$TextureVariants,
     # carry the game's outline normal set (its tangent channel) in a fourth spare UV, for the add-on's Uma Outlines
     [switch]$OutlineNormals,
+    # the flag is on by default since 3.6-dev.3, so this is how a script asks for three spare UVs instead of four
+    [switch]$NoOutlineNormals,
     [int]$BibColour = -1,
     [int]$BibNumber = -1,
     [ValidateSet("on", "off", "config")][string]$Refine = "config",
@@ -273,6 +275,7 @@ if ($PlainMaterials) { $arguments += "-umaPlainMaterials" }
 if ($NoExtraMorphs) { $arguments += "-umaNoExtraMorphs" }
 if ($TextureVariants) { $arguments += "-umaTextureVariants" }
 if ($OutlineNormals) { $arguments += "-umaOutlineNormals" }
+if ($NoOutlineNormals) { $arguments += "-umaNoOutlineNormals" }
   if ($BibColour -ge 0) { $arguments += @("-umaBibColour", $BibColour) }
   if ($BibNumber -ge 0) { $arguments += @("-umaBibNumber", $BibNumber) }
 if ($Refine -ne "config") { $arguments += @("-umaRefine", ($Refine -eq "on")) }

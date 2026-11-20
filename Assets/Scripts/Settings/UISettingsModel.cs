@@ -24,6 +24,13 @@ public class UISettingsModel : MonoBehaviour
     [SerializeField] private Toggle _aPoseRestPose;
     [SerializeField] private Toggle _extraMorphs;
     [SerializeField] private Toggle _textureVariants;
+    /// <summary>
+    /// The fourth spare UV, on by default (see <see cref="EnableOutlineNormals"/>). Its row is not in the scene yet -
+    /// an unassigned control is a no-op by design - so until a Toggle is wired to it here the setting is reachable
+    /// through Config.json, the CLI flag and the editor's Tools > Uma PMX Export menu, and this field is where the row
+    /// attaches when it is added.
+    /// </summary>
+    [SerializeField] private Toggle _outlineNormals;
     [SerializeField] private TMP_Dropdown _morphNameMode;
 
     /// <summary>
@@ -167,8 +174,28 @@ public class UISettingsModel : MonoBehaviour
         if (_aPoseRestPose != null) _aPoseRestPose.SetIsOnWithoutNotify(Config.Instance.PmxAPoseRestPose);
         if (_extraMorphs != null) _extraMorphs.SetIsOnWithoutNotify(Config.Instance.PmxExtraMorphs);
         if (_textureVariants != null) _textureVariants.SetIsOnWithoutNotify(Config.Instance.PmxTextureVariants);
+        if (_outlineNormals != null) _outlineNormals.SetIsOnWithoutNotify(Config.Instance.PmxOutlineNormals);
         if (_morphNameMode != null) _morphNameMode.SetValueWithoutNotify((int)Config.Instance.PmxMorphNameMode);
         if (_morphNameModeText != null) _morphNameModeText.text = MorphNameModeLabel(Config.Instance.PmxMorphNameMode);
+    }
+
+    /// <summary>
+    /// Write the game's outline normal set into a fourth spare UV, which is what lets the add-on push the shell the way
+    /// the game does instead of along the mesh's own normals.
+    ///
+    /// **On by default** (since 3.6-dev.3), because a model without it can only ever use the older, weaker outline
+    /// mechanism - and cannot get the set later without being re-exported. The cost is measured: 6,027,802 ->
+    /// 6,221,446 bytes on 1030, **+3.2%**, and an extra UV is part of the pmx format (the header carries the count, so a
+    /// reader that ignores it still reads the vertices correctly). This row exists so that a user who does mind can turn
+    /// it off without editing Config.json by hand.
+    /// </summary>
+    public void EnableOutlineNormals(bool enable)
+    {
+        if (Config.Instance.PmxOutlineNormals == enable) return;
+        Config.Instance.PmxOutlineNormals = enable;
+        Debug.Log($"[Export] exported models will {(enable ? "carry" : "not carry")} the game's outline normal set "
+                  + "in a fourth spare UV");
+        Config.Instance.UpdateConfig(false);
     }
 
     /// <summary>

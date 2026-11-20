@@ -358,7 +358,10 @@ public static class UmaHeadlessExport
         new Flag { Long = "--texture-variants", Internal = "-umaTextureVariants", Kind = FlagKind.Switch, Group = "export",
                    Help = "also write the game's wet and dirt maps" },
         new Flag { Long = "--outline-normals", Internal = "-umaOutlineNormals", Kind = FlagKind.Switch, Group = "export",
-                   Help = "also carry the game's outline normal set in a fourth spare UV" },
+                   Help = "carry the game's outline normal set in a fourth spare UV (on by default since 3.6-dev.3)" },
+        new Flag { Long = "--no-outline-normals", Internal = "-umaNoOutlineNormals", Kind = FlagKind.Switch, Group = "export",
+                   Help = "write only three spare UVs, for a tool that cannot read a fourth; the add-on's shell then "
+                        + "falls back to its older view-ray mechanism" },
 
         // sound and text
         new Flag { Long = "--transcript", Internal = "-umaTranscript", Kind = FlagKind.Value, Group = "sound",
@@ -957,6 +960,8 @@ public static class UmaHeadlessExport
         public bool TextureVariants;
         /// <summary>Also carry the game's outline normal set in a fourth spare UV (Config.PmxOutlineNormals).</summary>
         public bool OutlineNormals;
+        // the negative, because the flag is on by default: a script has no other way to say "three spare UVs"
+        public bool NoOutlineNormals;
 
         /// <summary>Race bib colour variant and number; -1 keeps the game's random pick. See <see cref="Config.RaceBibTip"/>.</summary>
         public int BibColour = -1;
@@ -1154,6 +1159,7 @@ public static class UmaHeadlessExport
                     case "-umaNoExtraMorphs": options.NoExtraMorphs = true; break;
                     case "-umaTextureVariants": options.TextureVariants = true; break;
                     case "-umaOutlineNormals": options.OutlineNormals = true; break;
+                    case "-umaNoOutlineNormals": options.NoOutlineNormals = true; break;
                 case "-umaBibColour": options.BibColour = int.Parse(Next()); break;
                 case "-umaBibNumber": options.BibNumber = int.Parse(Next()); break;
                     case "-umaRecordVmd": options.RecordVmd = Next(); break;
@@ -1840,6 +1846,13 @@ public static class UmaHeadlessExport
                         Config.Instance.PmxOutlineNormals = true;
                         Debug.Log($"{Tag} carrying the game's outline normal set (its tangent channel) in a fourth "
                                   + "spare UV, as UV4/_UV4: the add-on's Uma Outlines pushes the shell along it");
+                    }
+                    else if (options.NoOutlineNormals)
+                    {
+                        // the flag is on by default now, so a script needs a way to say no (Config.PmxOutlineNormals)
+                        Config.Instance.PmxOutlineNormals = false;
+                        Debug.Log($"{Tag} writing three spare UVs: no outline normal set, so the add-on's shell can "
+                                  + "only use the older view-ray mechanism on this model");
                     }
 
                     if (options.TextureVariants)
