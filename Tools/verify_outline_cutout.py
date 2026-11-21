@@ -332,6 +332,18 @@ def token_fixture(shading, mask_source):
     return checks
 
 
+def exclude_switch_ok(group, delete_node):
+    """Whether the delete node's `Selection` is driven by the switch this mechanism adds, not left on a constant."""
+    selection = delete_node.inputs["Selection"]
+    for link in selection.links:
+        node = link.from_node
+        if node.type == 'MATH' and node.operation == 'MULTIPLY':
+            for socket in node.inputs:
+                if socket.is_linked and socket.links[0].from_node.type == 'GROUP_INPUT':
+                    return True
+    return False
+
+
 def shell_fixture(shading, mask_path):
     """`apply_cutout` on a three-slot mesh, inside a closed shape, then the render and the wiring's own numbers.
 
@@ -357,11 +369,14 @@ def shell_fixture(shading, mask_path):
     shaded = token_material("shaded", "uma1 toon_step=0.4", group=bpy.data.node_groups[SHADER], image=image)
     tokenised = token_material("tokenised", "uma1 triple=tex_selftest_hugette_base cutoff_type=3 cutoff=0.2")
     bare = flat_material("bare", transparent=True)
-    for material in (shaded, tokenised, bare):
+    # a fourth slot whose material *blends* - the viewer's own marker for an alpha-shaded part is the word in the name,
+    # and a hull over such a part is what filled Curren Chan's lace veil, so it must get no shell at all
+    blended = flat_material("mtl_selftest_Alpha0", transparent=True)
+    for material in (shaded, tokenised, bare, blended):
         mesh.materials.append(material)
     for polygon in mesh.polygons:
-        polygon.material_index = polygon.index % 3
-    counts = {index: sum(1 for polygon in mesh.polygons if polygon.material_index == index) for index in range(3)}
+        polygon.material_index = polygon.index % 4
+    counts = {index: sum(1 for polygon in mesh.polygons if polygon.material_index == index) for index in range(4)}
 
     bpy.ops.object.camera_add(location=(0.0, 0.0, 5.0))
     camera = bpy.context.object
@@ -420,6 +435,12 @@ def shell_fixture(shading, mask_path):
             if material is None:
                 consistent = False
                 detail.append("face %d (slot %d) -> %d, not a cutout" % (polygon.index, polygon.material_index, slot))
+        elif slot == getattr(shading, "NO_SHELL_SLOT", -1):
+            # only a blended material may say -1, and it must be pointed at no cutout
+            if polygon.material_index != 3:
+                consistent = False
+                detail.append("face %d (slot %d) -> -1, but that material does not blend"
+                              % (polygon.index, polygon.material_index))
         elif slot in cut_materials:
             consistent = False
             detail.append("face %d (bare) -> %d, a cutout" % (polygon.index, slot))
@@ -433,6 +454,16 @@ def shell_fixture(shading, mask_path):
                 if inner.name == "UMA_Cutout Hole":
                     thresholds.add(round(inner.inputs[1].default_value, 4))
     thresholds = sorted(thresholds)
+    # the blended material's faces must carry the sentinel, and the group copy must have the node that deletes them
+    excluded_faces = sum(1 for polygon in mesh.polygons if per_face and per_face[polygon.index] == -1)
+    delete_node = bound.nodes.get(shading.CUTOUT_MARK + " NoShell") if bound is not None else None
+    deleted = (delete_node is not None and delete_node.bl_idname == "GeometryNodeDeleteGeometry"
+               and exclude_switch_ok(bound, delete_node))
+    checks.append(("a blended material's faces are deleted from the shell",
+                   excluded_faces == counts[3] and counts[3] > 0 and deleted,
+                   "%d face(s) marked %d, of %d on the blended slot; delete node %r gated by a switch: %s"
+                   % (excluded_faces, getattr(shading, "NO_SHELL_SLOT", -1), counts[3],
+                      delete_node.bl_idname if delete_node is not None else None, deleted)))
     checks.append(("each shell face is pointed at its own material's cutout",
                    bound is not None and slot_node is not None and linked and consistent
                    and name_socket == slot_attribute
@@ -594,5 +625,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
