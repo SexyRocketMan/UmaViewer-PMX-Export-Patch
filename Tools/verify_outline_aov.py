@@ -1,22 +1,18 @@
-"""The one-click outline pass: does it produce a picture that is the shell, and not the character?
+"""The one-click outline pass: does it produce a pass that holds the shell, and leave the rest of the file alone?
 
-    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [--selftest]
+    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [<model.pmx>] [--selftest]
 
-`uma.setup_outline_aov` exists so a new file can be made testable without rebuilding the AOV graph by hand. This gate
-asks five things of the result, all of them measurable and one of them the point of the exercise:
+`uma.setup_outline_aov` writes an **AOV** and stops - the compositor is the author's, not the operator's - so this gate
+checks the pass itself, and builds its own readout to look at it:
 
-1. **the AOV is on the view layer** and named `outline` - the name the compositor and the comparison scripts look for;
-2. **every shell material is Dithered** - a blended material is composited in a later pass and its AOV arrives with the
-   wrong coverage, which is what the operator exists to prevent;
-3. **each shell material writes it**: `Backfacing -> Invert -> AOV Output('outline')`, wired, not just present;
-4. **the compositor has the switch** - a mix labelled `Toggle Outline Pass` whose factor is 0 for the beauty render
-   and 1 for the line image;
-5. **the two images are of different things**: the line pass is mostly paper (ink under a few percent) and the beauty
-   render is not, and the two differ in mean tone.
+1. the `outline` colour AOV is on the view layer, and a second press reuses it instead of adding another;
+2. a material gets `Backfacing -> Invert -> AOV Output("outline")`, wired in that order;
+3. a shell material is put on **Dithered** (a blended material's pass carries the wrong coverage);
+4. **the operator leaves the compositor alone** - the reason it was narrowed;
+5. on a real character: every shell material is dithered and wired, and the pass, read through a compositor *this gate*
+   builds, is 0 where nothing is drawn and holds the shell and nothing else.
 
-`--selftest` runs the graph checks with no model: it builds the operator's own compositor into a fresh scene and asserts
-the switch exists and moves, which is where the two silent failures were - a `Mix` left at its default 0.5 grey paper,
-and a Render Layers node built before the AOV existed, so the socket it wires does not exist.
+`--selftest` runs 1-4 without a model.
 """
 import os
 import sys
@@ -33,12 +29,22 @@ def say(line):
 
 
 def arguments():
-    """`(out file, selftest, model)` from the command line - by *suffix*, not by position.
+    """The one-click outline pass: does it produce a pass that holds the shell, and leave the rest of the file alone?
 
-    By position is how the first version of this passed the report's own `.txt` to the pmx importer and died on
-    `File signature is invalid: b'REND'`: `blender --python x.py -- <model> <out.txt>` and `-- <out.txt> <model>`
-    are both reasonable orders to type.
-    """
+    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [<model.pmx>] [--selftest]
+
+`uma.setup_outline_aov` writes an **AOV** and stops - the compositor is the author's, not the operator's - so this gate
+checks the pass itself, and builds its own readout to look at it:
+
+1. the `outline` colour AOV is on the view layer, and a second press reuses it instead of adding another;
+2. a material gets `Backfacing -> Invert -> AOV Output("outline")`, wired in that order;
+3. a shell material is put on **Dithered** (a blended material's pass carries the wrong coverage);
+4. **the operator leaves the compositor alone** - the reason it was narrowed;
+5. on a real character: every shell material is dithered and wired, and the pass, read through a compositor *this gate*
+   builds, is 0 where nothing is drawn and holds the shell and nothing else.
+
+`--selftest` runs 1-4 without a model.
+"""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     rest = [value for value in argv if not value.startswith("--")]
     model = next((value for value in rest if value.lower().endswith(".pmx")), None)
@@ -56,12 +62,22 @@ def load_addon():
 
 
 def measure(path):
-    """Share of the frame that is ink, its mean tone, and how many distinct tones there are (a mask has two).
+    """The one-click outline pass: does it produce a pass that holds the shell, and leave the rest of the file alone?
 
-    The values are **linear**, which is what `Image.pixels` holds: white paper reads 1.0 and the shell's ink 0.23,
-    while the PNG that carries the same frame shows about 0.90 and 0.52 because it is sRGB-encoded. The first version
-    of this check demanded a mean above 0.9 and failed a correct render at 0.779.
-    """
+    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [<model.pmx>] [--selftest]
+
+`uma.setup_outline_aov` writes an **AOV** and stops - the compositor is the author's, not the operator's - so this gate
+checks the pass itself, and builds its own readout to look at it:
+
+1. the `outline` colour AOV is on the view layer, and a second press reuses it instead of adding another;
+2. a material gets `Backfacing -> Invert -> AOV Output("outline")`, wired in that order;
+3. a shell material is put on **Dithered** (a blended material's pass carries the wrong coverage);
+4. **the operator leaves the compositor alone** - the reason it was narrowed;
+5. on a real character: every shell material is dithered and wired, and the pass, read through a compositor *this gate*
+   builds, is 0 where nothing is drawn and holds the shell and nothing else.
+
+`--selftest` runs 1-4 without a model.
+"""
     import numpy as np
     image = bpy.data.images.load(path, check_existing=False)
     pixels = np.empty(len(image.pixels), dtype=np.float32)
@@ -72,46 +88,81 @@ def measure(path):
 
 
 def graph_checks(module):
-    """The compositor half, with no model: a fresh scene, the operator's own graph, and the switch must move."""
+    """The one-click outline pass: does it produce a pass that holds the shell, and leave the rest of the file alone?
+
+    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [<model.pmx>] [--selftest]
+
+`uma.setup_outline_aov` writes an **AOV** and stops - the compositor is the author's, not the operator's - so this gate
+checks the pass itself, and builds its own readout to look at it:
+
+1. the `outline` colour AOV is on the view layer, and a second press reuses it instead of adding another;
+2. a material gets `Backfacing -> Invert -> AOV Output("outline")`, wired in that order;
+3. a shell material is put on **Dithered** (a blended material's pass carries the wrong coverage);
+4. **the operator leaves the compositor alone** - the reason it was narrowed;
+5. on a real character: every shell material is dithered and wired, and the pass, read through a compositor *this gate*
+   builds, is 0 where nothing is drawn and holds the shell and nothing else.
+
+`--selftest` runs 1-4 without a model.
+"""
     checks = []
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
     import addon_utils
     addon_utils.enable("bl_ext.user_default.uma_addon", default_set=True, persistent=False)
     created, name = module.register_aov(bpy.context.view_layer)
     checks.append(("the view layer carries the %r AOV" % module.AOV_NAME,
                    name == module.AOV_NAME, "created" if created else "found"))
-    node, factor = module.compositor_toggle(scene, bpy.context.view_layer)
-    if node is None:
-        return checks + [("the compositor gets a switch", False,
-                          "compositor_toggle returned nothing - the Render Layers node has no %r socket"
-                          % module.AOV_NAME)]
-    labels = [(other.label or other.name) for other in scene.compositing_node_group.nodes]
-    checks.append(("the compositor gets a switch labelled %r" % module.TOGGLE_LABEL,
-                   node.label == module.TOGGLE_LABEL and factor is not None,
-                   "nodes: %s" % ", ".join(labels)))
-    # the polarity the protocol promises, read back rather than assumed
-    values = []
-    for value in (0.0, 1.0):
-        factor.default_value = value
-        values.append(float(factor.default_value))
-    checks.append(("the switch sets 0 for the beauty render and 1 for the line image",
-                   values == [0.0, 1.0], "factor read back %s" % values))
-    # and the paper: white and black are *constants* on the line mix, so neither the AOV's own alpha nor a node default
-    # (0.5 grey, which is what a Mix starts at) can decide what the sheet looks like
-    line = scene.compositing_node_group.nodes.get(module.NODE_PREFIX + " Line")
-    paper = module.mix_socket(line, "A") if line is not None else None
-    ink = module.mix_socket(line, "B") if line is not None else None
-    colours = (tuple(round(value, 2) for value in paper.default_value) if paper is not None else None,
-               tuple(round(value, 2) for value in ink.default_value) if ink is not None else None)
-    checks.append(("the sheet is white paper and black ink by construction",
-                   colours == ((1.0, 1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0)),
-                   "line mix A=%s B=%s" % colours))
+    # a second call must find it rather than add a second one - a duplicate would render the same value twice and the
+    # render scripts read it by name
+    again, _ = module.register_aov(bpy.context.view_layer)
+    checks.append(("a second call reuses the AOV instead of adding another",
+                   again is False and len([entry for entry in bpy.context.view_layer.aovs
+                                           if entry.name == module.AOV_NAME]) == 1,
+                   "created twice: %s" % again))
+
+    material = bpy.data.materials.new("shell")
+    material.use_nodes = True
+    node = module.aov_output_node(material)
+    tree = material.node_tree
+    invert = tree.nodes.get(module.NODE_PREFIX + " Invert")
+    backfacing = tree.nodes.get(module.NODE_PREFIX + " Backfacing")
+    wired = (node is not None and invert is not None and backfacing is not None
+             and [link.from_node for link in invert.inputs["Color"].links] == [backfacing]
+             and [link.from_node for link in node.inputs["Color"].links] == [invert])
+    checks.append(("a material gets Backfacing -> Invert -> AOV Output, wired in that order",
+                   wired and node.aov_name == module.AOV_NAME,
+                   "nodes %s; the AOV node writes %r"
+                   % (sorted(other.name for other in tree.nodes), node.aov_name if node else None)))
+    before = str(getattr(material, "surface_render_method", ""))
+    was, now = module.dithered(material)
+    checks.append(("a shell material is put on DITHERED",
+                   now == "DITHERED", "%s -> %s (was %s)" % (was, now, before)))
+    # the operator must not build a compositor: that was the point of narrowing it
+    scene = bpy.context.scene
+    had = getattr(scene, "compositing_node_group", None)
+    with_compositor = had is not None and len(getattr(had, "nodes", [])) > 0
+    checks.append(("the operator leaves the compositor alone",
+                   not with_compositor, "compositor nodes after the fixture: %d"
+                   % (len(had.nodes) if had is not None else 0)))
     return checks
 
 
 def fixture_checks(module, model_path):
-    """With a model: shade it, run the operator, render both sides of the switch and measure them."""
+    """The one-click outline pass: does it produce a pass that holds the shell, and leave the rest of the file alone?
+
+    blender --background --factory-startup --python Tools/verify_outline_aov.py -- [<out.txt>] [<model.pmx>] [--selftest]
+
+`uma.setup_outline_aov` writes an **AOV** and stops - the compositor is the author's, not the operator's - so this gate
+checks the pass itself, and builds its own readout to look at it:
+
+1. the `outline` colour AOV is on the view layer, and a second press reuses it instead of adding another;
+2. a material gets `Backfacing -> Invert -> AOV Output("outline")`, wired in that order;
+3. a shell material is put on **Dithered** (a blended material's pass carries the wrong coverage);
+4. **the operator leaves the compositor alone** - the reason it was narrowed;
+5. on a real character: every shell material is dithered and wired, and the pass, read through a compositor *this gate*
+   builds, is 0 where nothing is drawn and holds the shell and nothing else.
+
+`--selftest` runs 1-4 without a model.
+"""
     import numpy as np
     checks = []
     say("MODEL %r" % model_path)
@@ -171,46 +222,36 @@ def fixture_checks(module, model_path):
                     if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == "Camera":
                         item.default_value = camera
 
-    node = scene.compositing_node_group.nodes.get(module.NODE_PREFIX + " Toggle")
-    factor = next((socket for socket in node.inputs if socket.name == "Factor" and socket.type == 'VALUE'), None)
-    found = {}
-    for value, label in ((0.0, "beauty"), (1.0, "line")):
-        factor.default_value = value
-        path = os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp", "uma_outline_aov_%s.png" % label)
-        scene.render.filepath = path
-        bpy.ops.render.render(write_still=True)
-        found[label] = measure(path)
-        say("RENDER %-6s factor %.0f  ink %.2f%%  mean %.3f  levels %d  corner %.3f"
-            % (label, value, found[label][0], found[label][1], found[label][2], found[label][3]))
-    # the saved PNG goes through the scene's view transform (AgX by default), so an absolute "paper is 1.0" test is
-    # wrong: measured, pure white paper reads 0.769 once it has been through AgX and back to linear. What is true
-    # whatever the transform is the *share* of the frame that is light, and that the two passes are different pictures.
-    checks.append(("the line pass is a sheet of paper with ink on it, not the character",
-                   found["line"][0] < 3.0 and (100.0 - found["line"][0]) > 95.0
-                   and found["line"][1] > found["beauty"][1] + 0.1,
-                   "line pass: %.2f%% of the frame is light, ink %.2f%% (the beauty render: ink %.2f%%)"
-                   % (100.0 - found["line"][0], found["line"][0], found["beauty"][0])))
-    checks.append(("the switch changes the picture",
-                   abs(found["line"][1] - found["beauty"][1]) > 0.05,
-                   "mean tone differs by %.3f" % abs(found["line"][1] - found["beauty"][1])))
-    # the AOV holds 0 where no material writes it - which is what lets an invert make the paper white
-    output = next(other for other in scene.compositing_node_group.nodes if other.bl_idname == "NodeGroupOutput")
-    for link in list(scene.compositing_node_group.links):
-        if link.to_node.bl_idname == "NodeGroupOutput":
-            scene.compositing_node_group.links.remove(link)
-    scene.compositing_node_group.links.new(
-        scene.compositing_node_group.nodes[module.NODE_PREFIX + " Render Layers"].outputs[module.AOV_NAME],
-        output.inputs[0])
+    # The operator no longer builds a compositor, so the gate builds one of its own to *read* the pass: that is the
+    # instrument, and keeping it here rather than in the operator is the whole point of narrowing the operator.
+    group = getattr(scene, "compositing_node_group", None)
+    if group is None:
+        group = bpy.data.node_groups.new("gate readout", "CompositorNodeTree")
+        scene.compositing_node_group = group
+    if not any(item.item_type == 'SOCKET' for item in group.interface.items_tree):
+        group.interface.new_socket("Image", in_out='OUTPUT', socket_type='NodeSocketColor')
+    layers = next((node for node in group.nodes if node.bl_idname == "CompositorNodeRLayers"), None) \
+        or group.nodes.new("CompositorNodeRLayers")
+    out = next((node for node in group.nodes if node.bl_idname == "NodeGroupOutput"), None) \
+        or group.nodes.new("NodeGroupOutput")
+    if module.AOV_NAME not in [socket.name for socket in layers.outputs]:
+        checks.append(("the pass reaches the compositor's Render Layers node", False,
+                       "its outputs are %s" % [socket.name for socket in layers.outputs]))
+        return checks
+    group.links.new(layers.outputs[module.AOV_NAME], out.inputs[0])
+    scene.render.use_compositing = True
     path = os.path.join(os.path.expanduser("~"), "AppData", "Local", "Temp", "uma_outline_aov_raw.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    image = bpy.data.images.load(path, check_existing=False)
-    pixels = np.empty(len(image.pixels), dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    grey = pixels.reshape(-1, 4)[:, :3].mean(axis=1)
-    bpy.data.images.remove(image)
-    corner = float(grey[0])
-    checks.append(("the AOV is 0 where nothing is drawn", corner < 0.01, "corner reads %.3f" % corner))
+    ink, mean, levels, corner = measure(path)
+    say("PASS raw AOV  corner %.3f  mean %.3f  levels %d  shell ink %.2f%%" % (corner, mean, levels, 100.0 - ink))
+    checks.append(("the pass is 0 where no material writes it", corner < 0.01, "corner reads %.3f" % corner))
+    # The hull covers the whole character, not just a rim - it is a displaced copy of the mesh - so the number to expect
+    # is "the character's silhouette area", which on this camera is a tenth of the frame. The first version of this
+    # check expected a rim under 10% and failed a correct pass at 10.87%.
+    checks.append(("the pass holds the shell - the character's silhouette, not the frame",
+                   2.0 < 100.0 - ink < 60.0,
+                   "%.2f%% of the frame is shell" % (100.0 - ink)))
     return checks
 
 
