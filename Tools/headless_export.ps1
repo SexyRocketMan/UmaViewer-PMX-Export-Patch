@@ -100,6 +100,9 @@ param(
     [switch]$PlainMaterials,
     [switch]$NoExtraMorphs,
     [switch]$TextureVariants,
+    # the pair to -TextureVariants: leaves the wet/dirt maps out instead of inheriting the saved setting, so an
+    # export script can pin the option rather than depend on Config.json
+    [switch]$NoTextureVariants,
     # carry the game's outline normal set (its tangent channel) in a fourth spare UV, for the add-on's Uma Outlines
     [switch]$OutlineNormals,
     # the flag is on by default since 3.6-dev.3, so this is how a script asks for three spare UVs instead of four
@@ -274,6 +277,7 @@ foreach ($pattern in $Attach) { if ($pattern) { $arguments += @("-umaAttach", $p
 if ($PlainMaterials) { $arguments += "-umaPlainMaterials" }
 if ($NoExtraMorphs) { $arguments += "-umaNoExtraMorphs" }
 if ($TextureVariants) { $arguments += "-umaTextureVariants" }
+if ($NoTextureVariants) { $arguments += "-umaNoTextureVariants" }
 if ($OutlineNormals) { $arguments += "-umaOutlineNormals" }
 if ($NoOutlineNormals) { $arguments += "-umaNoOutlineNormals" }
   if ($BibColour -ge 0) { $arguments += @("-umaBibColour", $BibColour) }

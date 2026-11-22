@@ -357,6 +357,10 @@ public static class UmaHeadlessExport
                    Help = "export without the deploy and tear morphs" },
         new Flag { Long = "--texture-variants", Internal = "-umaTextureVariants", Kind = FlagKind.Switch, Group = "export",
                    Help = "also write the game's wet and dirt maps" },
+        new Flag { Long = "--no-texture-variants", Internal = "-umaNoTextureVariants", Kind = FlagKind.Switch,
+                   Group = "export",
+                   Help = "leave the wet and dirt maps out, whatever the saved setting says - the pair to "
+                        + "--texture-variants, so an export script can pin the option instead of inheriting it" },
         new Flag { Long = "--outline-normals", Internal = "-umaOutlineNormals", Kind = FlagKind.Switch, Group = "export",
                    Help = "carry the game's outline normal set in a fourth spare UV (on by default since 3.6-dev.3)" },
         new Flag { Long = "--no-outline-normals", Internal = "-umaNoOutlineNormals", Kind = FlagKind.Switch, Group = "export",
@@ -958,6 +962,8 @@ public static class UmaHeadlessExport
         public bool NoExtraMorphs;
         /// <summary>Also export the game's wet and dirt variants of the maps (Config.PmxTextureVariants).</summary>
         public bool TextureVariants;
+        // the negative, so an export script can pin the option instead of inheriting the saved setting
+        public bool NoTextureVariants;
         /// <summary>Also carry the game's outline normal set in a fourth spare UV (Config.PmxOutlineNormals).</summary>
         public bool OutlineNormals;
         // the negative, because the flag is on by default: a script has no other way to say "three spare UVs"
@@ -1158,6 +1164,7 @@ public static class UmaHeadlessExport
                     case "-umaPlainMaterials": options.PlainMaterials = true; break;
                     case "-umaNoExtraMorphs": options.NoExtraMorphs = true; break;
                     case "-umaTextureVariants": options.TextureVariants = true; break;
+                    case "-umaNoTextureVariants": options.NoTextureVariants = true; break;
                     case "-umaOutlineNormals": options.OutlineNormals = true; break;
                     case "-umaNoOutlineNormals": options.NoOutlineNormals = true; break;
                 case "-umaBibColour": options.BibColour = int.Parse(Next()); break;
@@ -1860,6 +1867,12 @@ public static class UmaHeadlessExport
                         Config.Instance.PmxTextureVariants = true;
                         Debug.Log($"{Tag} exporting the game's wet and dirt maps beside the dry ones, named per "
                                   + "material by wet=/dirt= tokens");
+                    }
+                    else if (options.NoTextureVariants)
+                    {
+                        Config.Instance.PmxTextureVariants = false;
+                        Debug.Log($"{Tag} leaving the wet and dirt maps out: the dry maps only, whatever the saved "
+                                  + "setting says");
                     }
 
                     // the race bib is picked at random per load unless it is pinned, which is what makes two

@@ -52,6 +52,8 @@ foreach ($entry in $fleet) {
     if ($Costume) { $arguments["Costume"] = $Costume }
     if (-not $entry.Extra) { $arguments["NoExtraMorphs"] = $true }
     if ($entry.Variants) { $arguments["TextureVariants"] = $true }
+    # pinned off, not merely absent: the saved Config.json decides the default, so "absent" does not mean off
+    else { $arguments["NoTextureVariants"] = $true }
     if (-not $entry.Normals) { $arguments["NoOutlineNormals"] = $true }
     $line = ($arguments.GetEnumerator() | Sort-Object Name | ForEach-Object {
         if ($_.Value -is [bool]) { "-$($_.Key)" } else { "-$($_.Key) $($_.Value)" }
