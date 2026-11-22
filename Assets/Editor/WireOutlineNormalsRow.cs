@@ -19,7 +19,7 @@ public static class WireOutlineNormalsRow
 {
     private const string ScenePath = "Assets/Scenes/Version2.unity";
     private const string TemplateMethod = "EnablePmxTextureVariants";
-    private const string RowLabel = "Outline normal set (UV4)";
+    private const string RowLabel = "Outline normal set";
 
     public static void Run()
     {
