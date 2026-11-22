@@ -8,7 +8,7 @@ tied to one number. The add-on moved with it: **2.40.0**.
 | file | `BuildDev/AgemaViewer-3.6-dev.3-win64.zip` (47.3 MB) |
 | sha256 | `567CC0B8E7B85B84F6BEB07F39568B6D999645E350436BB7632E2C08FAF1C7F9` |
 | reports as | `AgemaViewer 3.6-dev.3` — in the log, the CLI's `--about`, `Config.json`, exported PMX comments and every saved pose |
-| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `6E7051270082F7207E45324FBEFB4DDFE22F28CBDA11514523CFD4A70EBCC665` |
+| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `D397D32D0DEA1CCB38E373432E041C853C7D0D551BF8FC06488A94C6FAF43653` |
 | model info | the panel reports the exporter version, the outline normal set and the morph naming scheme; a model from an older export shows warning rows |
 
 Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them.
