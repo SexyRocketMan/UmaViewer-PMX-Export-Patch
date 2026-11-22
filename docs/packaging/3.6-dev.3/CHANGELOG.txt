@@ -11,8 +11,10 @@ exported PMX and in every pose file it saves. Please quote that number in a repo
 
 What is new in the viewer
 -------------------------
-* Nothing in the viewer's own behaviour changed except the version. The work in this round is
-  in the exporter's metadata and in the Blender add-on.
+* The Model tab has an "Outline normal set (UV4)" switch. The exporter has read the setting
+  from Config.json and from the command line since this number existed, but no control in the
+  viewer's UI ever called it, so it could not be turned on or off from inside the program.
+
 
 What is new in the exporter
 ---------------------------
@@ -32,8 +34,8 @@ What is new in the add-on (2.40.0)
   state of the outline normal set, and the morph naming scheme.
 * The outline-material duplicate is gone (47 materials became 46 for the same character).
 * Material sharing exists and is OFF by default, pending feedback.
-
-
 * The Morphs panel lists one morph family at a time, behind a dropdown (Eye, Mouth, Brow, Ear,
-  Manga, Tear, Cheek, or All); the fixed deploy-key list is gone and those keys are reached through
-  their own families.
+  Manga, Tear, Cheek, or All); the fixed deploy-key list is gone and those keys are reached
+  through their own families.
+* Every tooltip is two sentences and says what the control gains or costs, with no timings,
+  no history and no discussion of how the build got here.

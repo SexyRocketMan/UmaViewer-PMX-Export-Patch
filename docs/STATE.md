@@ -36,6 +36,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | Model info panel | works; 0.017 ms per redraw, three rows | add-on `operators/ModelInfo.py` |
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
+| the Model tab's **Outline normal set (UV4)** row | works; 11 controls assigned, 4 handlers wired | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
+| tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |
 
 ## Open
@@ -47,8 +49,13 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   Re-export answers the first half.
 * **`verify_outline_passes.py` needs an inspection `.blend`** and reports "no mix feeding the group output was found"
   without one. It cannot tell a missing input from a broken compositor.
-* **Comment style debt**: `Tools/check_comment_style.py` reports 13 errors in tools written before the rule in
-  `AGENTS.md`. New code must pass it.
+* **Comment style debt**: `Tools/check_comment_style.py` reports 13 errors in viewer tools written before the rule in
+  `AGENTS.md`, and two over-long module-level blocks in the add-on's `Umashader.py`. The add-on's tooltips and the five
+  operator modules it was measured on are at 0. New code must pass it.
+* **The add-on's tooltips are only dry in the modules that were rewritten.** `operators/RigifyChains.py` (200
+  descriptions), `FaceNormals.py` (60), `RigOptions.py` (34), `FaceRig.py` (34), `SkirtMasterPlain.py` (29),
+  `AddonUninstall.py` (18) and `CollapseRig.py` (13) still carry engineering notes in tooltips, and `Physics.py` has no
+  descriptions at all - the ear, bust and tail toggles have never had one.
 * **The bundled merge order**: a merge of blended materials changes the picture by 786 pixels (draw order). That is
   why the sharing switch is parked with the blended half off.
 * **The add-on's deprecation of the Pumpkin Rig toolchain and the face rig** is scoped but not done - the toolchain

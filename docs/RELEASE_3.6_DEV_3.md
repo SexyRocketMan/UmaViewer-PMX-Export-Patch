@@ -6,12 +6,14 @@ tied to one number. The add-on moved with it: **2.40.0**.
 | | |
 |---|---|
 | file | `BuildDev/AgemaViewer-3.6-dev.3-win64.zip` (47.3 MB) |
-| sha256 | `567CC0B8E7B85B84F6BEB07F39568B6D999645E350436BB7632E2C08FAF1C7F9` |
+| sha256 | `0BC37C5C6F0A57F53925DEF30F369388B88950D3F555BDD9AFD46474290F5207` |
 | reports as | `AgemaViewer 3.6-dev.3` — in the log, the CLI's `--about`, `Config.json`, exported PMX comments and every saved pose |
-| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `D397D32D0DEA1CCB38E373432E041C853C7D0D551BF8FC06488A94C6FAF43653` |
+| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `F3D917AB95FC783866A077B39542BFC2605A0DE97CF8445FC24A09768DD54D6C` |
 | model info | the panel reports the exporter version, the outline normal set and the morph naming scheme; a model from an older export shows warning rows |
 
-Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them.
+Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them. Both were **rebuilt**
+after the tooltip round and the Model tab's new row; the hashes above are the ones to quote. No copy of either earlier
+archive (add-on `D397D32D…43653`, viewer `567CC0B8…C7F9`) was handed out, so neither version number moved.
 
 Install-tested, both:
 
@@ -81,6 +83,23 @@ is in play.
 **Look at**: the Morphs panel - pick a family and only its sliders appear. And `Model info` under the Shading buttons — it should read the export version, the outline normal
 set and the morph naming scheme. A model from an older export shows two warning rows.
 
+### The viewer's Model tab, and the tooltips
+
+* **The Model tab has an "Outline normal set (UV4)" switch.** `UISettingsModel._outlineNormals` and
+  `EnableOutlineNormals` have existed since this number, and the read-back is guarded, so with no control in
+  `Version2.unity` the setting was a silent no-op: the exporter honoured it, the UI never offered it.
+  `Assets/Editor/WireOutlineNormalsRow.cs` adds the row by cloning the wet/dirt toggle beside it, and
+  `Tools/verify_settings_rows.py` now fails if any control on the Model tab is unassigned or any `EnableXxx`
+  handler is called by nothing.
+* **The add-on's tooltips say what the control gains or costs, in two sentences.** Fifteen rewritten, three
+  added (the `handle` / `face` / `others` toggles had none). One was wrong rather than long: `Aim the sun at the
+  key light` promised a checkbox "beside this" that was removed in 2.31.0.
+
+**Look at**: the Model tab — the new switch sits under the wet and dirt ones. Turn it off, export, and the PMX
+comment should say the outline normals were left out; shade both files and the one without gets a thinner line
+that breaks at hard edges. Then hover anything in the Shading panel: a tooltip is a sentence or two and holds no
+timings, no history and no measurements.
+
 ### The add-on keeps its rigging
 
 The deprecation of the Pumpkin Rig toolchain and the face rig was reverted: that code carries fixes the MMR
@@ -117,6 +136,7 @@ drive every material copy.
 | `verify_hide_ui.py`, `verify_pose_mode.py`, `verify_pose_props.py`, `verify_race_bib.py`, `verify_review_scene.py` | exit 2 — need a model path or a build |
 | `check_cli_parity.py` | pass — 83 flags, 78 with a `-uma*` spelling |
 | `check_comment_style.py` | 13 errors, all in tools written before the rule |
+| `verify_settings_rows.py` | pass — 11 controls assigned, 4 handlers wired, 0 failures; against the pre-wiring scene it reports `Toggle _outlineNormals is not serialised` and `EnableOutlineNormals is called by no control`; `--selftest` 5 cases |
 | add-on, in Blender 5.2 | enables as `2.40.0`, 63 `uma.*` operators register, five panels draw, `Shading + Outlines` on 1038/26 finishes with both pieces shelled - and the same run passes from the **zipped** add-on in an empty Blender profile |
 
 ## Known, and not this build's job
@@ -133,4 +153,8 @@ drive every material copy.
 * **The material sharing is parked** - `Share identical materials` is off by default, so a Shading run keeps one
   material per pmx slot until the feature has been used and reviewed. The gate and the switches ship with it.
 * **Comment style**: the tree predates the rule in `AGENTS.md`; `check_comment_style.py` reports 13 errors in
-  tools written before it. New code has to pass it.
+  viewer tools written before it, and two over-long module-level blocks in the add-on's `Umashader.py`. The five
+  add-on modules this build rewrote are at 0. New code has to pass it.
+* **The add-on's tooltips are dry only where they were rewritten.** `RigifyChains.py` (200 descriptions),
+  `FaceNormals.py` (60), `RigOptions.py` (34), `FaceRig.py` (34), `SkirtMasterPlain.py` (29), `AddonUninstall.py`
+  (18) and `CollapseRig.py` (13) still carry engineering notes, and `Physics.py` has no descriptions at all.
