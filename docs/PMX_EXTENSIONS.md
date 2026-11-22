@@ -58,11 +58,12 @@ either.
 |---|---|---|---|
 | 1 | model `extra morphs:` / `object morphs:`; material `uma1` + shader keys, `morph=`, `blend=multiply`, `scroll=CxR` | ≤ 2.34 | the addon's `MorphDrivers`; the vertex-morph half needs a Blender pass that reads the tokens |
 | 2 | model `texture variants:`; material `wet=`, `dirt=` (both additive) | the build that added `Config.PmxTextureVariants` (off by default) | a version 1 reader ignores them and loses nothing but the variant wiring |
+| 2 | material `zekken=` (additive) | the build that added `--bib-colour`/`--bib-number` | a reader that ignores it gets a race bib with no number on it, which is what the file showed before the token existed |
 
 `uma1` is the per-material marker of the shader-key line. It is written but **read by nothing**, and it is no substitute
 for the line above: one version for the whole format is what a reader can act on.
 
-## The spare UVs, and the outline normal set that is not in them
+## The spare UVs, and where the outline normal set actually lives
 
 The geometry carries three spare UV slots (`extraUV = 3`), written at `ModelExporter.cs:1724-1746`:
 
@@ -77,23 +78,24 @@ Blender's importer turns those into layers named `UV1`, `UV2`, `UV3` (plus `_UV2
 vertex by vertex against the game's own arrays (119 of 120 distinct tuples agree - `GAME_DATA_VS_VIEWER.md` §8 in the
 add-on repository).
 
-**What is missing is the outline normal set.** The game generates its outline by expanding an inverted model along
-normals that have been tuned for that purpose, and parks them in a spare UV of the base mesh so the shading and the
-outline each get the normals they want (Cygames Tech Conference 2021, quoted in the add-on's documentation). The
-game's vertex program feeds a **ninth** texcoord output "which the exporter does not carry into the pmx at all"
-(`FACE_PIXEL_PROGRAM.md`), and both exporters - this fork and upstream `katboi01/UmaViewer`, whose
-`ModelExporter.cs` is identical in this respect (checked 2026-11-16) - stop reading at `mesh.uv3`. So the set is
-simply not in the file, and a reader that scales an inverted hull by `UV3`'s green is scaling by a colour mask whose
-green is bright over only ~24% of the mesh. Measured on a real export: no layer is signed (`UVMap` 0…1,
-`UV1`/`UV2` 18.7% non-zero, `UV3` 22.4%), where a normal set would be centred on 0 and non-zero nearly everywhere.
+**The outline normal set is not in a texcoord at all - it is in the tangent channel.** All 43 `Outline` passes in the
+shader bundle declare `TANGENT0` and never `NORMAL0`, and the dataflow puts `SV_Position` on the tangent in 45/45
+programs and on the normal in 0/45 (`docs/OUTLINES.md:460-469` in the add-on repository). The channel is a second normal
+set rather than a tangent basis: measured per vertex from the game's own vertex buffer, it is unit length and its median
+dot with the normal is 1.000 on `M_Body`, 0.964 on `M_Hair` and 0.848 on `M_Face` (`OUTLINES.md:73-75`).
 
-A `.pmx` supports up to four spare UVs (`ExtraUvNumber`), and the writer already handles the count - but there is
-nothing to write there: **the game's mesh has no channel above `uv3`, and no spare channel holds a normal set.**
-`UMA_MESH_PROBE=1` (`ModelExporter.ProbeMeshChannels`) dumps every channel the exporter reads; on character 1030 all
-five renderers (`M_Body` 7009 vertices, `M_Face`, `M_Hair`, `M_Mayu`, `M_Tail`) report `uv`, `uv2`, `uv3` and
-`uv4`…`uv8` **absent**, with `M_Body`'s `uv2` 0.0% non-zero and `uv3` identically zero. So the outline cannot be fixed
-by carrying data that does not exist, and the earlier line of enquiry that pointed at "the exporter never reads the
-channel" is closed with that measurement rather than left open.
+A pmx has **no tangent stream**, so the only way to carry that set is a spare UV - which is what
+`--outline-normals` does: the set goes into a fourth spare UV (`extraUV = 4`), `UV4` carrying x and y and `_UV4.x`
+carrying z, and the add-on's shell is pushed along it. This section previously concluded that the set "is not in the
+file"; that reading came from looking only at the UV channels, where no Outline pass takes its direction, and it is
+superseded by the two measurements above.
+
+The rest of that reading still holds and is worth keeping: `UMA_MESH_PROBE=1` (`ModelExporter.ProbeMeshChannels`)
+reports `uv`, `uv2` and `uv3` for all five renderers on character 1030 with `uv4`…`uv8` **absent**, so a pmx cannot
+inherit the set from the game's own UV channels - it has to be written from the tangent stream, which is why the flag
+exists. A reader that scales an inverted hull by `UV3`'s green is scaling by a colour mask whose green is bright over
+only ~24% of the mesh, and no layer of an export without the flag is signed (`UVMap` 0…1, `UV1`/`UV2` 18.7% non-zero,
+`UV3` 22.4%), where a normal set would be centred on 0 and non-zero nearly everywhere.
 
 What an export *does* carry, and what a consumer should use, is the width and colour per material: the pmx edge
 (`MMDMaterial.edge_weight`, `edge_size`) and the `outline_width=` / `outline=` tokens in the material comment. On
@@ -143,6 +145,32 @@ when `Config.PmxTextureVariants` is on (it is **off** by default since 3.6-dev.2
 One line, starting with `uma1`, of space separated `key=value` pairs. The shader keys (`toon_step`,
 `face_shadow_alpha`, `mask_r1`, `triple`, …) are documented by the addon's Shading operator; every one of them is a
 value the game sets on that material and an MMD material has no field for.
+
+### Where the material is cut away: `cutoff_type=` and `cutoff=`
+
+Two of those keys answer a question an MMD material has no field for at all - *which texels of this material does the
+game discard, and against what*:
+
+```
+triple=tex_chr1038_26_hair_base cutoff_type=3 cutoff=0.5
+```
+
+| token | meaning |
+|---|---|
+| `triple=` | the `*_base` map's **file name** (the game's `_TripleMaskMap`), which is the map the discard tests |
+| `cutoff_type=` | which test: `3` is that map's blue channel below the threshold, `1` is the diffuse alpha, `0` is none |
+| `cutoff=` | the threshold, the game's `_Cutoff` |
+
+It is not only about the surface. The game's outline is a second pass in the *same* shader and re-runs the same
+`discard`, so anything that builds an outline as separate geometry - the addon's shell - draws straight across the
+hole unless it is cut the same way: the scalloped lace of a dress hem came out filled with the outline's colour,
+and so did a hair ornament. Both tokens are read per material, which is what the export can offer and what the game
+does: measured on Curren Chan 1038 costume 26, the body discards at `0.5`, its `Alpha0`/`Alpha1` sheets at `0.2`, the
+hair at `0.5`, the face says `1` (the diffuse alpha, no base cut) and the tail carries `cutoff=` with no type at all.
+
+Both are written only when the material has the field: a material wearing the viewer's own `Uma/Base` shader has no
+`_CutoffType` (that shader clips the base map at a constant 0.5), so it carries neither token and a reader applies
+that constant. That is deliberate - the tokens describe the material, they do not invent a value for one without any.
 
 When `PmxExtraMorphs` is on, the same line also carries one `morph=` token holding every extra morph that binds this
 material:
@@ -313,6 +341,27 @@ model are one artifact, and they get separated:
 What a reader must do: check that each file it is about to use exists next to the pmx, name each missing one, and
 **degrade** - drop that feature and keep the rest working. Never fail an import over a missing variant map. The data is
 optional by nature, so its absence is a reporting problem, not an error.
+
+## The race bib number
+
+A shared race outfit (`0001_00_01` Race Shorts, `0001_00_02` Race Bloomers, the tracksuits) wears a bib whose
+number the game composites at runtime: the material's albedo is a blank bib plate and the digits are a map of
+their own, `tex_bdy0001_00_num01` … `num17`, drawn over it. A pmx material has one texture slot, so the digits
+cannot be the albedo and the plate would export with nothing on it.
+
+The material comment therefore names the map - additive, like `wet=`/`dirt=`:
+
+```
+zekken=tex_bdy0001_00_num07
+```
+
+Nothing else about the material changes. A reader that wants the bib number loads that file from `Texture2D/`
+and composites it over the albedo itself; one that does not gets the plate alone, which is exactly what the file
+showed before the token existed.
+
+Which bib is in the export is decided at load: the game randomises colour (0-3) and number (1-17) per race, so
+an export pins them (`--bib-colour`, `--bib-number`) or gets a different one every run. See
+[`RACE_COSTUMES.md`](RACE_COSTUMES.md) for what that costs in the file itself.
 
 ## The deploy morphs
 
