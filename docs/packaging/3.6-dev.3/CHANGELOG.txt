@@ -32,5 +32,6 @@ What is new in the add-on (2.39.0)
   state of the outline normal set, and the morph naming scheme.
 * The outline-material duplicate is gone (47 materials became 46 for the same character).
 * Material sharing exists and is OFF by default, pending feedback.
-* The rigging tools are removed: Pumpkin Rig Setup, the face rig controls, the skirt masters,
-  the ear converter. The add-on's docs/ATTIC.md says what went and where it lives.
+* The Pumpkin Rig toolchain is removed: the chain generator, the face rig controls, the skirt
+  masters, the ear converter. The Controller panel stays, with MMR's controller generation and the IK
+  tools. The add-on's docs/ATTIC.md says what went and where it lives.

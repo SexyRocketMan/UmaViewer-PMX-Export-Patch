@@ -48,14 +48,17 @@ is in play.
 **Look at**: `Model info` under the Shading buttons — it should read the export version, the outline normal
 set and the morph naming scheme. A model from an older export shows two warning rows.
 
-### The add-on lost its rigging
+### The add-on lost the Pumpkin Rig toolchain, and kept the controller
 
-Face rig, Pumpkin Rig Setup, the MikuMikuRig pipeline, the skirt masters and the ear converter are removed
-(add-on `docs/ATTIC.md` says what went and how to recover it from `1af203b`). Anything that used them —
+Face rig, Pumpkin Rig Setup, the skirt masters and the ear converter are removed (add-on `docs/ATTIC.md` says
+what went and how to recover it from `1af203b`). The Controller panel stays: MMR's controller generation, Auto
+Twist, Generate IK and Bake FK to IK are their own operators, and only the chain, skirt and collapse rows in
+that panel belonged to the removed toolchain. Anything that used the removed operators —
 `verify_face_rig.py`, the skirt gates, `build_review_scene.py --rig` — is gone from `Tools/`.
 
-**Look at**: the panel is shorter. Shading, outlines, the AOV button, face normals, physics, morphs, actions
-and the Model info box must all still work; the shader control must still drive every material copy.
+**Look at**: the Controller panel is there with four rows and no Pumpkin Rig rows. Shading, outlines, the AOV
+button, face normals, physics, morphs, actions and the Model info box must all still work; the shader control
+must still drive every material copy.
 
 ## How it was built
 

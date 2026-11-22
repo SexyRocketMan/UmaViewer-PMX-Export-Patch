@@ -14,7 +14,7 @@ This build reports itself as "3.6-dev.3". Please quote that number.
 
 This build pairs with the Blender add-on 2.39.0. The add-on changed in this round: the
 outline's depth offset defaults to 0, the outline shell now reaches the face, and the rigging
-tools (Pumpkin Rig Setup, the face rig controls, the skirt masters, the ear converter) are
+toolchain (Pumpkin Rig Setup, the face rig controls, the skirt masters, the ear converter) is
 removed. If you used those, keep your old add-on for them; see the add-on's docs/ATTIC.md.
 
 
