@@ -74732,7 +74732,7 @@ MonoBehaviour:
       - m_Target: {fileID: 548276327}
         m_TargetAssemblyTypeName: UISettingsModel, umamusume
         m_MethodName: EnableOutlineNormals
-        m_Mode: 6
+        m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
           m_ObjectArgumentAssemblyTypeName: 
@@ -74741,7 +74741,7 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
-  m_IsOn: 0
+  m_IsOn: 1
 --- !u!1 &2070214618
 GameObject:
   m_ObjectHideFlags: 0

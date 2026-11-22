@@ -17,8 +17,14 @@ Two checks, both against `Assets/Scenes/Version2.unity`:
    or `Button` on `UISettingsModel` has `{fileID: 0}` in the scene. A `TextMeshProUGUI`
    label is reported but not failed: a label draws nothing the user can operate, and the
    dropdown beside it already shows the mode it would repeat;
-2. **every `EnableXxx(bool)` handler is called** - the method name appears as an
-   `m_MethodName:` in the scene's persistent calls, so a handler cannot outlive its row.
+2. **every `EnableXxx(bool)` handler is called, with the switch's own state** - the method
+   name appears as an `m_MethodName:` in the scene's persistent calls, and its call is
+   `m_Mode: 0` (`PersistentListenerMode.EventDefined`) rather than one of the constant modes.
+   A call registered with a baked argument - `UnityEventTools.AddBoolPersistentListener`
+   writes `m_Mode: 6` and a fixed `m_BoolArgument` - looks wired, is assigned, opens and
+   closes on screen, and calls the handler with the same value every time. That is how the
+   outline-normal row shipped: `EnableOutlineNormals(false)` on every flip, so both positions
+   of the switch wrote the setting off and every export came out without the fourth spare UV.
 
 `--selftest` runs both checks over synthetic scenes whose verdict is known - an all-wired
 one that has to pass, and one tampered each way - so "it passed" and "it crashed" cannot look
@@ -43,6 +49,10 @@ HANDLER = re.compile(r"public\s+void\s+(Enable\w+)\s*\(\s*bool\b")
 GUID = re.compile(r"^guid:\s*([0-9a-f]{32})\s*$", re.M)
 ASSIGNED = re.compile(r"^\s+(_\w+):\s*\{fileID:\s*(-?\d+)\}", re.M)
 METHOD = re.compile(r"m_MethodName:\s*(\w+)")
+#: `m_MethodName` and the `m_Mode` that follows it: `PersistentListenerMode.EventDefined` is 0,
+#: and every other mode supplies a constant instead of the event's own argument.
+CALL = re.compile(r"m_MethodName:\s*(\w+)\s*\n\s*m_Mode:\s*(\d+)")
+EVENT_DEFINED = 0
 DOCUMENT = re.compile(r"^--- !u!\d+ &(-?\d+).*?$", re.M)
 
 
@@ -80,7 +90,9 @@ def run(scene_text, guid, fields, handler_names, label=""):
                  % (label, guid)], notes, (0, 0))
 
     assigned = {name: int(value) for name, value in ASSIGNED.findall(block)}
-    wired = set(METHOD.findall(scene_text))
+    modes = {}
+    for name, mode in CALL.findall(scene_text):
+        modes.setdefault(name, set()).add(int(mode))
 
     rows = 0
     for kind, name in fields:
@@ -96,20 +108,28 @@ def run(scene_text, guid, fields, handler_names, label=""):
             failures.append("%s%s %s has no object assigned (fileID 0): the row is on no panel, "
                             "and its handler silently does nothing" % (label, kind, name))
 
-    called = 0
+    calls = 0
     for name in handler_names:
-        called += 1
-        if name not in wired:
+        seen = modes.get(name)
+        if not seen:
             failures.append("%sthe handler %s is called by no control in the scene: the setting "
                             "is reachable only from the command line" % (label, name))
-    return failures, notes, (rows, called)
+            continue
+        calls += len(seen)
+        constant = sorted(mode for mode in seen if mode != EVENT_DEFINED)
+        if constant:
+            failures.append("%sthe call to %s passes a constant (m_Mode %s, not 0/EventDefined): "
+                            "the row moves on screen and the handler gets the same value either "
+                            "way" % (label, name, ", ".join(str(mode) for mode in constant)))
+    return failures, notes, (rows, calls)
 
 
 def selftest(guid, fields, handler_names):
     """Both checks have to go red on a scene that is broken in each way, and green on a good one."""
-    def scene(rows, methods):
+    def scene(rows, methods, mode=EVENT_DEFINED):
         body = "\n".join("  %s: {fileID: %d}" % (name, value) for name, value in rows)
-        calls = "\n".join("        m_MethodName: %s" % name for name in methods)
+        calls = "\n".join("        m_MethodName: %s\n        m_Mode: %d" % (name, mode)
+                          for name in methods)
         return ("--- !u!1 &1\nGameObject:\n  m_Name: Panel\n"
                 "--- !u!114 &2\nMonoBehaviour:\n"
                 "  m_Script: {fileID: 11500000, guid: %s, type: 3}\n%s\n"
@@ -124,6 +144,7 @@ def selftest(guid, fields, handler_names):
          scene([(name, 0) if name == last_control else (name, 100 + index)
                 for index, (_kind, name) in enumerate(fields)], handler_names), 1),
         ("one handler unwired", scene(good_rows, handler_names[:-1]), 1),
+        ("a call with a constant argument", scene(good_rows, handler_names, mode=6), 1),
         ("the settings object missing", "--- !u!1 &1\nGameObject:\n  m_Name: Panel\n", 1),
     ]
     if first_label:
