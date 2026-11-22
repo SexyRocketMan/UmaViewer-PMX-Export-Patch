@@ -6,16 +6,17 @@ tied to one number. The add-on moved with it: **2.40.0**.
 | | |
 |---|---|
 | file | `BuildDev/AgemaViewer-3.6-dev.3-win64.zip` (47.3 MB) |
-| sha256 | `BED5C5785D25E14979304BC01596A8448E8D416163C8E328488C6159AD9C4B0E` |
+| sha256 | `843AC85B97151072B79F13A4FBC59638818F4BF751966E898D76D48CB7060E4B` |
 | reports as | `AgemaViewer 3.6-dev.3` — in the log, the CLI's `--about`, `Config.json`, exported PMX comments and every saved pose |
-| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `F3D917AB95FC783866A077B39542BFC2605A0DE97CF8445FC24A09768DD54D6C` |
+| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `14D129E6313746B4A7452D5CCED3169097F28F146155047D2609434096ACEFE2` |
 | model info | the panel reports the exporter version, the outline normal set and the morph naming scheme; a model from an older export shows warning rows |
 
 Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them. Both were **rebuilt**
-after the tooltip round and the Model tab's new row, and the viewer once more after that row was moved into place
-(its label short to "Outline normal set"); the hashes above are the ones to quote. No copy of any earlier archive
-(add-on `D397D32D…43653`, viewer `567CC0B8…C7F9`, `0BC37C5C…4290F5207`) was handed out, so neither version number
-moved.
+several times while the Model tab's row was being made to work: after the tooltip round, after the row was moved into
+its column (its label short to "Outline normal set"), and again after the row's call turned out to pass a constant
+instead of the switch's own state. The hashes above are the ones to quote. No copy of any earlier archive (viewer
+`567CC0B8…C7F9`, `0BC37C5C…4290F5207`, `BED5C578…AD9C4B0E`; add-on `D397D32D…43653`, `F3D917AB…DD54D6C`) was handed
+out, so neither version number moved.
 
 Install-tested, both:
 
@@ -93,6 +94,13 @@ set and the morph naming scheme. A model from an older export shows two warning 
   `Assets/Editor/WireOutlineNormalsRow.cs` adds the row by cloning the wet/dirt toggle beside it, and
   `Tools/verify_settings_rows.py` now fails if any control on the Model tab is unassigned or any `EnableXxx`
   handler is called by nothing.
+* **The switch passes its own state.** The cloned row's call was registered as
+  `UnityEventTools.AddBoolPersistentListener`, which bakes the argument (`m_Mode: 6`): the row moved on screen and
+  `EnableOutlineNormals` received the same `false` either way, so every export came out with `extraUV=3` and the
+  setting it saved was off. Reported from the far end — two models exported "with the set on and off", both
+  `extraUV=3` on inspection — and fixed by registering an event-defined call (`m_Mode: 0`, what every other row in
+  the scene uses). The gate now asserts the mode, not just the presence of the call. A viewport where the switch
+  was flipped in an earlier build of this number has `Config.json` saved off and will start with the switch off.
 * **The add-on's tooltips say what the control gains or costs, in two sentences.** Fifteen rewritten, three
   added (the `handle` / `face` / `others` toggles had none). One was wrong rather than long: `Aim the sun at the
   key light` promised a checkbox "beside this" that was removed in 2.31.0.

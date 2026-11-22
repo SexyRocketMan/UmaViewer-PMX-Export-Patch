@@ -43,6 +43,9 @@ Worth trying, in rough order of how much it is new
    export, and the PMX comment should say the outline normals were left out. Turn it back on,
    export again, and shade both files in Blender: the one without should have a thinner line
    that breaks at hard edges.
+   If you flipped this switch in an earlier build of this number, Config.json was saved with
+   the setting off and the switch will start off. Turn it on, then check the export: the PMX
+   should carry four spare UVs, and the add-on's Model info row should read "UV4 present".
 
 
 What is NOT worth reporting

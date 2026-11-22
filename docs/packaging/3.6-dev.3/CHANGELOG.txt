@@ -14,6 +14,10 @@ What is new in the viewer
 * The Model tab has an "Outline normal set" switch. The exporter has read the setting
   from Config.json and from the command line since this number existed, but no control in the
   viewer's UI ever called it, so it could not be turned on or off from inside the program.
+* That switch now passes its own state to the exporter. The row added a step earlier called
+  the handler with a fixed "off" whatever position the switch was in, so it moved on screen
+  while every export in either position came out without the outline normal set - and the
+  setting it wrote was saved, so it stayed off afterwards.
 
 
 What is new in the exporter
