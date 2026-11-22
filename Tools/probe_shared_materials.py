@@ -1,9 +1,14 @@
 """Group a shaded character's slots by what their materials actually *are*, and count what could share one.
 
-    blender --background --factory-startup --python Tools/probe_shared_materials.py -- <model.pmx> [--no-shading]
+    blender --background --factory-startup --python Tools/probe_shared_materials.py -- <model.pmx> [--no-shading] [--no-share]
 
 `probe_material_count.py` answers "how many materials"; this answers the next question, which is the only one that
 decides whether sharing them is worth wiring: **which of them are identical, and how many faces each one covers.**
+
+`--no-share` is not optional in practice any more: the shading run shares identical materials by default now, so a
+shaded file has already lost the duplicates this probe is meant to find, and the clusters come back empty (measured:
+31 materials over 30 slots, "0 could go"). With the switch off it reports the duplicates the sharing pass would merge -
+46 materials over 45 slots as 30 signatures, 15 that could go on Curren Chan 1038/26.
 
 The shading step copies a material per pmx slot - upstream's design - so a character whose slots repeat
 (`mtl_chr_tear000`, `.001`, `.002`, `.003` are the same stock tear sheet four times) ends up with four copies of one
@@ -211,6 +216,12 @@ def main():
     bpy.ops.object.select_all(action='DESELECT')
     body.select_set(True)
     bpy.context.view_layer.objects.active = body
+    # `--no-share` turns the shading run's own sharing pass off, so the duplicates this probe exists to count are still
+    # there when the census is taken - see the module docstring for why that is the only useful default now.
+    props = getattr(bpy.context.scene, "uma_scene", None)
+    if "--no-share" in flags and props is not None and hasattr(props, "share_identical_materials"):
+        props.share_identical_materials = False
+        print("SHARING off for this run (--no-share)")
     print("SHADING %r" % (bpy.ops.uma.apply_shading_with_outlines(),))
     census("after Shading + Outlines", [obj for obj in bpy.data.objects if obj.type == 'MESH'])
     return 0

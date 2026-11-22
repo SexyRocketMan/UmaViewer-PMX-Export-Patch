@@ -31,10 +31,15 @@ import bpy
 RESULT = []
 #: Big enough to see a shifted decal, small enough to render twice in a gate.
 SIZE = 512
-#: A merged pair is the same graph drawn the same way, so the honest expectation is an identical image; the threshold
-#: is above render noise and far below the difference any real change makes (the veil case measured a mean tone move
-#: of 0.21 for a change to the outline alone).
-MAX_MEAN_DIFFERENCE = 0.002
+#: EEVEE renders this scene **bit-deterministically** - measured, the same state rendered twice differs in 0 pixels -
+#: so the honest threshold is none. An earlier version of this gate used a 0.002 mean-absolute-difference limit, and a
+#: real disagreement on 786 pixels (peak 0.098, on the dress sheets) sailed through it at a frame mean of 0.000039: the
+#: statistic said "identical" about a picture that was not. The count of differing pixels is what gets reported now.
+MAX_DIFFERING_PIXELS = 0
+#: The node properties the graph alone is blind to. Kept in step with `NODE_IDENTITY_PROPERTIES` in the add-on; the
+#: audit that added this list found the two identities agreeing 7/7 on pairs that differ only in these.
+NODE_IDENTITY_PROPERTIES = ("operation", "blend_type", "extension", "interpolation", "projection",
+                            "use_transparent_shadow", "use_alpha", "filter_type")
 
 
 def say(line):
@@ -131,14 +136,16 @@ def identity(material):
                 values.append("%.6f" % float(value))
         image = getattr(node, "image", None)
         colours = getattr(image, "colorspace_settings", None) if image is not None else None
+        properties = tuple(str(getattr(node, name, "")) for name in NODE_IDENTITY_PROPERTIES)
         nodes.append((node.bl_idname, bare(node.name), image.name if image is not None else "",
-                      colours.name if colours is not None else "", tuple(values)))
+                      colours.name if colours is not None else "", tuple(values), properties))
     links = sorted((bare(link.from_node.name), link.from_socket.name,
                     bare(link.to_node.name), link.to_socket.name) for link in tree.links)
     return (tuple(sorted(nodes)), tuple(links),
             str(getattr(material, "surface_render_method", "")),
             bool(getattr(material, "use_backface_culling", False)),
-            bool(getattr(material, "show_transparent_back", False))) + axes
+            bool(getattr(material, "show_transparent_back", False)),
+            tuple(round(float(channel), 4) for channel in getattr(material, "diffuse_color", ()))) + axes
 
 
 def face_identities(data):
@@ -155,10 +162,16 @@ def face_identities(data):
 
 
 def predicted_saving(data):
-    """How many materials this gate's own clustering says could go - the number the operator has to hit exactly."""
+    """How many slots this gate's own clustering says could share - the number the operator has to hit exactly.
+
+    Blended materials are excluded, because that is the operator's default: an alpha-blended material is composited in
+    its own pass, so merging two of them changes the picture (measured: 786 pixels). And it counts **slots of one data
+    block**, which is the population the operator works on - an audit caught an earlier version comparing this
+    one-block prediction against the whole file's material count, where only coincidence made 15 equal 15.
+    """
     seen, saving = {}, 0
     for material in data.materials:
-        if material is None:
+        if material is None or is_blended(material):
             continue
         key = identity(material)
         if key in seen:
@@ -166,6 +179,11 @@ def predicted_saving(data):
         else:
             seen[key] = material
     return saving
+
+
+def is_blended(material):
+    """The gate's own read of "composited rather than drawn", kept in step with the add-on's `_is_blended`."""
+    return str(getattr(material, "surface_render_method", "")).upper() in ('BLENDED', 'BLEND', 'HASHED')
 
 
 # --- the two runs ------------------------------------------------------------------------------------------
@@ -184,6 +202,10 @@ def shade(model_path, share, tag):
     props = getattr(scene, "uma_scene", None)
     if props is not None and hasattr(props, SHARE_PROPERTY):
         setattr(props, SHARE_PROPERTY, bool(share))
+    # blended sharing is the *second* switch and stays off here: with it on the two arms are not expected to render the
+    # same picture (measured: 786 pixels on the Curren Chan sheets), which is exactly why it is opt-in
+    if props is not None and hasattr(props, "share_blended_materials"):
+        setattr(props, "share_blended_materials", False)
     meshes = [obj for obj in bpy.data.objects if obj.type == 'MESH']
     body = max(meshes, key=lambda obj: len(obj.data.polygons))
     bpy.ops.object.select_all(action='DESELECT')
@@ -195,7 +217,10 @@ def shade(model_path, share, tag):
               "slots": len(body.data.materials),
               "saving_predicted": predicted_saving(body.data),
               "faces": face_identities(body.data),
-              "shell_faces": count_shell_faces(body)}
+              "shell_faces": count_shell_faces(body),
+              "shell_targets": shell_targets(body),
+              "out_of_range": out_of_range(body),
+              "names": sorted(material.name for material in bpy.data.materials)}
     say("%s: %d material(s), %d slot(s) on the body, %d face(s), %d face(s) cut into the shell"
         % (tag, report["materials"], report["slots"], len(report["faces"]), report["shell_faces"]))
     # A second run over the same character: sharing must be idempotent, because a merged slot list is the state a
@@ -205,10 +230,76 @@ def shade(model_path, share, tag):
     report["second"] = {"result": again, "materials": len(bpy.data.materials),
                         "slots": len(body.data.materials),
                         "faces": face_identities(body.data),
-                        "shell_faces": count_shell_faces(body)}
+                        "shell_faces": count_shell_faces(body),
+                        "shell_targets": shell_targets(body),
+                        "out_of_range": out_of_range(body),
+                        "names": sorted(material.name for material in bpy.data.materials)}
     say("%s: a second run -> %d material(s), %d slot(s), %d face(s) cut"
         % (tag, report["second"]["materials"], report["second"]["slots"], report["second"]["shell_faces"]))
     return report
+
+
+def reshade_only(report):
+    """Press **Shading alone** over the shell this run just built, with the switch flipped. Returns a report.
+
+    This is the upgrade path a user actually takes - a file shaded by an earlier build (or with the switch off), then
+    `Shading` run again with sharing on - and it is the path on which the stale-index failure lives, because `Shading`
+    pops material slots and never rewrites the shell's attribute. The one-click operator hides it by rebuilding the
+    shell afterwards, which is why this arm exists separately.
+    """
+    scene = bpy.context.scene
+    props = getattr(scene, "uma_scene", None)
+    if props is not None and hasattr(props, SHARE_PROPERTY):
+        setattr(props, SHARE_PROPERTY, not getattr(props, SHARE_PROPERTY))
+    body = report["body"]
+    # The operator's poll wants **exactly one selected mesh**, and the run before this one left the face piece
+    # selected (the same trap `FaceNormals.split_face_into_object` documents: a run that ends with two selected leaves
+    # the panel's next operator refusing to run). Selecting the body is part of taking the upgrade path by hand.
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    result = bpy.ops.uma.apply_shader()
+    return {"result": result, "materials": len(bpy.data.materials), "slots": len(body.data.materials),
+            "shell_targets": shell_targets(body), "out_of_range": out_of_range(body),
+            "shell_faces": count_shell_faces(body)}
+
+
+def shell_targets(obj):
+    """Per face, the **material** its `uma_shell_slot` points at - the cut itself, not just how many faces have one.
+
+    `count_shell_faces` counts `>= 0`, which cannot tell a mask swap from an intact cut: an audit merged all four
+    per-mask copies into one and that count stayed at 24,873 while every cut was wrong. This reads through the index
+    to the material's identity, so a face whose cut moved to another mask shows up.
+    """
+    mesh = obj.data
+    attribute = mesh.attributes.get("uma_shell_slot")
+    if attribute is None:
+        return []
+    identities = {}
+
+    def identity_at(index):
+        if index < 0:
+            return "<no shell>"
+        if index not in identities:
+            material = mesh.materials[index] if index < len(mesh.materials) else None
+            identities[index] = "<out of range>" if material is None else identity(material)
+        return identities[index]
+
+    if len(attribute.data) == len(mesh.polygons):
+        return [identity_at(entry.value) for entry in attribute.data]
+    if len(attribute.data) == len(mesh.loops):
+        return [identity_at(next((attribute.data[i].value for i in polygon.loop_indices
+                                 if attribute.data[i].value >= 0), -1))
+                for polygon in mesh.polygons]
+    return []
+
+
+def out_of_range(obj):
+    """How many `uma_shell_slot` values point past the end of the slot list - the stale-index failure, counted."""
+    attribute = obj.data.attributes.get("uma_shell_slot")
+    if attribute is None:
+        return 0
+    return sum(1 for entry in attribute.data if entry.value >= len(obj.data.materials))
 
 
 def count_shell_faces(obj):
@@ -372,19 +463,20 @@ def main():
             off = shade(model, share=False, tag="switch OFF")
             directory = os.path.dirname(os.path.abspath(model))
             shot_off = render_to(os.path.join(directory, "uma_shared_off.png"), off["body"])
+            # the upgrade path, taken from the state just built: flip the switch and press Shading alone
+            upgrade = reshade_only(off)
+            say("upgrade path (Shading alone, switch flipped): %d slot(s), %d face(s) cut, %d value(s) past the slot "
+                "list" % (upgrade["slots"], upgrade["shell_faces"], upgrade["out_of_range"]))
             on = shade(model, share=True, tag="switch ON")
             shot_on = render_to(os.path.join(directory, "uma_shared_on.png"), on["body"])
             checks.append(("the switch ON removes materials", on["materials"] < off["materials"],
-                           "%d -> %d material(s)" % (off["materials"], on["materials"])))
-            # The heart of it: the operator may not save more than this gate can prove is identical, and should not
-            # save less.
-            checks.append(("it removes exactly the materials this gate's own clustering calls identical",
-                           off["materials"] - on["materials"] == off["saving_predicted"],
-                           "removed %d, predicted %d" % (off["materials"] - on["materials"],
-                                                         off["saving_predicted"])))
-            checks.append(("the slot list shrinks by the same amount",
+                           "%d -> %d material(s) in the file" % (off["materials"], on["materials"])))
+            # The heart of it: the operator may not merge more than this gate can prove is identical, and should not
+            # merge less. Compared on the **body's slot list**, which is the population the prediction is over.
+            checks.append(("it merges exactly the slots this gate's own clustering calls identical",
                            off["slots"] - on["slots"] == off["saving_predicted"],
-                           "%d -> %d slot(s)" % (off["slots"], on["slots"])))
+                           "merged %d, predicted %d (%d -> %d slot(s))"
+                           % (off["slots"] - on["slots"], off["saving_predicted"], off["slots"], on["slots"])))
             same = (len(off["faces"]) == len(on["faces"])
                     and all(left == right for left, right in zip(off["faces"], on["faces"])))
             differing = sum(1 for left, right in zip(off["faces"], on["faces"]) if left != right)
@@ -393,6 +485,23 @@ def main():
             checks.append(("the shell cuts the same faces",
                            off["shell_faces"] == on["shell_faces"] and off["shell_faces"] > 0,
                            "%d against %d" % (off["shell_faces"], on["shell_faces"])))
+            # the mask itself, per face - a count cannot see one mask swapped for another
+            same_masks = (off["shell_targets"] == on["shell_targets"])
+            moved_masks = sum(1 for left, right in zip(off["shell_targets"], on["shell_targets"]) if left != right)
+            checks.append(("... on the same mask, face for face", same_masks,
+                           "%d of %d face(s) changed which shell material they wear"
+                           % (moved_masks, len(off["shell_targets"]))))
+            # the upgrade path: a `Shading`-only run over a shell that already exists must leave the cut resolvable
+            checks.append(("a Shading-only run over an existing shell keeps every slot index valid",
+                           upgrade["out_of_range"] == 0,
+                           "%d of %d value(s) point past a %d-slot list"
+                           % (upgrade["out_of_range"],
+                              len(off["shell_targets"]), upgrade["slots"])))
+            kept_masks = sum(1 for left, right in zip(off["shell_targets"], upgrade["shell_targets"])
+                             if left == right)
+            checks.append(("... and every face still wears the same shell material",
+                           off["shell_targets"] == upgrade["shell_targets"],
+                           "%d of %d face(s) kept theirs" % (kept_masks, len(off["shell_targets"]))))
             stable = (on["second"]["materials"] == on["materials"]
                       and on["second"]["slots"] == on["slots"]
                       and on["second"]["shell_faces"] == on["shell_faces"]
@@ -407,14 +516,28 @@ def main():
                            "%d -> %d material(s), %d -> %d slot(s)"
                            % (off["materials"], off["second"]["materials"],
                               off["slots"], off["second"]["slots"])))
+            # names are what a user navigates by, and the pass is upstream of the `[stock]` naming: a decal must still
+            # read `[decal]` after a re-run, and the shell's own material must not collect a `[stock]` bracket
+            lost_decals = [name for name in on["names"] if name.endswith(" [decal]")]
+            decals_second = [name for name in on["second"]["names"] if name.endswith(" [decal]")]
+            shell_stock = [name for name in on["second"]["names"]
+                           if name.startswith("Uma Outline Material") and name.endswith("[stock]")]
+            checks.append(("a re-run keeps every decal labelled and the shell's material unbracketed",
+                           len(lost_decals) == len(decals_second) and not shell_stock,
+                           "%d [decal] -> %d, and %s"
+                           % (len(lost_decals), len(decals_second),
+                              "the shell material became %s" % shell_stock if shell_stock else "no shell [stock]")))
             import numpy as np
             left, right = pixels(shot_off), pixels(shot_on)
             if left.shape != right.shape:
                 checks.append(("the two runs render the same picture", False, "different image sizes"))
             else:
-                difference = float(np.abs(left - right).mean())
-                checks.append(("the two runs render the same picture", difference < MAX_MEAN_DIFFERENCE,
-                               "mean absolute difference %.6f (limit %.3f)" % (difference, MAX_MEAN_DIFFERENCE)))
+                delta = np.abs(left - right)
+                differing_pixels = int((delta.max(axis=1) > 0).sum())
+                checks.append(("the two runs render the same picture",
+                               differing_pixels <= MAX_DIFFERING_PIXELS,
+                               "%d of %d pixel(s) differ, worst channel delta %.4f (limit %d pixel)"
+                               % (differing_pixels, delta.shape[0], float(delta.max()), MAX_DIFFERING_PIXELS)))
                 say("SHOTS %r %r" % (shot_off, shot_on))
 
     for name, passed, detail in checks:
