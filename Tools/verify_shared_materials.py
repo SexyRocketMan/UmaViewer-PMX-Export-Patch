@@ -68,10 +68,8 @@ def reset_scene():
     """An empty file **with the add-ons back on**.
 
     `bpy.ops.wm.read_factory_settings` drops every add-on, so a reset after `load_addons()` leaves `mmd_material`
-    missing on every material and `mmd_tools.import_model` unregistered - the first version of this gate reset the file
-    inside its selftest and its cutout-token check failed for that reason alone (measured: `hasattr(material,
-    'mmd_material')` is False after a reset). Resetting *between* two enables is the other half of the same trap: the
-    importer then reads a stale file (`File signature is invalid: b'REND'`), so the order here is reset, then enable.
+    missing on every material and `mmd_tools.import_model` unregistered. Resetting *between* two enables leaves the
+    importer reading a stale file (`File signature is invalid: b'REND'`), so the order here is reset, then enable.
     """
     import addon_utils
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -87,10 +85,9 @@ def reset_scene():
 def bracket_of(name):
     """The whole `[...]` a copy's name ends in - for a shell copy that is its **mask**, and masks do not merge.
 
-    The first version of this gate compared only the prefix, so all four cutout copies (`... [bdy1038_26]`,
-    `... [bdy1038_26 <0.20]`, `... [chr1038_26_hair]`, `... [tail0001_00_0000]`) came out identical and the gate
-    predicted 19 where the operator removed 15. The operator was right: each copy carries its own mask, and merging them
-    would collapse the per-material cut the whole outline depends on.
+    Comparing the prefix alone makes all four cutout copies (`... [bdy1038_26]`, `... [bdy1038_26 <0.20]`,
+    `... [chr1038_26_hair]`, `... [tail0001_00_0000]`) look identical. The operator is right: each copy carries its
+    own mask, and merging them would collapse the per-material cut the whole outline depends on.
     """
     if " [" in name and name.rstrip().endswith("]"):
         return name.rstrip()[:-1].rsplit(" [", 1)[1]
@@ -166,8 +163,8 @@ def predicted_saving(data):
 
     Blended materials are excluded, because that is the operator's default: an alpha-blended material is composited in
     its own pass, so merging two of them changes the picture (measured: 786 pixels). And it counts **slots of one data
-    block**, which is the population the operator works on - an audit caught an earlier version comparing this
-    one-block prediction against the whole file's material count, where only coincidence made 15 equal 15.
+    block**, which is the population the operator works on; comparing a one-block prediction with the whole
+    file's material count only agrees by coincidence.
     """
     seen, saving = {}, 0
     for material in data.materials:
@@ -267,9 +264,9 @@ def reshade_only(report):
 def shell_targets(obj):
     """Per face, the **material** its `uma_shell_slot` points at - the cut itself, not just how many faces have one.
 
-    `count_shell_faces` counts `>= 0`, which cannot tell a mask swap from an intact cut: an audit merged all four
-    per-mask copies into one and that count stayed at 24,873 while every cut was wrong. This reads through the index
-    to the material's identity, so a face whose cut moved to another mask shows up.
+    `count_shell_faces` counts `>= 0`, which cannot tell a mask swap from an intact cut: merging all four per-mask
+    copies into one leaves that count at 24,873 while every cut is wrong. This reads through the index to the
+    material's identity, so a face whose cut moved to another mask shows up.
     """
     mesh = obj.data
     attribute = mesh.attributes.get("uma_shell_slot")
@@ -305,10 +302,9 @@ def out_of_range(obj):
 def count_shell_faces(obj):
     """Faces the cutout marked for the shell (a `uma_shell_slot` value >= 0), whatever domain the attribute is on.
 
-    The domain is **read off the attribute**, not assumed: the first version of this indexed `loop_indices` into an
-    attribute that is on the *face* domain - 28,391 values against 85,173 loops - and died with `index 28391 out of
-    range` before a single check had run. An unknown domain returns -1, which fails the check that compares it rather
-    than quietly reading as zero.
+    The domain is **read off the attribute**, not assumed: indexing `loop_indices` into a face-domain attribute
+    (28,391 values against 85,173 loops) raises `index 28391 out of range`. An unknown domain returns -1, which
+    fails the check that compares it rather than quietly reading as zero.
     """
     mesh = obj.data
     attribute = mesh.attributes.get("uma_shell_slot")
