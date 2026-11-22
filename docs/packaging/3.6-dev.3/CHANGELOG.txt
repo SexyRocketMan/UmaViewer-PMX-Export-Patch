@@ -11,7 +11,7 @@ exported PMX and in every pose file it saves. Please quote that number in a repo
 
 What is new in the viewer
 -------------------------
-* The Model tab has an "Outline normal set (UV4)" switch. The exporter has read the setting
+* The Model tab has an "Outline normal set" switch. The exporter has read the setting
   from Config.json and from the command line since this number existed, but no control in the
   viewer's UI ever called it, so it could not be turned on or off from inside the program.
 

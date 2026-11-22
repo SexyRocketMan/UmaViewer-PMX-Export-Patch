@@ -39,7 +39,7 @@ Worth trying, in rough order of how much it is new
    Then the per-character override on a root empty.
 8. The Morphs panel: pick a family from the dropdown and only that family's sliders should
    appear. All lists everything, grouped by family.
-9. The Model tab: "Outline normal set (UV4)" sits under the wet and dirt switches. Turn it off,
+9. The Model tab: "Outline normal set" sits under the wet and dirt switches. Turn it off,
    export, and the PMX comment should say the outline normals were left out. Turn it back on,
    export again, and shade both files in Blender: the one without should have a thinner line
    that breaks at hard edges.

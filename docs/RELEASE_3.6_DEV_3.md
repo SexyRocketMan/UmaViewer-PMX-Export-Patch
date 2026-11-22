@@ -6,14 +6,16 @@ tied to one number. The add-on moved with it: **2.40.0**.
 | | |
 |---|---|
 | file | `BuildDev/AgemaViewer-3.6-dev.3-win64.zip` (47.3 MB) |
-| sha256 | `0BC37C5C6F0A57F53925DEF30F369388B88950D3F555BDD9AFD46474290F5207` |
+| sha256 | `BED5C5785D25E14979304BC01596A8448E8D416163C8E328488C6159AD9C4B0E` |
 | reports as | `AgemaViewer 3.6-dev.3` — in the log, the CLI's `--about`, `Config.json`, exported PMX comments and every saved pose |
 | add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `F3D917AB95FC783866A077B39542BFC2605A0DE97CF8445FC24A09768DD54D6C` |
 | model info | the panel reports the exporter version, the outline normal set and the morph naming scheme; a model from an older export shows warning rows |
 
 Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them. Both were **rebuilt**
-after the tooltip round and the Model tab's new row; the hashes above are the ones to quote. No copy of either earlier
-archive (add-on `D397D32D…43653`, viewer `567CC0B8…C7F9`) was handed out, so neither version number moved.
+after the tooltip round and the Model tab's new row, and the viewer once more after that row was moved into place
+(its label short to "Outline normal set"); the hashes above are the ones to quote. No copy of any earlier archive
+(add-on `D397D32D…43653`, viewer `567CC0B8…C7F9`, `0BC37C5C…4290F5207`) was handed out, so neither version number
+moved.
 
 Install-tested, both:
 
@@ -85,7 +87,7 @@ set and the morph naming scheme. A model from an older export shows two warning 
 
 ### The viewer's Model tab, and the tooltips
 
-* **The Model tab has an "Outline normal set (UV4)" switch.** `UISettingsModel._outlineNormals` and
+* **The Model tab has an "Outline normal set" switch.** `UISettingsModel._outlineNormals` and
   `EnableOutlineNormals` have existed since this number, and the read-back is guarded, so with no control in
   `Version2.unity` the setting was a silent no-op: the exporter honoured it, the UI never offered it.
   `Assets/Editor/WireOutlineNormalsRow.cs` adds the row by cloning the wet/dirt toggle beside it, and

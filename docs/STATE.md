@@ -36,7 +36,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | Model info panel | works; 0.017 ms per redraw, three rows | add-on `operators/ModelInfo.py` |
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
-| the Model tab's **Outline normal set (UV4)** row | works; 11 controls assigned, 4 handlers wired | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
+| the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 handlers wired | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
 | tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |
 
