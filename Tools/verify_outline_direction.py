@@ -282,19 +282,25 @@ def main():
         checks.append(("with the set, the shell follows it", False, "geometry changed shape"))
     else:
         # the *offset itself*, not the difference from the shipped one: with the switch on the shell sits at
-        # `exported x width x Thickness`, so the whole displacement has to point along the set, and its length has
-        # to be that product - 1.0 width x the group's own 0.35 Thickness x OUTLINE_OFFSET_SCALE
+        # `exported x width x Thickness`, so the whole displacement has to point along the set and its length has to be
+        # that product. The thickness is read off the group the run produced, so changing the shipped default cannot
+        # leave this check red for the wrong reason; the product is still asserted, so dropping a factor is still caught.
         positions = np.array([tuple(vertex.co) for vertex in obj.data.vertices])
         cosine, share = cosine_to_exported(positions, moved_after)
         together = coherence(moved_after)
-        expected = 1.0 * 0.35 * shading.OUTLINE_OFFSET_SCALE
+        thickness = 0.35
+        for item in getattr(getattr(copy, "interface", None), "items_tree", []):
+            if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name == "Thickness":
+                thickness = float(item.default_value)
+                break
+        expected = 1.0 * thickness * shading.OUTLINE_OFFSET_SCALE
         longest = float(np.linalg.norm(moved_after, axis=1).max()) if len(moved_after) else 0.0
         checks.append(("with the set, the shell expands along it, not as one translation",
                        line is not None and share > 0.01 and cosine > 0.95 and together < 0.5
                        and abs(longest - expected) < 1e-4,
                        "%.1f%% of vertices move, mean cosine to the exported set %.3f, coherence %.3f "
-                       "(1.0 would be a shadow), longest offset %.5f against %.5f (%s)"
-                       % (100.0 * share, cosine, together, longest, expected, line or "no report")))
+                       "(1.0 would be a shadow), longest offset %.5f against %.5f (thickness %.2f; %s)"
+                       % (100.0 * share, cosine, together, longest, expected, thickness, line or "no report")))
     # 4: the switch hands the shell back to the library's own normals, in the same file
     switched_off = shading.switch_on(modifier, copy, shading.OUTLINE_SWITCH, False)
     switched_back = shell_displacement(obj)
