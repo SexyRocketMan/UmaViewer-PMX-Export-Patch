@@ -1,3 +1,6 @@
+> **Superseded.** This is the handoff written at the end of the 3.6-dev.2 session. For the current state of both
+> repositories, the shipped builds and what is open, read [`STATE.md`](STATE.md); `docs/archive/` holds the older
+> handoffs.
 # Handoff: outline materials, the AOV, and the material count
 
 Written at the end of the session that made the shell cut per material, excluded blended materials from it, narrowed

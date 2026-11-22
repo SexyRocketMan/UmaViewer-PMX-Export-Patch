@@ -48,6 +48,11 @@ detail, and that document is the one to trust.
 - Subjects read `<area>: <what changed, and why>` — `pose mode: the switch hands back the settings it
   borrowed`. The body explains the mechanism and carries the measurement.
 - One topic per document in `docs/`, and a fix lands with its `REGRESSIONS.md` row in the same commit.
+- **Stage explicit paths.** `git checkout <ref> -- <path>` and `git rm` stage by themselves, so a following
+  `git commit` carries them into whatever topic comes next — that has put a feature removal into an unrelated
+  commit twice. `git add` the files this topic changed and nothing else.
+- **`docs/STATE.md` is the current-state page**: the two repositories, the shipped artifacts, what works and
+  what is open. Update it with each build; handoffs belong in `docs/archive/`.
 
 ## What a comment is for
 

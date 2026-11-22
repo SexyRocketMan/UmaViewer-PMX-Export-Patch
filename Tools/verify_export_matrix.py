@@ -67,6 +67,14 @@ def report_one(path):
     block.append("  imported: %d mesh(es), %d material(s), %d morph(s), metadata tokens: %s"
                  % (len(meshes), count_materials(), len(keys.key_blocks) - 1 if keys else 0,
                     "yes" if ("export settings:" in tokens or "object morphs:" in tokens) else "no (legacy)"))
+    # the three facts the add-on's Model info panel reads, so the matrix says *which* exporter made the file and
+    # whether it can carry the outline normal set - the two things an "older export" differs by
+    from bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators import ModelInfo
+    version, metadata, naming = ModelInfo.export_version(roots[0] if roots else None)
+    block.append("  export: %s, metadata %s, morph names %s"
+                 % (version or "no version line", metadata or "-", naming or "-"))
+    block.append("  outline normal set: %s" % (
+        "present" if ModelInfo.OUTLINE_NORMAL_LAYER in [layer.name for layer in mesh.data.uv_layers] else "absent"))
 
     scene = bpy.context.scene
     scene.uma_scene.shader = shader_id
