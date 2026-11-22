@@ -24,6 +24,7 @@ TARGETS = [value for value in argv if not value.startswith("--")]
 TOKENS = ("cutoff_type=", "cutoff=", "triple=", "scroll=", "blend=")
 _VERSION_LINE = re.compile(r"UmaViewer\s+([^\s,]+)", re.IGNORECASE)
 _METADATA_LINE = re.compile(r"metadata format:\s*(\d+)", re.IGNORECASE)
+_MORPH_NAMES_LINE = re.compile(r"morph_names\s*=\s*([a-z_]+)", re.IGNORECASE)
 LAYER = "UV4"
 
 
@@ -75,9 +76,10 @@ def describe(body, root):
         if any(token in comment for token in TOKENS):
             tokens += 1
     layers = [layer.name for layer in body.data.uv_layers]
+    morph = _MORPH_NAMES_LINE.search(text)
     return [("version", version.group(1) if version else "-"),
             ("metadata", metadata.group(1) if metadata else "-"),
-            ("verbose", "yes" if version is None else "no"),
+            ("morphs", morph.group(1) if morph else "-"),
             ("uv4", "yes" if LAYER in layers else "NO"),
             ("uvs", str(len(layers))),
             ("materials", str(len(body.data.materials))),
