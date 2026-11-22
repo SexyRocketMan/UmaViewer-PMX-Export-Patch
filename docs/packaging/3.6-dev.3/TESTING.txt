@@ -1,0 +1,50 @@
+AgemaViewer 3.6-dev.3 - what to test
+====================================
+
+Unzip into a NEW folder, or delete the old AgemaViewer.exe and AgemaViewer_Data first.
+Extracting over an old install leaves two viewers side by side and it is not obvious which
+one you started.
+
+Then run AgemaViewer.exe. There is no installer and nothing to configure: Config.json is
+created next to the exe on first start, and the viewer finds the game data on its own in the
+usual places. If it does not, set it once in Settings -> Other -> Change DataPath. Close the
+previous viewer before starting this one.
+
+This build reports itself as "3.6-dev.3". Please quote that number.
+
+This build pairs with the Blender add-on 2.39.0. The add-on changed in this round: the
+outline's depth offset defaults to 0, the outline shell now reaches the face, and the rigging
+tools (Pumpkin Rig Setup, the face rig controls, the skirt masters, the ear converter) are
+removed. If you used those, keep your old add-on for them; see the add-on's docs/ATTIC.md.
+
+
+Worth trying, in rough order of how much it is new
+--------------------------------------------------
+1. Export a character with the defaults and shade it in Blender with 2.39.0 (Shading +
+   Outlines). Look at the jaw and chin: the face has an outline now. Then look at the hair
+   silhouette - it should be one continuous line with no gaps at the eaves of the head.
+2. The same character with the outline's Depth Offset set back to 1.0: the line should get
+   worse (it slides along the view ray instead of along the normals). That is the setting
+   this build changes the default of.
+3. An export made before this round (anything from 2.1.x or an early 3.6 dev build). Shade
+   it. The bluish "Model info" box under the Shading buttons should say which exporter made
+   it and warn that UV4 is missing - and the outline should still be there, just thinner.
+4. Character 1038 (Curren Chan), costume 26 - the lace veil. The outline no longer fills it.
+   The surface still reads lighter in Blender than in the viewer; that is known.
+5. Rice Shower (1030). Her outline is thin - her file predates the outline normal set. Re-
+   export her and it should be as good as anyone else's.
+6. Shade the same character twice in a row. Nothing should rename itself, no material should
+   acquire a "[stock]" suffix, and the second run should take the same time and produce the
+   same result.
+7. The shader control: move a value on the sun empty and check every material copy follows.
+   Then the per-character override on a root empty.
+
+
+What is NOT worth reporting
+---------------------------
+- The face reading lighter in Blender than in the viewer on the _Alpha parts. Known, open.
+- A thin or broken outline on a model exported without --outline-normals. Expected: the
+  panel says so, and the fix is a re-export.
+- Materials being duplicated one-per-slot. That is the shipped behaviour; the sharing option
+  exists but is off by default until it has been used.
+- Anything about the rigging tools: they are not in this add-on any more.
