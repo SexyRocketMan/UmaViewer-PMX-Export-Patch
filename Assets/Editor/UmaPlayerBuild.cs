@@ -15,10 +15,10 @@ public static class UmaPlayerBuild
 {
     // BuildDev/ is already ignored by git: a build is 124 MB and does not belong in the repository
     private const string OutputDir = "BuildDev/uma-cli";
-    private const string Executable = "UmaViewer.exe";
+    private const string Executable = "AgemaViewer.exe";
 
     /// <summary>
-    /// Builds the player to `BuildDev/uma-cli/UmaViewer.exe`. Run it with:
+    /// Builds the player to `BuildDev/uma-cli/AgemaViewer.exe`. Run it with:
     /// `Unity.exe -batchmode -projectPath . -executeMethod UmaPlayerBuild.BuildWindows -logFile build.log`
     /// </summary>
     public static void BuildWindows()

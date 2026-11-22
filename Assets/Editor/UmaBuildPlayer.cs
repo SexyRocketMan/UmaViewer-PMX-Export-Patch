@@ -16,7 +16,8 @@ using UnityEngine;
 ///       -umaBuildOut &lt;dir&gt; -logFile &lt;log&gt;
 ///
 /// `-umaBuildOut` defaults to &lt;project&gt;/Build/StandaloneWindows64 and the executable is named
-/// `UmaViewer.exe`. The scenes are the enabled ones in EditorBuildSettings (Version2.unity boots the
+/// `AgemaViewer.exe` (the product name; the exe name is what Unity derives the `_Data` folder from, so the
+/// two are chosen together here). The scenes are the enabled ones in EditorBuildSettings (Version2.unity boots the
 /// viewer, LiveScene.unity is the live show scene), which is what the CI workflow's unity-builder does with
 /// its defaults.
 ///
@@ -59,7 +60,7 @@ public static class UmaBuildPlayer
         var options = new BuildPlayerOptions
         {
             scenes = scenes,
-            locationPathName = Path.Combine(outDir, "UmaViewer.exe"),
+            locationPathName = Path.Combine(outDir, "AgemaViewer.exe"),
             target = BuildTarget.StandaloneWindows64,
             targetGroup = BuildTargetGroup.Standalone,
             options = BuildOptions.None
