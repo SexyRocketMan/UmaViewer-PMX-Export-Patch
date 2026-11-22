@@ -1,14 +1,14 @@
 # AgemaViewer 3.6-dev.3 — outlines, materials, and an add-on that pairs with it
 
 Not a release. A development build carrying the outline and material work, built so testers' reports can be
-tied to one number. The add-on moved with it: **2.39.0**.
+tied to one number. The add-on moved with it: **2.40.0**.
 
 | | |
 |---|---|
 | file | `BuildDev/AgemaViewer-3.6-dev.3-win64.zip` (47.3 MB) |
-| sha256 | `227FC958D3A986C132E1B5E812AAEBA87B0688B8C8031D911F372C02A43BA6A8` |
+| sha256 | `567CC0B8E7B85B84F6BEB07F39568B6D999645E350436BB7632E2C08FAF1C7F9` |
 | reports as | `AgemaViewer 3.6-dev.3` — in the log, the CLI's `--about`, `Config.json`, exported PMX comments and every saved pose |
-| add-on | `BuildDev/uma_addon-2.39.0.zip` (6.4 MB), sha256 `2C8F4C277E4D8AA9EF5E0F07E510E221498ED522CDC05975EDDD6A3720D95BDC` |
+| add-on | `BuildDev/uma_addon-2.40.0.zip` (6.7 MB), sha256 `6E7051270082F7207E45324FBEFB4DDFE22F28CBDA11514523CFD4A70EBCC665` |
 | model info | the panel reports the exporter version, the outline normal set and the morph naming scheme; a model from an older export shows warning rows |
 
 Both archives live in `BuildDev/`, which is git-ignored — the commands below reproduce them.
@@ -21,7 +21,7 @@ Install-tested, both:
   format: 2`.
 * **add-on** — extracted into an **empty Blender profile** (`BLENDER_USER_RESOURCES` pointed at a fresh folder,
   with only the mmd_tools repository beside it): `blender --command extension validate` parses the manifest, the
-  add-on enables as `bl_ext.user_default.uma_addon` reporting **2.39.0**, 63 `uma.*` operators register, and
+  add-on enables as `bl_ext.user_default.uma_addon` reporting **2.40.0**, 63 `uma.*` operators register, and
   `Shading + Outlines` on 1038/26 finishes with 46 materials, the shell on both pieces, and the Model info rows
   reading `Umaviewer / Outline normals / Morph names`.
 
@@ -72,7 +72,13 @@ is in play.
   0 of 28,391 faces changing material and 0 of 262,144 pixels differing); `... including blended ones` saves
   more and is *not* pixel-identical, by 786 pixels.
 
-**Look at**: `Model info` under the Shading buttons — it should read the export version, the outline normal
+* **The Morphs panel lists one morph family at a time** (add-on 2.40.0): a dropdown of Eye, Mouth, Brow, Ear, Manga,
+  Tear, Cheek or All, and only that family's sliders below it. A family is the text before a morph's first
+  underscore, which holds across all three naming schemes; the fixed deploy-key list is gone and those keys are
+  reached through their own families. Measured on 1001: 207 keys, Eye 58, Mouth 56, Brow 48, Ear 32, Manga 8,
+  Tear 4, Cheek 1.
+
+**Look at**: the Morphs panel - pick a family and only its sliders appear. And `Model info` under the Shading buttons — it should read the export version, the outline normal
 set and the morph naming scheme. A model from an older export shows two warning rows.
 
 ### The add-on keeps its rigging
@@ -111,7 +117,7 @@ drive every material copy.
 | `verify_hide_ui.py`, `verify_pose_mode.py`, `verify_pose_props.py`, `verify_race_bib.py`, `verify_review_scene.py` | exit 2 — need a model path or a build |
 | `check_cli_parity.py` | pass — 83 flags, 78 with a `-uma*` spelling |
 | `check_comment_style.py` | 13 errors, all in tools written before the rule |
-| add-on, in Blender 5.2 | enables as `2.39.0`, 63 `uma.*` operators register, five panels draw, `Shading + Outlines` on 1038/26 finishes with both pieces shelled - and the same run passes from the **zipped** add-on in an empty Blender profile |
+| add-on, in Blender 5.2 | enables as `2.40.0`, 63 `uma.*` operators register, five panels draw, `Shading + Outlines` on 1038/26 finishes with both pieces shelled - and the same run passes from the **zipped** add-on in an empty Blender profile |
 
 ## Known, and not this build's job
 

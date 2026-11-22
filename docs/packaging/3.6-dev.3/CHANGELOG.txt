@@ -2,7 +2,7 @@ AgemaViewer 3.6-dev.3 - development build, 22 November 2026
 ==========================================================
 
 This is a TEST BUILD, not a release. It exists so that reports about the outline and material
-work can be tied to one number, and so the add-on that pairs with it (2.39.0) can be tried
+work can be tied to one number, and so the add-on that pairs with it (2.40.0) can be tried
 against real models.
 
 The build calls itself "3.6-dev.3" - in Settings, in the log, in the model comment of every
@@ -22,7 +22,7 @@ What is new in the exporter
   every export went.
 
 
-What is new in the add-on (2.39.0)
+What is new in the add-on (2.40.0)
 ----------------------------------
 * The outline's Depth Offset defaults to 0. It scales the library's view-ray term, which is
   most of the shell's movement and nothing to do with the outline's direction.
@@ -33,3 +33,7 @@ What is new in the add-on (2.39.0)
 * The outline-material duplicate is gone (47 materials became 46 for the same character).
 * Material sharing exists and is OFF by default, pending feedback.
 
+
+* The Morphs panel lists one morph family at a time, behind a dropdown (Eye, Mouth, Brow, Ear,
+  Manga, Tear, Cheek, or All); the fixed deploy-key list is gone and those keys are reached through
+  their own families.

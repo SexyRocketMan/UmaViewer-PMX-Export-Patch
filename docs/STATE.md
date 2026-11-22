@@ -10,7 +10,7 @@ Last updated with the 3.6-dev.3 build.
 | repository | branch | state |
 |---|---|---|
 | `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.6-dev.3**, built and install-tested |
-| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.39.0**, built and install-tested |
+| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.0**, built and install-tested |
 
 The add-on is symlinked into Blender (`extensions/user_default/uma_addon` -> the repository), so Blender runs the
 working tree. Several `Tools/verify_*` in this repository test that repository rather than this one.
@@ -20,7 +20,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | artifact | where | notes |
 |---|---|---|
 | `AgemaViewer-3.6-dev.3-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_3.md` — command, sha256, gates, what to test |
-| `uma_addon-2.39.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.39.0.md` in the add-on repository |
+| `uma_addon-2.40.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.0.md` in the add-on repository |
 
 ## What works, and where it is written down
 
@@ -32,6 +32,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | depth offset 0 / thickness 0.1 defaults | works, on the per-character group copy | add-on `docs/OUTLINES.md` |
 | the outline AOV (`uma.setup_outline_aov`) | works; writes the pass, leaves the compositor | `docs/OUTLINES.md` is the add-on's; gate `verify_outline_aov.py` |
 | the outline normal set in `UV4` | works; median 0 deg to the mesh normals on the body, 33 deg on the face, continuous across 459 hard-edge splits | add-on `docs/OUTLINES.md`, probes `probe_outline_normals_vs_geometry.py`, `probe_outline_mechanism_ab.py` |
+| Morphs panel: one family at a time behind a dropdown | works; 207 keys over 7 families on 1001 | add-on `operators/MorphFamilies.py`, `docs/RELEASE_2.40.0.md` |
 | Model info panel | works; 0.017 ms per redraw, three rows | add-on `operators/ModelInfo.py` |
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
