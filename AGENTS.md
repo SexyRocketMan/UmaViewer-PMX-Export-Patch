@@ -42,6 +42,10 @@ detail, and that document is the one to trust.
   mattered for). It is Node Arrange's own Sugiyama layout, not a grid.
 - **Tidy is measured, not judged**: 0 overlaps and 0 links running backwards, which the tool reports per tree and
   exits non-zero on. Both were 0 on every tree of `Umashaders.blend` after its mechanisms moved into sub-groups.
+- **A new attribute reader in the outline group takes the mark.** `contain_outline` repoints every
+  `Input Named Attribute` node in the group it is handed - recursing into nested groups - and skips only the ones whose
+  names start `UMA_Cutout` or `UMA_OutlineNormals`; the skip is there because an unmarked reader was measured being
+  redirected to the width attribute, which read 0 into a slot test and turned the direction into a width.
 - **One idea per sub-group.** When a tree carries more than one mechanism, each goes in its own group, so the top
   level reads as the flow (`Uma Outline | Cutout`, `Uma Outline | Exported Offset`, and the two it nests). Node
   Arrange does not descend into frames for you either way - it arranges the nodes inside them.
