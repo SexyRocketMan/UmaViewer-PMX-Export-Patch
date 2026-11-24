@@ -44,6 +44,18 @@ PASS  on_mesh_face   control.json 1303 vertices against 434
 The `control.json` rows are the failsafe: with `Use Exported Outline Normals` off the shell must *differ* (7,531
 against 6,827 vertices), so a comparison that cannot come out unequal cannot pass by accident.
 
+**Both ends of the export range, measured the same way** (`--shade`, the add-on shading the model against the static
+library, compared with the same model shaded the injected way):
+
+| model | export | shell (injected) | injected vs static |
+|---|---|---|---|
+| Curren Chan 1038/26, fresh | `extraUV=4`, metadata `2`, 33 materials with tokens | 6,827 + 434 vertices | worst delta **0.0000000**, 0 of 15,720 + 709 faces on another material |
+| Tachyon `agnes_tachyon_tach_nology`, **UmaViewer 2.1.33** | `extraUV=3`, no metadata line, 6 UV layers, no `UV4` | 7,052 + 1,176 vertices | worst delta **0.0000000**, 0 of 17,187 + 1,956 faces on another material |
+
+So an old export keeps exactly the shell it had: the cut still finds its masks from the older `cutoff_type=` /
+`triple=` tokens it does carry, the exported-set half stays off because there is no `UV4` to read, and the width comes
+from the edge weights the old exporter also wrote. Nothing about the static group depends on the metadata work.
+
 The build is idempotent - a second run produces the same graph signature (`583d9d7036f03dd5`) - and the layout is
 tidy: 0 overlaps and 0 links running backwards on all five trees.
 
