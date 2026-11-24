@@ -72,6 +72,41 @@ GROUP = "Uma Outlines"
 SURFACE = "Uma Outline Material"
 SHADER = "Uma Shader"
 MARK = "uma_cutout"
+def find_node(group, name, depth=0):
+    """A node by name in ``group`` **or in a sub-group it instances**, so one check reads both routes.
+
+    The mechanism lives in the tree itself when the library builds it (the default now, as sub-groups) and in the
+    group's top level when the add-on injected it - the check that the shell is cut where the material cuts should not
+    care which.
+    """
+    if group is None:
+        return None
+    node = group.nodes.get(name)
+    if node is not None:
+        return node
+    if depth >= 3:
+        return None
+    for child in group.nodes:
+        if child.type == 'GROUP' and child.node_tree is not None:
+            found = find_node(child.node_tree, name, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def find_frames(group, phrase, depth=0):
+    """Every frame labelled ``phrase`` in ``group`` or a sub-group it instances."""
+    if group is None:
+        return []
+    found = [node for node in group.nodes
+             if node.type == 'FRAME' and phrase in (node.label or "") or phrase in (node.name or "") and node.type == 'FRAME']
+    if depth < 3:
+        for child in group.nodes:
+            if child.type == 'GROUP' and child.node_tree is not None:
+                found.extend(find_frames(child.node_tree, phrase, depth + 1))
+    return found
+
+
 #: The phrase the fix is labelled with inside a saved file - a frame title in the node trees and an ID property on
 #: the datablocks. It is the string a person searches for in a `.blend` months later, so it is spelled here as
 #: well as in the add-on: the gate asserts it is still attached, and the two have to agree.
@@ -409,8 +444,8 @@ def shell_fixture(shading, mask_path):
                       attribute.domain if attribute is not None else "no attribute")))
 
     # 3. one group copy, and the slot read per face from a face attribute
-    slot_node = bound.nodes.get(shading.CUTOUT_MARK + " Slot") if bound is not None else None
-    source = bound.nodes.get(shading.CUTOUT_MARK + " Slots") if bound is not None else None
+    slot_node = find_node(bound, shading.CUTOUT_MARK + " Slot")
+    source = find_node(bound, shading.CUTOUT_MARK + " Slots")
     linked = (slot_node is not None
               and [link.from_node.name for link in slot_node.inputs["Material Index"].links]
               == [source.name] if source is not None else False)
@@ -456,7 +491,7 @@ def shell_fixture(shading, mask_path):
     thresholds = sorted(thresholds)
     # the blended material's faces must carry the sentinel, and the group copy must have the node that deletes them
     excluded_faces = sum(1 for polygon in mesh.polygons if per_face and per_face[polygon.index] == -1)
-    delete_node = bound.nodes.get(shading.CUTOUT_MARK + " NoShell") if bound is not None else None
+    delete_node = find_node(bound, shading.CUTOUT_MARK + " NoShell")
     deleted = (delete_node is not None and delete_node.bl_idname == "GeometryNodeDeleteGeometry"
                and exclude_switch_ok(bound, delete_node))
     checks.append(("a blended material's faces are deleted from the shell",
@@ -483,8 +518,7 @@ def shell_fixture(shading, mask_path):
     # 5. the note: the phrase a future reader searches for, in the frame and on the datablocks
     phrase = getattr(shading, "CUTOUT_NOTE", PHRASE)
     note_property = getattr(shading, "CUTOUT_NOTE_PROPERTY", NOTE_PROPERTY)
-    frames = [node for node in (bound.nodes if bound is not None else [])
-              if node.type == 'FRAME' and phrase in (node.label or "")]
+    frames = find_frames(bound, phrase)
     in_frame = slot_node is not None and any(slot_node.parent is not None
                                              and slot_node.parent.name == frame.name for frame in frames)
     on_group = bound is not None and phrase in str(bound.get(note_property, ""))

@@ -107,6 +107,12 @@ def arrange_trees(trees, margin=(60, 60)):
     arrange_utils.dimensions = node_size
     arrange_graph.dimensions = node_size
     arrange_graph.get_socket_y = socket_row_y
+    # `frame_padding()` divides by `preferences.system.ui_scale`, which a background session leaves at 0 - and it is
+    # only reached when the tree carries a **frame**, so a framed tree died there while every other tree arranged.
+    padding = 1.5 * (int(18 * 1.0) + 2 * 1) / 1.0
+    for module in (arrange_utils, arrange_graph):
+        if hasattr(module, "frame_padding"):
+            module.frame_padding = lambda: padding
 
     settings = bpy.context.scene.na_settings
     settings.add_reroutes = False

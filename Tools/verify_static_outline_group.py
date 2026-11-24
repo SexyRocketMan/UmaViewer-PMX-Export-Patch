@@ -103,10 +103,14 @@ def snapshot(obj):
     depsgraph.update()
     evaluated = obj.evaluated_get(depsgraph)
     data = evaluated.to_mesh()
+    # The material a face wears, **by name**: two runs can append the same materials in a different order, and an
+    # index comparison would then report every face as changed while the picture is identical.
+    names = [slot.material.name if slot.material is not None else "" for slot in obj.material_slots]
     result = {
         "eval_verts": len(data.vertices),
         "positions": [round(value, 6) for vertex in data.vertices for value in vertex.co],
-        "face_materials": [polygon.material_index for polygon in data.polygons],
+        "face_materials": [names[polygon.material_index] if polygon.material_index < len(names) else "?"
+                           for polygon in data.polygons],
     }
     evaluated.to_mesh_clear()
     return result

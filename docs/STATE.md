@@ -66,12 +66,12 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 * **`ApplyOutlines` shells every selected mesh**, where upstream built on the active object alone. With the body and
   the face piece selected that puts a shell on both - intended now, but the behaviour differs from upstream and is
   undocumented outside this line.
-* **The outline mechanisms still live in injected nodes.** A static variant of `Uma Outlines` - the same cut and
-  exported-normal arithmetic inside the library, behind four switches and split into sub-groups - is built by
-  `Tools/build_static_outline_group.py` and measured **identical** to the injected wiring: 0.0000000 worst position
-  delta across 6,827 shell vertices and 0 of 15,720 faces on another material, with a control run that differs.
-  Switching the add-on over needs the per-object shell-slot bookkeeping finished first, so the library on disk is
-  unchanged. See `docs/STATIC_OUTLINE_GROUP.md`.
+* **The outline mechanisms now live in the library**, behind four switches and split into sub-groups
+  (`Uma Outlines` 69 nodes, plus `Cutout` / `Exported Offset` / `Direction` / `Width`), and a Shading run injects
+  nothing: the modifier gets a copy of the group and its switches are set from what the mesh carries. Verified end to
+  end against the injected wiring on a fresh `extraUV=4` export and an **UmaViewer 2.1.33** one - 0.0000000 worst
+  position delta and 0 faces on another material. The gates that drive the injectors still pass but no longer describe
+  a Shading run, and `uma_addon-2.40.0.zip` predates this library, so both want a pass. `docs/STATIC_OUTLINE_GROUP.md`.
 * **Edit Mode crashes Blender 5.3 on a character with the outline group**: the group ends in `Geometry to Instance ->
   Join Geometry`, and 5.3 derives the edit cage from the evaluated geometry set, so a result that carries instances
   with no mesh component leaves the cage null and the UV editor's mesh batch cache path dereferences it

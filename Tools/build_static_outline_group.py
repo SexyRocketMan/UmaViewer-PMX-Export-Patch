@@ -62,6 +62,10 @@ OFFSET_SCALE = 0.03
 
 #: Marks the built group, so a second run can tell "already built" from "shipped".
 MARKER = "uma_static_mechanisms"
+#: The phrase the mechanism is labelled with inside a saved file, and the property it is stamped into - the same pair
+#: the add-on's injected wiring used (`Umashader.CUTOUT_NOTE` / `CUTOUT_NOTE_PROPERTY`), so one search finds it.
+NOTE = "outline transparent section fix"
+NOTE_PROPERTY = "uma_note"
 
 
 def say(*parts):
@@ -95,6 +99,13 @@ def add(nodes, bl_idname, name, label=None, location=(0.0, 0.0)):
 
 
 def named_attribute(nodes, name, attribute, data_type, location):
+    """An `Input Named Attribute` node, named with one of the marks the containment step leaves alone.
+
+    `contain_outline` repoints every attribute-reading node in the group it is handed - recursing into nested groups
+    - except the ones whose names start with `UMA_Cutout` or `UMA_OutlineNormals`. A reader named anything else is
+    silently redirected to the width attribute, which reads 0 into an INT slot test and turns the direction into a
+    width. Every reader in these sub-groups therefore carries a mark.
+    """
     node = add(nodes, "GeometryNodeInputNamedAttribute", name,
                "%s.%s" % (attribute, "y holds the width" if data_type == 'FLOAT_VECTOR' else "the shell's slot"),
                location)
@@ -113,8 +124,8 @@ def build_direction():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1200.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(800.0, 0.0))
 
-    xy = named_attribute(nodes, "Exported XY", NORMAL_LAYER, 'FLOAT_VECTOR', (-1000.0, 200.0))
-    z = named_attribute(nodes, "Exported Z", NORMAL_LAYER_ZW, 'FLOAT_VECTOR', (-1000.0, 40.0))
+    xy = named_attribute(nodes, "UMA_OutlineNormals XY", NORMAL_LAYER, 'FLOAT_VECTOR', (-1000.0, 200.0))
+    z = named_attribute(nodes, "UMA_OutlineNormals Z", NORMAL_LAYER_ZW, 'FLOAT_VECTOR', (-1000.0, 40.0))
     split_xy = add(nodes, "ShaderNodeSeparateXYZ", "Split XY", location=(-800.0, 220.0))
     split_z = add(nodes, "ShaderNodeSeparateXYZ", "Split Z", location=(-800.0, 20.0))
     links.new(xy.outputs["Attribute"], split_xy.inputs["Vector"])
@@ -158,7 +169,7 @@ def build_width():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1000.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(800.0, 0.0))
 
-    width = named_attribute(nodes, "Exported Width", WIDTH_ATTRIBUTE, 'FLOAT_VECTOR', (-800.0, 200.0))
+    width = named_attribute(nodes, "UMA_OutlineNormals Width", WIDTH_ATTRIBUTE, 'FLOAT_VECTOR', (-800.0, 200.0))
     split = add(nodes, "ShaderNodeSeparateXYZ", "Split Width", location=(-600.0, 200.0))
     links.new(width.outputs["Attribute"], split.inputs["Vector"])
     # A model with no width attribute reads (0, 0, 0) here, which would drop every shell face through the gate below -
@@ -250,34 +261,64 @@ def build_cutout():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1000.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(700.0, 0.0))
 
-    slots = named_attribute(nodes, "Shell Slots", SHELL_SLOT_ATTRIBUTE, 'INT', (-800.0, 60.0))
-    transparent = add(nodes, "FunctionNodeCompare", "No Shell Test", "%d means this face's material is blended"
+    slots = named_attribute(nodes, "UMA_Cutout Slots", SHELL_SLOT_ATTRIBUTE, 'INT', (-800.0, 60.0))
+    transparent = add(nodes, "FunctionNodeCompare", "UMA_Cutout NoShell Test", "%d means this face's material is blended"
                       % NO_SHELL_SLOT, (-600.0, -160.0))
     transparent.data_type = 'INT'
     transparent.operation = 'EQUAL'
     transparent.inputs["B"].default_value = NO_SHELL_SLOT
     links.new(slots.outputs["Attribute"], transparent.inputs["A"])
-    gate = add(nodes, "FunctionNodeBooleanMath", "No Shell Gate", "the switch: 0 puts every face back in the shell",
+    # A `MULTIPLY`, not a boolean `AND`: the same answer, and the shape the injected wiring uses, so one reader (and
+    # one gate) sees the same mechanism whichever route built it.
+    gate = add(nodes, "ShaderNodeMath", "UMA_Cutout NoShell Switch", "the switch: 0 puts every face back in the shell",
                (-400.0, -160.0))
-    gate.operation = 'AND'
+    gate.operation = 'MULTIPLY'
     links.new(transparent.outputs[0], gate.inputs[0])
     links.new(group_in.outputs["No Shell On Blend"], gate.inputs[1])
     # Before `Flip Faces`, on the geometry the shell is built from: a hull over a blended part is not a line, it is
     # what you see through the part, so those faces leave the shell rather than being cut.
-    delete = add(nodes, "GeometryNodeDeleteGeometry", "No Shell", "a blended material gets no shell at all",
+    delete = add(nodes, "GeometryNodeDeleteGeometry", "UMA_Cutout NoShell", "a blended material gets no shell at all",
                  (-200.0, -60.0))
     delete.domain = 'FACE'
     delete.mode = 'ALL'
     links.new(group_in.outputs["Geometry"], delete.inputs["Geometry"])
     links.new(gate.outputs[0], delete.inputs["Selection"])
 
-    set_slot = add(nodes, "GeometryNodeSetMaterialIndex", "Shell Slot",
+    set_slot = add(nodes, "GeometryNodeSetMaterialIndex", "UMA_Cutout Slot",
                    "the shell's material, read per face from the attribute", (200.0, 60.0))
     links.new(delete.outputs[0], set_slot.inputs["Geometry"])
     links.new(slots.outputs["Attribute"], set_slot.inputs["Material Index"])
     links.new(group_in.outputs["Cut At Cutouts"], set_slot.inputs["Selection"])
     links.new(set_slot.outputs[0], group_out.inputs["Geometry"])
+    group[NOTE_PROPERTY] = "%s: the cut lives in this group" % NOTE
     return group
+
+
+def frame_the_cutout():
+    """Put the cutout's nodes in a labelled frame - after the layout, because the arranger cannot place a framed tree.
+
+    The frame is the label a future reader searches for in the file they have open; the property stamped by `build` is
+    the same phrase for a reader who would rather grep. Both say what the add-on's injected wiring said, so one search
+    finds the mechanism whichever route built it.
+    """
+    sys.path.insert(0, HERE)
+    from arrange_node_trees import node_size
+    group = bpy.data.node_groups[CUTOUT_GROUP]
+    nodes = [node for node in group.nodes if node.bl_idname != 'NodeFrame']
+    if not nodes:
+        return None
+    frame = group.nodes.new("NodeFrame")
+    frame.name = frame.label = "%s: the shell's cut and its material, per face" % NOTE
+    left = min(node.location.x for node in nodes) - 40.0
+    top = max(node.location.y for node in nodes) + 60.0
+    right = max(node.location.x + node_size(node)[0] for node in nodes) + 40.0
+    bottom = min(node.location.y - node_size(node)[1] for node in nodes) - 40.0
+    frame.location = (left, top)
+    frame.width = max(right - left, 100.0)
+    frame.height = max(top - bottom, 100.0)
+    for node in nodes:
+        node.parent = frame
+    return frame
 
 
 # --- the edit to `Uma Outlines` -------------------------------------------------------------------------------
@@ -414,10 +455,14 @@ def build(library_path, write=False, arrange=False):
     group.links.new(sources[NOSHELL_SWITCH], cutout_node.inputs["No Shell On Blend"])
 
     group[MARKER] = 1
+    group[NOTE_PROPERTY] = "%s: the cut and the exported set live in this group" % NOTE
+    for name in SUBGROUPS:
+        bpy.data.node_groups[name][NOTE_PROPERTY] = "%s: %s" % (NOTE, name)
     describe(group)
 
     if arrange:
         arrange_trees([group] + [bpy.data.node_groups[name] for name in SUBGROUPS])
+        frame_the_cutout()
     if write:
         bpy.ops.wm.save_mainfile(filepath=library_path)
         say("saved:", library_path)

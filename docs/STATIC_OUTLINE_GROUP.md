@@ -1,8 +1,12 @@
-# The outline mechanisms, moved into the library (investigation)
+# The outline mechanisms, moved into the library
 
-The add-on wires the shell's cutout and the exported outline normal set by **injecting 25 nodes into a per-character
-copy** of `Uma Outlines`: the library's group is 67 nodes, a shaded character's copy is 92. That is what makes the
-group impossible to hand to anyone who does not run the add-on, and it is why the copy exists at all.
+**Landed.** `Uma Outlines` in `Umashaders.blend` now builds both mechanisms itself, and a Shading run no longer injects
+nodes: measured end to end against the injected wiring on two models from different ends of the export range, the
+evaluated shell is identical - vertex positions *and* the material every face wears.
+
+The add-on wires the same arithmetic by **injecting 25 nodes into a per-character copy** of `Uma Outlines`: the
+library's group was 67 nodes, a shaded character's copy 92. That is what made the group impossible to hand to anyone
+who does not run the add-on - and why the copy, whose only job was to hold the injected nodes, existed at all.
 
 `Tools/build_static_outline_group.py` rebuilds the same mechanism **inside the library**, behind four interface
 switches, and splits it into sub-groups. The graph is measured equal to the injected one; what is **not** done is
@@ -59,26 +63,57 @@ from the edge weights the old exporter also wrote. Nothing about the static grou
 The build is idempotent - a second run produces the same graph signature (`583d9d7036f03dd5`) - and the layout is
 tidy: 0 overlaps and 0 links running backwards on all five trees.
 
-## What is left before the add-on switches over
+## What it took to switch the add-on over
 
-1. **The shell material's slot index on the face piece.** In the end-to-end run (the add-on shading a model against
-   the static library) the face piece's shell came out 0.0024 off and every one of its 709 faces on another material,
-   while the body differed only in how many faces survived the drop gate. `Set Material Index` reads
-   `uma_shell_slot`, whose values are slot **indices per object**, and the injected path additionally called
-   `shell_slot()` per mesh; the static path assumes the two objects' slot lists agree. That needs the per-object slot
-   bookkeeping finished before this can ship.
-2. **When the switches are decided.** `set_static_switches` runs inside `apply_cutout`, before `contain_outline` writes
-   the width attribute, so asking the mesh's attribute list answered False and the shell lost its widths (measured:
-   8,536 vertices instead of 6,827). Asking the *model* instead (`exported_outline_width`) fixed that case but not
-   the face piece's material.
-3. **The gates that speak the injected wiring.** `verify_outline_direction.py` (11 checks) and
+Three things, each found by the end-to-end comparison rather than by reading the code:
+
+1. **The retarget walked into the sub-groups.** `contain_outline` calls `point_outline_group_at`, which repoints every
+   input-attribute node it finds - recursing into nested groups up to four deep - except the ones named `UMA_Cutout*` /
+   `UMA_OutlineNormals*`. The new sub-groups' readers were named `Shell Slots`, `Exported XY`, `Exported Z` and
+   `Exported Width`, so all four were retargeted to the width attribute: the slot attribute read 0 on every face (the
+   shell came out wearing slot 0's material, 17,381 of 17,381 faces), and the direction became the width again - the
+   same defect `point_outline_group_at`'s own docstring is about. The readers now carry the marks. **A new attribute
+   reader in this group has to be named `UMA_Cutout…` or `UMA_OutlineNormals…`** or the containment step will silently
+   repoint it.
+2. **The copy stays.** Because that retarget edits whatever group it is handed, pointing the modifier at the library's
+   own group would change what every other character in the scene draws - a defect this repository already had once.
+   The static path therefore still copies per character (`Uma Outlines [cutout]`, now identical to the library's group
+   rather than 25 nodes bigger).
+3. **The shell material comes from the modifier.** With the mechanisms in the group, `Set Material` is fed by the
+   modifier's `Outline Material` value - the per-character copy of the shell material. The injected path could read the
+   *node's* default because its copy baked the material in; the static path read the library's own
+   `Uma Outline Material` and pointed every face at a slot wearing a material the shell is not drawn with.
+   `apply_cutout` now reads the modifier value (`modifier_input_value`).
+
+And the switches are decided from what the model carries: `Cut` and `No Shell` from the slots this run found, `Use
+Exported Outline Normals` from `outline_direction_absence`, `Use Exported Width` from `exported_outline_width` - asked
+of the *model*, because `contain_outline` writes the attribute after `apply_cutout` runs, so reading the mesh's
+attribute list answered "no width" and the shell came out 1,067 vertices too big.
+
+### What the end-to-end comparison says now
+
+`--shade` on both models, against the same models shaded with the injected library (`git show HEAD:` of the library,
+swapped in for the run):
+
+```
+PASS  on_mesh              6827 vertices, worst position delta 0.0000000, 0 of 15720 faces on another material
+PASS  on_mesh_face          434 vertices, worst position delta 0.0000000, 0 of   709 faces
+PASS  agnes…_mesh          7052 vertices, worst position delta 0.0000000, 0 of 17187 faces
+PASS  agnes…_mesh_face     1176 vertices, worst position delta 0.0000000, 0 of  1956 faces
+```
+
+Materials are compared **by name**, not by slot index: the two runs append the same materials in a different order, and
+an index comparison reported every face as changed while the picture was identical.
+
+## What is left
+
+1. **The gates that speak the injected wiring.** `verify_outline_direction.py` (11 checks) and
    `verify_outline_cutout.py` (10) drive `point_outline_at_normals` / `point_shell_at_attribute` directly and assert
-   their report strings. They still pass - the injectors are untouched - but they no longer describe what a Shading
-   run does, so each needs the static route added, and a red run against the injected-only library to prove it can
-   fail.
-
-Until those are done the library on disk is **unchanged** (`Uma Outlines`, 67 nodes, 13 sockets): the tools build the
-static variant when asked, and nothing shipped depends on it.
+   their report strings. The injectors still exist and still work, so those gates still pass - but they no longer
+   describe what a Shading run does. Each needs the static route added, and a red run against the injected-only
+   library to prove it can fail.
+2. **The shipped archive.** `uma_addon-2.40.0.zip` was built from the previous library, so it no longer matches the
+   tree: rebuild before handing it out.
 
 ## Reproducing
 
