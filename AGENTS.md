@@ -34,6 +34,18 @@ detail, and that document is the one to trust.
   handle the gizmo cannot see, a button that returns on its first line, a pose that is quietly the bind
   pose). Prefer a log line with the numbers in it.
 
+## Node graphs
+
+- **Arrange a tree before calling an edit done.** A graph wired by script arrives as a pile, and the next reader
+  cannot see its shape. Run `blender --background --factory-startup --python Tools/arrange_node_trees.py --
+  <file.blend> --write` after adding, moving or rewiring nodes (the outline library's tree is the one this has
+  mattered for). It is Node Arrange's own Sugiyama layout, not a grid.
+- **Tidy is measured, not judged**: 0 overlaps and 0 links running backwards, which the tool reports per tree and
+  exits non-zero on. Both were 0 on every tree of `Umashaders.blend` after its mechanisms moved into sub-groups.
+- **One idea per sub-group.** When a tree carries more than one mechanism, each goes in its own group, so the top
+  level reads as the flow (`Uma Outline | Cutout`, `Uma Outline | Exported Offset`, and the two it nests). Node
+  Arrange does not descend into frames for you either way - it arranges the nodes inside them.
+
 ## Unity here
 
 - Batch mode goes through `./Tools/headless_export.ps1`, and **only one Unity instance at a time** — a

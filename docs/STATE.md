@@ -66,6 +66,22 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 * **`ApplyOutlines` shells every selected mesh**, where upstream built on the active object alone. With the body and
   the face piece selected that puts a shell on both - intended now, but the behaviour differs from upstream and is
   undocumented outside this line.
+* **The outline mechanisms still live in injected nodes.** A static variant of `Uma Outlines` - the same cut and
+  exported-normal arithmetic inside the library, behind four switches and split into sub-groups - is built by
+  `Tools/build_static_outline_group.py` and measured **identical** to the injected wiring: 0.0000000 worst position
+  delta across 6,827 shell vertices and 0 of 15,720 faces on another material, with a control run that differs.
+  Switching the add-on over needs the per-object shell-slot bookkeeping finished first, so the library on disk is
+  unchanged. See `docs/STATIC_OUTLINE_GROUP.md`.
+* **Edit Mode crashes Blender 5.3 on a character with the outline group**: the group ends in `Geometry to Instance ->
+  Join Geometry`, and 5.3 derives the edit cage from the evaluated geometry set, so a result that carries instances
+  with no mesh component leaves the cage null and the UV editor's mesh batch cache path dereferences it
+  (`mesh_render_data_create`, `EXCEPTION_ACCESS_VIOLATION` reading `0x7A0`; the UV editor is the only caller with
+  `do_final == false`). 5.2 LTS and 4.5 are fine on the same file, so it is a 5.3 regression and not the model - and
+  **not** the outline normal set in `UV4`: deleting the layer changes nothing. `Tools/probe_outline_editmode_crash.py`
+  reproduces it with no assets (5.3 crashes, 5.2 prints `NO CRASH`); `Tools/fix_outline_realize_instances.py` inserts
+  one `Realize Instances` per `Uma Outlines*` group and was verified on the reported file. Nothing is landed in
+  either repository - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection, the guard patch and
+  the three open decisions.
 
 ## Earlier handoffs
 
