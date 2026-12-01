@@ -166,11 +166,12 @@ say("the Morphs panel: the family tab, the prefix strip, and the search box")
 
 
 def draw_rows():
-    """The morph rows the panel draws: every `prop` call that is not the dropdown or the search box."""
+    """The morph rows the panel draws: every `prop` call that is not one of the panel's own controls."""
     log.clear()
     panel.draw(fake, bpy.context)
     drawn = [entry[1] for entry in log if entry[0] == "prop"]
-    return [text for text in drawn if text not in ("morph_family", "morph_search")], drawn
+    return [text for text in drawn
+            if text not in ("morph_family", "morph_search", "morph_keyframed_only")], drawn
 
 
 _root, morph_meshes = MorphFamilies.character(bpy.context)
@@ -214,6 +215,46 @@ else:
           f"{len(rows_none)} row(s), labels {[e[1] for e in log if e[0] == 'label']}")
     scene_uma.morph_search = ""
     scene_uma.morph_family = "All"
+
+    say("")
+    say("the Morphs panel: the keyframed-only switch")
+    # One keyframe and one driver, on two different morphs: most of a character's morphs are *driven* rather than
+    # keyed, and the two arrive through different lists of fcurves - so one of each is what shows the switch reads both.
+    animated_mesh = grouped[family][0][0]
+    shape_keys = getattr(animated_mesh.data, "shape_keys", None)
+    if shape_keys is None:
+        say("  this model has no shape keys to animate")
+    else:
+        keyed = grouped[family][0][1]
+        driven = grouped[family][1][1] if len(grouped[family]) > 1 else keyed
+        keyed.keyframe_insert("value", frame=1)
+        driver = driven.driver_add("value")
+        driver.driver.type = 'AVERAGE'
+        wanted = {AddonPanels._morph_label(keyed.name), AddonPanels._morph_label(driven.name)}
+
+        scene_uma.morph_family = "All"
+        scene_uma.morph_keyframed_only = True
+        rows_animated, drawn_animated = draw_rows()
+        check("the panel draws the keyframed-only switch", "morph_keyframed_only" in drawn_animated,
+              str(drawn_animated[:6]))
+        check("only the animated morphs are listed", len(rows_animated) == len(wanted),
+              f"{len(rows_animated)} row(s) for {sorted(wanted)}: {rows_animated}")
+        check("a driven morph counts as animated, not only a keyed one",
+              AddonPanels._morph_label(driven.name) in rows_animated,
+              f"{driven.name!r} drawn as {AddonPanels._morph_label(driven.name)!r}: {rows_animated}")
+
+        scene_uma.morph_keyframed_only = False
+        rows_every, _drawn = draw_rows()
+        check("switching it off lists every morph again", len(rows_every) > len(rows_animated),
+              f"{len(rows_every)} row(s) against {len(rows_animated)}")
+
+        shape_keys.animation_data_clear()
+        scene_uma.morph_keyframed_only = True
+        rows_stripped, _drawn = draw_rows()
+        check("with nothing animated the switch says so instead of drawing an empty box",
+              not rows_stripped and any("keyframed" in str(entry[1]) for entry in log if entry[0] == "label"),
+              f"{len(rows_stripped)} row(s), labels {[e[1] for e in log if e[0] == 'label']}")
+        scene_uma.morph_keyframed_only = False
 
 say("")
 say("=" * 100)

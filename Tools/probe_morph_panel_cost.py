@@ -92,8 +92,22 @@ def main():
     print("  labels + search, empty query    %7.1f us/redraw  (%d row(s))" % (empty, kept_empty))
     print("  labels + search, query 'a'      %7.1f us/redraw  (%d row(s))" % (every, kept_every))
     print("  labels + search, query 'zzzz'   %7.1f us/redraw  (%d row(s))" % (almost, kept_almost))
-    print("  added per redraw                %7.1f us (empty) / %7.1f us (matches all)"
-          % (empty, every))
+
+    # The keyframed-only switch, which the panel reads only while it is switched on. Measured twice: as an export
+    # arrives (usually no animation on the shape keys) and with every key keyed, which is what loading a vmd makes.
+    idle, _ = timed(lambda: families.keyframed(meshes), runs)
+    keyed = 0
+    for mesh in meshes:
+        keys = getattr(mesh.data, "shape_keys", None)
+        for block in (keys.key_blocks[1:] if keys is not None else []):
+            block.keyframe_insert("value", frame=1)
+            keyed += 1
+    loaded, found = timed(lambda: families.keyframed(meshes), runs)
+    print("  keyframed(), nothing animated  %7.1f us/redraw" % idle)
+    print("  keyframed(), %4d keyed keys   %7.1f us/redraw  (%d mesh(es) animated)"
+          % (keyed, loaded, len(found)))
+    print("  added per redraw                %7.1f us (empty) / %7.1f us (matches all) / %7.1f us (all keyed)"
+          % (empty, every, loaded))
     print("  as a share of the grouping      %6.1f %% / %6.1f %%"
           % (100.0 * empty / base if base else 0.0, 100.0 * every / base if base else 0.0))
     return 0
