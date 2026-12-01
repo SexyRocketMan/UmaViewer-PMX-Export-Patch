@@ -1,0 +1,59 @@
+AgemaViewer 3.6-dev.4 - what to test
+====================================
+
+Unzip into a NEW folder, or delete the old AgemaViewer.exe and AgemaViewer_Data first.
+Extracting over an old install leaves two viewers side by side and it is not obvious which
+one you started.
+
+Then run AgemaViewer.exe. There is no installer and nothing to configure: Config.json is
+created next to the exe on first start, and the viewer finds the game data on its own in the
+usual places. If it does not, set it once in Settings -> Other -> Change DataPath. Close the
+previous viewer before starting this one.
+
+This build reports itself as "3.6-dev.4". Please quote that number.
+
+This build pairs with the Blender add-on 2.40.1. That add-on changed in this round: "Fix mini"
+now deletes the right vertices on any mini export, and its shader library carries the rebuilt
+outline group (Uma Outline v2). A model exported by this viewer shades the same under 2.40.0
+and 2.40.1 - if it does not, that is worth a report of its own.
+
+
+Worth trying, in rough order of how much it is new
+--------------------------------------------------
+1. POSE MODE, all of it. Load a character with a motion, enter pose mode, move a bone, leave,
+   and enter again - three times. What should happen: the pose stays where it was, the
+   character does not snap to a T-pose, and after leaving, the animation carries on from where
+   it was. Then check Settings: "Look at camera" and the dynamic bones should be exactly as you
+   had them, not switched on.
+2. THE GIZMO KEYS: in pose mode, Alt+W / Alt+E / Alt+R / Alt+Y should switch the gizmo between
+   move, rotate, scale and all; Alt+Z / Alt+C / Alt+X / Alt+S change pivot, centre, space and
+   scale type. These did not work in the editor before.
+3. PROPS: load a prop that has parts (a book, a broken prop, a tea set), enter pose mode, and
+   drag the prop's own handles - one for the whole thing and one per part. Props that are a
+   single root move as a whole, which is most of them.
+4. PNG SEQUENCE: Settings -> Screenshot -> Record PNG Sequence with a motion loaded. It should
+   ask for a folder, write the frames into their own timestamped folder inside it, and ask
+   again from the same place next time. Then do it again and press Hide UI while it records -
+   it should keep recording and the button should work afterwards.
+5. RACE BIB: export a character wearing Race Shorts (costume 0001_00_01) twice from the command
+   line with --bib-colour 0 --bib-number 7 and compare the two files - they should be identical,
+   and the material comment should name the bib number. The OUTFIT COLOUR is still wrong (the
+   bib plate covers it); that part is known and parked.
+6. THE MINI PANEL's character and costume lists should have a search box above each.
+
+
+What NOT to report
+------------------
+* The T-pose you see for a fraction of a second when a character first loads. That is the
+  avatar's bind pose before the clip starts, and it is not what this build changed.
+* A race outfit exporting in a flat colour - known, and it needs a texture bake, not a fix.
+* Anything that happens when you enter Edit Mode in Blender 5.3 with a shaded character - that
+  is a Blender 5.3 crash with a workaround in the add-on notes.
+* Your own pose edits disappearing when you leave pose mode - documented behaviour; the backup
+  pose is what it is for.
+
+
+If something goes wrong
+-----------------------
+The log is in %LOCALAPPDATA%Low\The Umanity\AgemaViewer\Player.log. Attach it, say what you
+did in the order you did it, and quote the version number from Settings.

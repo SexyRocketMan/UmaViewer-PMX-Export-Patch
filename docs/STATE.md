@@ -3,16 +3,16 @@
 The current state of the two repositories, the shipped builds, and what is open. One page; each entry points at the
 document that carries the detail.
 
-Last updated with the 3.6-dev.3 build. Both working trees now hold what landed after it - pose mode, the recorders,
-the race bib, `Fix mini` and the Blender 5.3 crash instruments - and **nothing has been rebuilt since**: the archives
-in `BuildDev/` are older than the code.
+Last updated with the 3.6-dev.4 build, which carries everything below. Both working trees hold what landed
+after 3.6-dev.3 - pose mode, the recorders, the race bib, `Fix mini` and the Blender 5.3 crash instruments -
+and **both artifacts in `BuildDev/` are now built from them**.
 
 ## The two repositories
 
 | repository | branch | state |
 |---|---|---|
-| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.6-dev.3**, built and install-tested |
-| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.0**, built and install-tested |
+| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.6-dev.4**, built and install-tested |
+| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.1**, built and install-tested |
 
 The add-on is symlinked into Blender (`extensions/user_default/uma_addon` -> the repository), so Blender runs the
 working tree. Several `Tools/verify_*` in this repository test that repository rather than this one.
@@ -21,7 +21,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.6-dev.3-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_3.md` — command, sha256, gates, what to test. **Older than the tree**: it predates pose mode, the recorders, the race bib and the AgemaViewer doc pass |
+| `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. Carries pose mode, the recorders, prop posing, the race bib and the rename |
 | `uma_addon-2.40.1.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.1.md` in the add-on repository — `0F9008BE…2231`, install-tested from the archive. The first artifact carrying the `Fix mini` deletion and the v2 library |
 
 ## What works, and where it is written down
@@ -92,11 +92,13 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   the write-up are landed; **no fix is** - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection,
   the guard patch and the three open decisions, and there is no gate, because a probe that reproduces the crash cannot
   also survive it.
-* **The viewer archive is now the stale half.** `uma_addon-2.40.1.zip` was rebuilt and install-tested after the
-  whole add-on tree landed, so it matches its repository; `AgemaViewer-3.6-dev.3-win64.zip` predates pose mode,
-  the recorders, the race bib and the rename pass. A viewer build from this tree is owed, and it will have to take
-  `3.6-dev.4` — the number `BuildDev/AgemaViewer-3.6-dev.4-win64.zip` was already using while reporting `3.6-dev.3`,
-  which is why that artifact is now named `AgemaViewer-3.6-dev.3-scratch-2026-11-29`.
+* **The end-to-end halves of the pose, recorder and bib gates have not been run against the shipped player.** Their
+  `--selftest` halves are green and the code has not changed since the runs that produced the numbers in their
+  documents, but a `--scan` run boots Unity and was not repeated for 3.6-dev.4. That, and the fleet-wide
+  `verify_export_matrix.py`, is what a release pass should do first.
+* **One artifact in `BuildDev/` is deliberately misnamed-looking**: `AgemaViewer-3.6-dev.3-scratch-2026-11-29.zip`
+  was built as `3.6-dev.4` and reports `3.6-dev.3` (its `bundleVersion` was never bumped), so it was renamed rather
+  than deleted - it is the build whose exports the mini-uma work compared.
 
 ## Earlier handoffs
 
