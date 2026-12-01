@@ -21,8 +21,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.6-dev.3-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_3.md` — command, sha256, gates, what to test |
-| `uma_addon-2.40.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.0.md` in the add-on repository |
+| `AgemaViewer-3.6-dev.3-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_3.md` — command, sha256, gates, what to test. **Older than the tree**: it predates pose mode, the recorders, the race bib and the AgemaViewer doc pass |
+| `uma_addon-2.40.1.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.1.md` in the add-on repository — `0F9008BE…2231`, install-tested from the archive. The first artifact carrying the `Fix mini` deletion and the v2 library |
 
 ## What works, and where it is written down
 
@@ -92,11 +92,11 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   the write-up are landed; **no fix is** - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection,
   the guard patch and the three open decisions, and there is no gate, because a probe that reproduces the crash cannot
   also survive it.
-* **The add-on archive predates three changes in its tree**: the `Fix mini` deletion, the panel write fix and `Uma
-  Outline v2`. `uma_addon-2.40.0.zip` is not what the working tree runs - a 2.40.1 build is owed before anything is
-  handed out, which is also the number `docs/MINI_UMA.md` names.
-* **The pose, screenshot, bib and mini work is committed but has not been rebuilt into a viewer**: the newest viewer
-  archive is still 3.6-dev.3, and the pose-mode gates have not been run against a player built from these commits.
+* **The viewer archive is now the stale half.** `uma_addon-2.40.1.zip` was rebuilt and install-tested after the
+  whole add-on tree landed, so it matches its repository; `AgemaViewer-3.6-dev.3-win64.zip` predates pose mode,
+  the recorders, the race bib and the rename pass. A viewer build from this tree is owed, and it will have to take
+  `3.6-dev.4` — the number `BuildDev/AgemaViewer-3.6-dev.4-win64.zip` was already using while reporting `3.6-dev.3`,
+  which is why that artifact is now named `AgemaViewer-3.6-dev.3-scratch-2026-11-29`.
 
 ## Earlier handoffs
 
