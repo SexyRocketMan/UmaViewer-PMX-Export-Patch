@@ -640,6 +640,8 @@ Run `Get-Help ./Tools/headless_export.ps1 -Detailed` for the same list from Powe
 | `-PlainMaterials` | off | Export plain MMD materials |
 | `-NoExtraMorphs` | off | Export without the advanced morphs and their tokens |
 | `-TextureVariants` | off | Export the game's wet and dirt maps and name them per material. Nothing reads the tokens but a rig the user wires up themselves |
+| `-BibColour <0-3>` | -1 (random, as the game does) | The race bib's colour variant on a shared race outfit (`0001_00_01` Race Shorts and the rest). The game randomises it per race, so without this two runs of the same command write different files - see [RACE_COSTUMES](RACE_COSTUMES.md) |
+| `-BibNumber <1-17>` | -1 (random) | The bib's number; the digits are named in the material comment as `zekken=<file>` so a consumer can composite them |
 | `-Refine on\|off\|config` | `config` (`Config.json`'s `FbxApplyUmaRefinement`) | FBX only: omit the 167 bones the Blender add-on hides and aim the eye bones |
 | `-EmbedTextures on\|off\|config` | `config` (`Config.json`'s `FbxEmbedTextures`) | FBX only: embed the textures in the file as well as writing `Texture2D/` |
 | `-PlaySeconds <s>` | 0 | Let the motion play this long (wall clock) before exporting/recording |
