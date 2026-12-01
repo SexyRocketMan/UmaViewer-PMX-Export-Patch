@@ -1,4 +1,4 @@
-﻿using Gallop;
+using Gallop;
 using RootMotion;
 using RootMotion.Dynamics;
 using RootMotion.FinalIK;
@@ -1041,7 +1041,7 @@ public class UmaContainerCharacter : UmaContainer
                                         optionMap = $"tex_bdy{costumeIdShort}_00_0_{bust}_00_ctrl";
                                         break;
                                     case 2:
-                                        int color = UnityEngine.Random.Range(0, 4);
+                                        int color = BibPick(Config.Instance != null ? Config.Instance.RaceBibColor : -1, 0, 4);
                                         mainTex = $"tex_bdy0001_00_zekken{color}_{bust}_diff";
                                         toonMap = $"tex_bdy0001_00_zekken{color}_{bust}_shad_c";
                                         tripleMap = $"tex_bdy0001_00_zekken0_{bust}_base";
@@ -1049,7 +1049,7 @@ public class UmaContainerCharacter : UmaContainer
                                         break;
                                 }
 
-                                zekkenNumberTex = $"tex_bdy0001_00_num{UnityEngine.Random.Range(1, 18):d2}";
+                                zekkenNumberTex = $"tex_bdy0001_00_num{BibPick(Config.Instance != null ? Config.Instance.RaceBibNumber : -1, 1, 18):d2}";
                                 break;
                             case "0003":
                                 mainTex = $"tex_bdy{costumeIdShort}_00_{skin}_{bust}_diff";
@@ -1540,6 +1540,22 @@ public class UmaContainerCharacter : UmaContainer
             mat.SetColor("_MaskToonColorB1", t5);
             mat.SetColor("_MaskToonColorB2", t6);
         }
+    }
+
+    /// <summary>
+    /// The race bib's colour variant and number.
+    ///
+    /// The game randomises both every time a shared race outfit is loaded - a different bib colour and number per
+    /// race - and that is what a viewer showing a costume should do too. An *export* should not: two runs of the
+    /// same command would write different files, and the bib colour would land on the whole outfit's material,
+    /// so the difference is not cosmetic. `Config.RaceBibColor`/`RaceBibNumber` (or the CLI's
+    /// `--bib-colour`/`--bib-number`) pin them; -1 keeps the random pick.
+    /// </summary>
+    private static int BibPick(int configured, int minInclusive, int maxExclusive)
+    {
+        return configured >= minInclusive && configured < maxExclusive
+            ? configured
+            : UnityEngine.Random.Range(minInclusive, maxExclusive);
     }
 
     public void LoadPhysics(UmaDatabaseEntry entry)
