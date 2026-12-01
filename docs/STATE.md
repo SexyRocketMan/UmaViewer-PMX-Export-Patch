@@ -22,7 +22,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | artifact | where | notes |
 |---|---|---|
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. Carries pose mode, the recorders, prop posing, the race bib and the rename |
-| `uma_addon-2.40.2.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.2.md` in the add-on repository — `F598D760…D78A`, install-tested from the archive under **both** shaders. Carries the `Fix mini` deletion, the v2 library, Spork on v2, and the arranged v2 trees |
+| `uma_addon-2.40.2.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.2.md` in the add-on repository — `F598D760…D78A`, install-tested from the archive under **both** shaders. **Not handed out, and not the only 2.40.2**: the original author's fork shipped its own 2.40.2 with different code - see `docs/UPSTREAM_FORK_2.40.md` in this repository's sibling. Carries the `Fix mini` deletion, the v2 library, Spork on v2, and the arranged v2 trees |
 
 ## What works, and where it is written down
 
@@ -95,6 +95,12 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   the write-up are landed; **no fix is** - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection,
   the guard patch and the three open decisions, and there is no gate, because a probe that reproduces the crash cannot
   also survive it.
+* **The add-on has two lines at the same version numbers.** The original author shipped a `2.40.1` and a
+  `2.40.2` built from a fork that starts at 2.20.0; this repository built its own `2.40.1` and `2.40.2` today.
+  Neither tree contains the other - their fork has no `Uma Outline v2`, no panel-write fix and no island-based
+  `Fix mini` deletion, and this one has none of their chibi work. So a report that says "2.40.2" does not yet
+  mean one add-on. The next build from this tree takes **2.41.0**, and the comparison, the ports worth taking and
+  the order to take them in are in the add-on repository's `docs/UPSTREAM_FORK_2.40.md`.
 * **The end-to-end halves of the pose, recorder and bib gates have not been run against the shipped player.** Their
   `--selftest` halves are green and the code has not changed since the runs that produced the numbers in their
   documents, but a `--scan` run boots Unity and was not repeated for 3.6-dev.4. That, and the fleet-wide
