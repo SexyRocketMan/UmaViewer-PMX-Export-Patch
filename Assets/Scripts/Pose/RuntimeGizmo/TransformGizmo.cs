@@ -190,6 +190,10 @@ namespace RuntimeGizmos
 
             SetSpaceAndType();
 
+            DropSelectionOutsidePoseMode();
+
+            PoseProbe();
+
             if (manuallyHandleGizmo)
             {
                 if (onCheckForSelectedAxis != null) onCheckForSelectedAxis();
@@ -342,6 +346,59 @@ namespace RuntimeGizmos
             if (type == TransformType.Scale && isTransforming && (translatingAxis == axis || translatingAxis == Axis.Any)) length += totalScaleAmount;
 
             return length;
+        }
+
+        private string _poseProbeLast;
+
+        /// <summary>Pose mode is the only mode that can put a target in this gizmo (its handles' colliders are
+        /// disabled everywhere else), so "not posing" is the same question as "should this gizmo be showing".</summary>
+        static bool InPoseMode
+        {
+            get
+            {
+                var ui = UmaViewerUI.Instance;
+                return ui != null && ui.PoseManager != null && ui.PoseManager.PoseModeOn;
+            }
+        }
+
+        /// <summary>
+        /// Forgets the selection once pose mode ends.
+        ///
+        /// Nothing used to: `HandleManager` hides the handle images and disables their colliders, but the
+        /// gizmo keeps its own `targetRoots`, so leaving pose mode left the axes and the object's highlight
+        /// outline drawn over a character the user could no longer select - the mode had ended everywhere
+        /// except on screen. The handles are still there to click when pose mode comes back, so the cost of
+        /// dropping the selection is one click.
+        /// </summary>
+        void DropSelectionOutsidePoseMode()
+        {
+            if (targetRootsOrdered.Count > 0 && !InPoseMode) ClearTargets(false);
+        }
+
+        /// <summary>
+        /// `UMA_POSE_PROBE=1`: the gizmo's half of pose mode's round trip, one log line per state change.
+        ///
+        /// A batch run has no mouse, so the probe clicks for it: while the handles are live it puts the
+        /// first one in front of the gizmo, and from then on the line says what the gizmo is holding. What
+        /// the gate reads is the moment pose mode goes off - `DropSelectionOutsidePoseMode` has to have
+        /// emptied the selection by then, or the axes are drawn over something nobody can pick.
+        /// </summary>
+        void PoseProbe()
+        {
+            if (System.Environment.GetEnvironmentVariable("UMA_POSE_PROBE") != "1") return;
+
+            bool posing = InPoseMode;
+
+            if (posing && mainTargetRoot == null)
+            {
+                var handle = FindObjectsOfType<UIHandle>().FirstOrDefault(h => h != null && h.Target != null);
+                if (handle != null) AddTarget(handle.Target, false);
+            }
+
+            string now = $"poseMode={(posing ? "on" : "off")} target={(mainTargetRoot != null ? mainTargetRoot.name : "none")}";
+            if (now == _poseProbeLast) return;
+            _poseProbeLast = now;
+            Debug.Log($"[gizmo-probe] {now}");
         }
 
         void SetSpaceAndType()

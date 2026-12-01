@@ -65,6 +65,15 @@ The pose gizmo (`TransformGizmo`) uses **LeftAlt** for all of its own keys (`Alt
 `Alt+Z`, `Alt+C`, `Alt+X`, `Alt+S`), and `UIShortcuts` fires a plain binding only without Alt, so plain
 `W`/`E`/`R` cannot fight it either way.
 
+**That modifier is a scene value, not a code default.** `TransformGizmo.changeModeHotkey` is serialised in
+`Assets/Scenes/Version2.unity`, and a value written there stops tracking the C# initialiser - which is how the
+shipped scene came to carry `304` (`KeyCode.LeftShift`): `SetSpaceAndType` returns early on
+`Input.GetKey(ActionKey)`, and `ActionKey` is *also* `LeftShift` in the editor, so the gizmo's mode, pivot,
+space and scale-type keys could not fire in the editor at all - while a built player, where `ActionKey` is
+forced to `LeftControl`, behaved differently. The scene now carries `308` (`LeftAlt`), and
+`Tools/verify_pose_mode.py` fails if it drifts back onto a key `ActionKey` takes. Full write-up:
+[`POSE_MODE.md`](POSE_MODE.md).
+
 `UMA_SHORTCUT_PROBE=1` makes startup log, per binding, whether it would fire in each context
 (`[Shortcuts] probe posing E -> ExportModel SUSPENDED`). The contexts *are* the rules above, so this is how
 the mask is checked without flying the camera or posing a model by hand; `Tools/verify_keybinds.ps1` asserts
@@ -80,11 +89,15 @@ Check a new binding against this, not against the mode names.
 | `LeftControl` | `CameraOrbit` orbit mode: moves the orbit target up/down | orbit only |
 | `H` | `PoseManager` help panel | pose mode only |
 | `Space` | `HandleManager` IK toggle | pose mode only |
-| `Alt` + `W E R Y Z C X S` | `TransformGizmo` gizmo type/pivot/space | pose mode only |
-| `Shift`/`Ctrl` + `Z Y` | `TransformGizmo` undo/redo | pose mode only |
+| `Alt` + `W E R Y Z C X S` | `TransformGizmo` gizmo type/pivot/space - **`changeModeHotkey` in the scene, which must not be a key `ActionKey` takes** (see above) | pose mode only |
+| `Shift`/`Ctrl` + `Z Y` | `TransformGizmo` undo/redo (`ActionKey` is `Shift` in the editor, `Ctrl` in a player) | pose mode only |
 | `LeftShift`/`LeftControl` | `TransformGizmo` multi-select, snapping | pose mode only |
 | `Escape` | `Director`, while a live is playing | live playback |
 | `A S D ...` | `FreeCam.cs` | **live playback** - see below |
+
+A key's *number* is what the project actually stores, so a binding that has to change for a reason like the one
+above is a `KeyCode` value, not a name: `304` `LeftShift`, `306` `LeftControl`, `308` `LeftAlt` (read out of
+`UnityEngine.CoreModule`). The two modifier rows above are the ones that can collide.
 
 `FreeCam.cs` (`Assets/Scripts/LiveToolBox/`) sits on a camera in `Assets/Scenes/LiveScene.unity`, which
 `UmaViewerBuilder` loads additively for live playback: while a live plays it moves that camera on
