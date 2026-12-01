@@ -26,11 +26,11 @@
 
 .EXAMPLE
     # the packaged hotfix rather than the build folder
-    ./Tools/verify_keybinds.ps1 -Player BuildDev/UmaViewer-3.5-hotfix-2026-11-07/UmaViewer-3.5-win64/UmaViewer.exe
+    ./Tools/verify_keybinds.ps1 -Player BuildDev/uma-cli/AgemaViewer.exe
 #>
 [CmdletBinding()]
 param(
-    [string]$Player = "BuildDev/uma-cli/UmaViewer.exe",
+    [string]$Player = "BuildDev/uma-cli/AgemaViewer.exe",
     [switch]$KeepLog
 )
 

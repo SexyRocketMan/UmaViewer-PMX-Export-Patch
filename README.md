@@ -92,7 +92,7 @@ Currently only the default work mode is supported - you need to download assets 
        - ...\...
 3. Download the most recent UmaViewer.zip file from [Releases](https://github.com/katboi01/UmaViewer/releases/) tab.
 4. Extract the archive anywhere, can be extracted over previous version.
-5. Run the UmaViewer.exe. 
+5. Run the AgemaViewer.exe. 
 6. UmaViewer will try to automatically detect the game data folder.  
    - If it fails or shows an error, go to **Settings → Other → Change DataPath** and manually select target folder.
 

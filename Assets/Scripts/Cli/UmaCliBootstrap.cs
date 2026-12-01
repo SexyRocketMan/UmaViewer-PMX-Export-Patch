@@ -6,7 +6,7 @@ using UnityEngine;
 /// over before the user interface is ever clicked, runs one job, and quits with that job's exit code.
 ///
 /// It is the reason the runner was moved out of `Assets/Editor/`: the same code now runs in a build, so a user
-/// with `UmaViewer.exe` and no Unity install can export a model, record a motion or dump the props the way the
+/// with `AgemaViewer.exe` and no Unity install can export a model, record a motion or dump the props the way the
 /// editor can. Nothing here decides *what* to do - that is <see cref="UmaHeadlessExport"/>, unchanged; this only
 /// detects the flags, keeps a driver object alive to deliver frames, and makes the window not matter.
 /// </summary>
@@ -37,7 +37,7 @@ public static class UmaCliBootstrap
 
         Engaged = true;
         MakeHeadless();
-        Debug.Log($"[UmaViewer] command line mode: {argv.Length} argument(s), "
+        Debug.Log($"[AgemaViewer] command line mode: {argv.Length} argument(s), "
                   + $"{Application.productName} {Application.version}");
 
         // the driver has to outlive the scene: a run crosses several scene loads' worth of waiting

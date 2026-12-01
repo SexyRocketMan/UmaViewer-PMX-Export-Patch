@@ -92,9 +92,9 @@ no such lock (`UmaPlayerBuild` clears `forceSingleInstance`). Each slice is dump
 `Tools/merge_dump.py`, which keeps one copy of a model written twice and rewrites the index with its totals:
 
 ```powershell
-UmaViewer.exe --dump-models D:/slices/a --dump-models-count 600 --packs --thumbs --texture-variants
-UmaViewer.exe --dump-models D:/slices/b --dump-models-skip 600 --dump-models-count 600 --packs --thumbs --texture-variants
-UmaViewer.exe --dump-models D:/slices/c --dump-models-skip 1200 --packs --thumbs --texture-variants
+AgemaViewer.exe --dump-models D:/slices/a --dump-models-count 600 --packs --thumbs --texture-variants
+AgemaViewer.exe --dump-models D:/slices/b --dump-models-skip 600 --dump-models-count 600 --packs --thumbs --texture-variants
+AgemaViewer.exe --dump-models D:/slices/c --dump-models-skip 1200 --packs --thumbs --texture-variants
 python Tools/merge_dump.py --into D:/web --from D:/slices/a D:/slices/b D:/slices/c
 python Tools/check_dump.py D:/web --packs --thumbs
 ```

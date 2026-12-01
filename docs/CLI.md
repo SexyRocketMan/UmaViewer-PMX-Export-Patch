@@ -13,7 +13,7 @@ The runner lives in `Assets/Scripts/Cli/`, which is runtime code, so two hosts c
 
 * the editor, reached with `-batchmode -executeMethod UmaHeadlessExport.Run` (`Tools/headless_export.ps1` assembles
   that command line);
-* **a built viewer is itself the CLI** - `UmaViewer.exe --char 1001 --out x.pmx` - with no Unity installed at all. See
+* **a built viewer is itself the CLI** - `AgemaViewer.exe --char 1001 --out x.pmx` - with no Unity installed at all. See
   [Running from the built viewer](#running-from-the-built-viewer).
 
 Every flag has a double-dash name (`--char`) and its original single-dash one (`-umaChar`), `--help` lists them, and
@@ -46,7 +46,7 @@ a crashed run, waits out Unity's launcher process, and filters the log down to t
 
 ### Running from the built viewer
 
-Build one to `BuildDev/uma-cli/UmaViewer.exe` (ignored by git, 124 MB):
+Build one to `BuildDev/uma-cli/AgemaViewer.exe` (ignored by git, 124 MB):
 
 ```powershell
 & "C:\Program Files\Unity\Hub\Editor\2022.3.62f1\Editor\Unity.exe" -batchmode -projectPath . `
@@ -56,9 +56,9 @@ Build one to `BuildDev/uma-cli/UmaViewer.exe` (ignored by git, 124 MB):
 Then the binary *is* the CLI - no Unity, no project, no PowerShell:
 
 ```powershell
-.\BuildDev\uma-cli\UmaViewer.exe --char 1001 --costume 00 --out D:\out\1001.pmx --json
-.\BuildDev\uma-cli\UmaViewer.exe --dump-props D:\props --dump-props-filter toon_prop
-.\BuildDev\uma-cli\UmaViewer.exe --help
+.\BuildDev\uma-cli\AgemaViewer.exe --char 1001 --costume 00 --out D:\out\1001.pmx --json
+.\BuildDev\uma-cli\AgemaViewer.exe --dump-props D:\props --dump-props-filter toon_prop
+.\BuildDev\uma-cli\AgemaViewer.exe --help
 ```
 
 The exit code is the run's (0 ok, 1 failed, 2 bad arguments), the log says the same as the editor's, and `--json` gives
@@ -81,16 +81,16 @@ A verb in front of the flags says what the run *is*, fills in the flag that choi
 the run could not produce what was asked for:
 
 ```powershell
-UmaViewer.exe export model --char 1001 --costume 00 --out D:/out/1001.pmx
-UmaViewer.exe export motion --char 1001 --motion anm_rac_type01_run02_stride --record-vmd D:/out/run.vmd
-UmaViewer.exe export screenshot --char 1001 --screenshot D:/out/shot.png
-UmaViewer.exe export audio --export-audio snd_voi_story_041047007 --export-clip 3 --out D:/out/line.mp3
-UmaViewer.exe list chars | list costumes --char 1001 | list props book | list textures prop | list families
-UmaViewer.exe export model --char 1001 --all-costumes --out D:/out/costumes
-UmaViewer.exe dump props D:/props --dump-props-filter toon_prop
-UmaViewer.exe dump models D:/web --packs
-UmaViewer.exe scan props pfb_chr_prop --scan-count 60
-UmaViewer.exe doctor
+AgemaViewer.exe export model --char 1001 --costume 00 --out D:/out/1001.pmx
+AgemaViewer.exe export motion --char 1001 --motion anm_rac_type01_run02_stride --record-vmd D:/out/run.vmd
+AgemaViewer.exe export screenshot --char 1001 --screenshot D:/out/shot.png
+AgemaViewer.exe export audio --export-audio snd_voi_story_041047007 --export-clip 3 --out D:/out/line.mp3
+AgemaViewer.exe list chars | list costumes --char 1001 | list props book | list textures prop | list families
+AgemaViewer.exe export model --char 1001 --all-costumes --out D:/out/costumes
+AgemaViewer.exe dump props D:/props --dump-props-filter toon_prop
+AgemaViewer.exe dump models D:/web --packs
+AgemaViewer.exe scan props pfb_chr_prop --scan-count 60
+AgemaViewer.exe doctor
 ```
 
 `dump props`, `scan props` and the `list` commands take a **bare word** as the thing they act on, so
@@ -119,11 +119,11 @@ Every run pays for the viewer booting (about eight seconds). For more than one m
 
 ```powershell
 # every costume of one character: 1001_00.pmx, 1001_02.pmx, ... into the folder
-UmaViewer.exe export model --char 1001 --all-costumes --out D:/out/costumes
+AgemaViewer.exe export model --char 1001 --all-costumes --out D:/out/costumes
 
 # every character, at the costume named (or 00 for the ones without it), or every model in the game
-UmaViewer.exe export model --all-chars --costume 00 --out D:/out/chars
-UmaViewer.exe export model --all-chars --all-costumes --out D:/out/all
+AgemaViewer.exe export model --all-chars --costume 00 --out D:/out/chars
+AgemaViewer.exe export model --all-chars --all-costumes --out D:/out/all
 ```
 
 `--out` is a **folder** here, and giving it a file name is an error rather than a directory called `1001_00.pmx`. Each
@@ -155,11 +155,11 @@ the game (about 1 700 models, ~10 GB) is a couple of hours, resumable throughout
 under one root, one `index.json`, and a shared texture folder per kind.
 
 ```powershell
-UmaViewer.exe dump models D:/web --packs --thumbs         # everything, with a zip and a preview per model
-UmaViewer.exe dump models D:/web --dump-models-count 8     # try it on a few first
-UmaViewer.exe dump models D:/web --dump-models-skip 600 --dump-models-count 600   # one slice of several viewers
-UmaViewer.exe dump models D:/web --dump-models-props       # props only
-UmaViewer.exe dump models D:/web --dump-props-filter rich_prop   # one prop family at a time
+AgemaViewer.exe dump models D:/web --packs --thumbs         # everything, with a zip and a preview per model
+AgemaViewer.exe dump models D:/web --dump-models-count 8     # try it on a few first
+AgemaViewer.exe dump models D:/web --dump-models-skip 600 --dump-models-count 600   # one slice of several viewers
+AgemaViewer.exe dump models D:/web --dump-models-props       # props only
+AgemaViewer.exe dump models D:/web --dump-props-filter rich_prop   # one prop family at a time
 python Tools/check_dump.py D:/web --packs --thumbs         # then check it
 ```
 
