@@ -21,7 +21,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. Carries pose mode, the recorders, prop posing, the race bib and the rename |
+| `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. **Older than the add-on it pairs with**: built before the chibi set landed, so a mini still has to be fixed by hand |
 | `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` in the add-on repository — `9D719EB2…FA75`, install-tested from the archive on a model the port was not developed against. Carries the chibi set, `Uma Outline v2`, Spork on it, and the arranged trees. **2.41.0 rather than 2.40.x** because the author's fork shipped its own 2.40.1/2.40.2 with different code |
 
 ## What works, and where it is written down
@@ -48,6 +48,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | PNG sequences and the recorders | works; a recording outlives Hide UI, asks for its folder and remembers it | `docs/SCREENSHOTS.md`, gate `Tools/verify_hide_ui.py` |
 | a reproducible race bib | works; `--bib-colour`/`--bib-number` pin what the game randomises every load, and the number is named in the material comment. The outfit's colour is still the parked half | `docs/RACE_COSTUMES.md`, gate `Tools/verify_race_bib.py` |
 | "Fix mini" deleting the eye rings | works; the rings are found by atlas place and the mouth residue by island, so a re-ordered export is no longer edited wrongly | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py` (98 checks over 12 minis) |
+| "Generate controller" on a chibi | works; three fixes in the existing operator (chain snapping, a rigify retry that drops a refused connection, a nearest-`DEF-` fallback) - and a no-op on a full-size rig | add-on `UPSTREAM_FORK_2.40.md`, Open row in `REGRESSIONS.md` (unguarded) |
 | the chibi set around it | works; the eyes are split per side, the face selector is appended into each face material and drawn by panels off its own sockets, and every part carries a welded outline | add-on `docs/MINI_UMA.md`, `docs/RELEASE_2.41.0.md`, gates `Tools/verify_mini_uma.py` |
 | Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
@@ -111,7 +112,18 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   was built as `3.6-dev.4` and reports `3.6-dev.3` (its `bundleVersion` was never bumped), so it was renamed rather
   than deleted - it is the build whose exports the mini-uma work compared.
 
+* **A chibi is not detected anywhere yet**, so nothing can route on it. `Shading` still runs on a mini and still
+  produces nonsense - measured: a mini's texture set is `_diff` only (34 files), while the shader asks for
+  `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist. Detection, the `Outlines` routing and the
+  `supports` flag that would lock shading on a mini are the first three steps in
+  [`archive/HANDOFF_CHIBI_ROUTING.md`](archive/HANDOFF_CHIBI_ROUTING.md), in that order and no other.
+* **A mini needs a shader of its own** - it cannot be rescued by a recipe or part rule, because the maps the shader
+  is built around are absent from the export.
+* **No gate runs the controller operator.** `REGRESSIONS.md` carries the row with what such a gate would assert,
+  including the half that matters for the other direction: a full-size model must print no fallback line.
+
 ## Earlier handoffs
+
 
 `docs/HANDOFF_OUTLINE_MATERIALS.md` describes the state at 3.6-dev.2 / add-on 2.38.0 and is superseded by this page
 for anything it states about the repositories being clean or the material counts. `docs/archive/` is session history
