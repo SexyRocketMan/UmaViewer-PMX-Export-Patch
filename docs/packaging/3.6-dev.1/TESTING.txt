@@ -1,0 +1,59 @@
+AgemaViewer 3.6-dev.1 - what to test
+====================================
+
+This build's executable is AgemaViewer.exe - the program has always called itself AgemaViewer
+in its window and settings, and the file names have now caught up. Unzip into a NEW folder,
+or delete the old UmaViewer.exe and UmaViewer_Data first: extracting over an old install
+leaves two viewers side by side and it is not obvious which one you started.
+
+Then run AgemaViewer.exe. There is no installer and nothing to configure: your Config.json is
+created next to the exe on first start, and the viewer goes looking for the game data in the
+usual places - a standard DMM or Steam install is found on its own. If it does not find
+yours, set it once in Settings -> Other -> Change DataPath. Close the previous viewer before
+starting this one - two copies fight over the same files.
+
+This build reports itself as "3.6-dev.1". Please quote that number, and please report
+anything odd about a POSE specifically, since that is what this build is for.
+
+
+Worth trying, in rough order of how much it is new
+--------------------------------------------------
+1. Load a character, load a prop that has parts (a book: 3d/chara/prop/prop1003_*, or
+   prop1010_00 which has fragments), press the pose button, and move the prop. Then open
+   the prop's own handles and bend its parts. Does the teal handle sit where you expect?
+   Are the part handles too big, too small, in the way?
+
+2. Leave pose mode and come back. The character should be exactly as you left it - no
+   T-pose, no jump, and no axes left floating over her when you are out.
+
+3. Set "Look at camera" OFF in Settings, pose, then leave pose mode. Her head must stay
+   where the pose left it, not turn to the camera.
+
+4. Alt+W / Alt+E / Alt+R to change the gizmo, Alt+Z for pivot. Do they fire? Do they fight
+   any other key you use?
+
+5. Record a PNG sequence (Settings -> Screenshots). Pick a folder, note where the frames
+   land, then record a second one - it must go into a second folder. Now press Hide UI
+   *while it is recording*, wait for it to finish, show the UI again and record a third
+   one. It must still work; before this build it did not.
+
+6. Anything you normally do: recording a VMD from a pose, exporting from a pose, saving and
+   reloading a pose. None of that was meant to change.
+
+
+If something goes wrong
+-----------------------
+The log sits next to the exe as Player.log (and in %USERPROFILE%\AppData\LocalLow\
+The Umanity\AgemaViewer\). A report is much more useful with:
+
+  - the line "[AgemaViewer] command line mode: ..., AgemaViewer 3.6-dev.1", or the version
+    shown in Settings, so it is clear which build you ran;
+  - what you did just before, especially anything involving pose mode;
+  - the log, if the viewer misbehaved rather than just looking wrong.
+
+Known and expected, so no need to report:
+  - only one prop can be loaded at a time;
+  - maps/scenes are not movable in pose mode;
+  - a pose file records the character, not a moved prop;
+  - handles show up as empty bones in an exported PMX (true of 3.5 as well);
+  - exported PMX/FBX files still name themselves "UmaViewer" in the model comment.

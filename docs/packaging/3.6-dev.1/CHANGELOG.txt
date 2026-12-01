@@ -1,0 +1,92 @@
+AgemaViewer 3.6-dev.1 - development build, 14 November 2026
+==========================================================
+
+This is a TEST BUILD, not a release. It is built from the master branch to let pose-mode
+users try changes that are not in 3.5 yet. Settings, file formats and saved poses are
+compatible with 3.5 in both directions, but treat it as a build that can change under you:
+3.6-dev.2 may behave differently, and nothing here is final.
+
+The build calls itself "3.6-dev.1" - in Settings, in the log, in the model comment of every
+exported PMX and in every pose file it saves. Please quote that number in a report.
+
+
+The executable is AgemaViewer now
+    The program has always called itself AgemaViewer in its window, its settings and its
+    log; the file names were the old ones. This build fixes that: the executable is
+    AgemaViewer.exe, its data folder is AgemaViewer_Data, the command line logs as
+    [AgemaViewer], and the archive is AgemaViewer-3.6-dev.1-win64.zip.
+
+    Unzip this into a NEW folder, or delete the old UmaViewer.exe and UmaViewer_Data from
+    the old one first. Extracting over an old install leaves two copies of the viewer side
+    by side, and it is not obvious which one you started. Nothing else needs removing:
+    Config.json, Poses/ and translations_en.json are shared and are left alone.
+
+
+Props can be posed
+    A loaded prop now has handles in pose mode, exactly the way a character does: a teal
+    handle that moves the whole prop, and one handle per bone of the prop's own rig, so a
+    book's covers and pages, a prop's fragments or a tea set's parts can be arranged by hand.
+
+    The handles are ordinary gizmo targets: they take part in multi-select with Ctrl+click,
+    Ctrl+Z/Y undo them, and right-clicking one offers Reset All / Position / Rotation / Scale
+    plus "Reset All Parts" for the bones. Nothing new to learn if you know the character
+    handles - they are the same handles with a different owner.
+
+    Props only, deliberately: a map is loaded through the same code, and dragging one would
+    outline and walk every renderer in it, so maps are not grabbable.
+
+    One prop at a time, as before - the viewer loads one prop, so this is "move the prop",
+    not "compose a set". The placement is not saved: it lives until you reload the model or
+    the prop, and a saved pose carries the character's bones, not the prop's.
+
+
+Pose mode, on the way in and out
+    Look at camera is no longer switched on behind your back
+        Leaving pose mode used to force "Look at camera" and the dynamic bones ON, whatever
+        you had them set to. Since the viewer ships with look-at off by default, every
+        character started tracking the camera after a pose. Both settings are now put back
+        the way you left them.
+
+    The gizmo no longer stays on screen after you leave pose mode
+        Its axes, and the highlight outline on whatever was selected, used to remain drawn
+        over a character whose handles were already gone. The selection is dropped when the
+        mode ends, so you re-click something next time you go in - that is the only cost.
+
+    Going back into pose mode no longer snaps the arms into a T-pose
+        Reported as "leaving then re-entering gives a broken T-pose". Two things were doing
+        it, both one frame after the fact: re-enabling the animation applies the rig's bind
+        pose before it reaches your clip, and building the IK rig does the same to the arms.
+        The pose is now held across the switch, so what you see going in is what you left.
+
+    The gizmo's own keys work again
+        Alt+W / Alt+E / Alt+R / Alt+Y   move / rotate / scale / all
+        Alt+Z   pivot, Alt+C centre, Alt+X local-global, Alt+S scale type
+        They were bound to Shift+... in the shipped scene, and Shift is also the key the
+        undo combination is checked with, so they did nothing at all - in the editor, always.
+        These are unchanged otherwise: H for the help panel, Space for the IK toggle.
+
+
+PNG sequence recording
+    The button now asks where to save, the way the VMD button does, and remembers the
+    folder. Frames go into their own UmaViewer_<timestamp> folder inside it, so two takes
+    never overwrite each other.
+
+    "Record PNG Sequence stops working after Hide UI" is fixed. The recorder's coroutine ran
+    on a component that lives inside the UI, and Hide UI switches the whole UI off - which
+    silently killed the recording mid-way and left the button disabled for the rest of the
+    session. Recording now runs on an object the UI cannot switch off, and finishes cleaning
+    up after itself whatever happens.
+
+    With no motion loaded it now says so instead of doing nothing.
+    A single screenshot lands in the same default folder as a sequence.
+
+
+Not in this build
+    The Blender add-on is unchanged. Everything here is the viewer: the add-on pair for 3.6
+    has its own version (2.35.x) and its own build.
+    Nothing about exporting changed: the metadata format, the morph names, the texture
+    variants and the CLI flags are all as they were in 3.5. Exported files still say
+    "Generated by UmaViewer" in their model comment - that string is part of the metadata
+    contract the add-on reads, so it did not move with the file names.
+    Handle objects still appear as empty bones in an exported PMX - 160 of them on character
+    1001 - which is not new; it has been true since pose mode shipped.
