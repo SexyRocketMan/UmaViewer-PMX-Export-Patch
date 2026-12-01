@@ -284,7 +284,9 @@ def main():
                 ok, detail = judge_run_side(refused, not expected)
                 check("%s and the run's own check agree" % manifest_id, ok, detail)
                 if label == "mini":
-                    shipped_on_mini = allowed
+                    # Any shipped manifest allowing a mini is the failure, so this is an OR and not the last one's
+                    # answer: with two manifests, one wrong would otherwise be overwritten by the other.
+                    shipped_on_mini = bool(shipped_on_mini or allowed)
             allowed, message, refused = ask(shading, manifests, planted_id)
             planted_allowed = allowed
             ok, detail = judge_poll(allowed, expected_mini, message, label, planted_id,
