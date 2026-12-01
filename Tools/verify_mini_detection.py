@@ -280,17 +280,18 @@ def main():
     say("")
     say("=" * 100)
     total = STATE.get("checks", 0)
-    if out:
-        with open(out, "w", encoding="utf-8") as handle:
-            handle.write("\n".join(STATE["lines"]) + "\n")
-        say("the run is in %s" % out)
     if STATE["failures"]:
         say("RESULT: FAIL - %d of %d check(s) failed:" % (len(STATE["failures"]), total))
         for label in STATE["failures"]:
             say("  - %s" % label)
-        return 1
-    say("RESULT: PASS - %d check(s), 0 failure(s)" % total)
-    return 0
+    else:
+        say("RESULT: PASS - %d check(s), 0 failure(s)" % total)
+    # Written after the verdict is said, so a saved run carries the answer it reached - a failing one too.
+    if out:
+        with open(out, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(STATE["lines"]) + "\n")
+        say("the run is in %s" % out)
+    return 1 if STATE["failures"] else 0
 
 
 # ------------------------------------------------------------------- selftest
