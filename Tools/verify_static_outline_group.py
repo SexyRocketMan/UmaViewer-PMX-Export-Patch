@@ -85,8 +85,10 @@ def get_value(modifier, identifier, default=None):
 def outline_modifiers():
     for obj in bpy.data.objects:
         for modifier in obj.modifiers:
+            # `Uma Outlines` and `Uma Outline v2` both count: the manifest names which one a build uses, and this
+            # harness has to measure whichever it gets.
             if modifier.type == 'NODES' and modifier.node_group is not None \
-                    and "Uma Outlines" in modifier.node_group.name:
+                    and modifier.node_group.name.startswith("Uma Outline"):
                 yield obj, modifier
 
 
