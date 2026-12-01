@@ -39,7 +39,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
 | the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 calls event-defined | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
-| the shell itself: `Uma Outline v2` | works; 9 nodes, 8 sockets, measured identical to the 65-node group it replaced | `docs/STATIC_OUTLINE_GROUP.md`, gate `Tools/verify_static_outline_group.py` |
+| the shell itself: `Uma Outline v2` | works; 9 nodes, 8 sockets, measured identical to the 65-node group it replaced in geometry, in per-face material and in rendered pixels | `docs/STATIC_OUTLINE_GROUP.md`, gates `Tools/verify_static_outline_group.py`, `Tools/diff_outline_renders.py` |
 | a panel that repairs its settings mid-draw | fixed; Blender 5.3 refuses the write, so the operators seed and the draw defers | `operators/UmaShaderControl.py` (`seed_for_operators`) |
 | tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |
@@ -77,9 +77,10 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   the face piece selected that puts a shell on both - intended now, but the behaviour differs from upstream and is
   undocumented outside this line.
 * **`Uma Outline v2` is the shell the manifest names** and the old 65-node `Uma Outlines` is still in the library as
-  the one-string fallback. The mesh A/B is exact on a fresh `extraUV=4` export and an UmaViewer 2.1.33 one; the
-  side-by-side **render** has not been run, which is the first task in
-  `docs/archive/HANDOFF_OUTLINE_V2_AND_MINI_UMA.md`.
+  the one-string fallback. Both A/Bs are now exact: the mesh one on a fresh `extraUV=4` export and an UmaViewer 2.1.33
+  one, and the **render** one at three framings on 1038/26 - **0** differing pixels against a control that differs by
+  24,365. See [`STATIC_OUTLINE_GROUP.md`](STATIC_OUTLINE_GROUP.md#rendered-equal-the-two-shells-draw-the-same-picture).
+  What is left of v2 is retiring the old group, which is a decision rather than a measurement.
 * **Edit Mode crashes Blender 5.3 on a character with the outline group**: the group ends in `Geometry to Instance ->
   Join Geometry`, and 5.3 derives the edit cage from the evaluated geometry set, so a result that carries instances
   with no mesh component leaves the cage null and the UV editor's mesh batch cache path dereferences it

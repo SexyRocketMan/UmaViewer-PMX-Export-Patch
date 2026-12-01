@@ -1,0 +1,106 @@
+The outline group A/B, in pictures: Uma Outline v2 against the 65-node Uma Outlines
+====================================================================================================
+
+Model     HeadlessExports/1038_26.pmx (6,896,690 bytes), imported at mmd_tools' scale 0.08
+Blender   Blender 5.3.0
+Add-on    uma_addon 2.40.0 running the working tree (symlinked into extensions/user_default)
+
+The only thing that differs between the two runs is one string in the add-on's manifest,
+operators/shaders/umashader-0.2.6.json -> "outline" -> "group":
+    Uma Outline v2   (v2)      the group the manifest names
+    Uma Outlines     (v1)       the 65-node group it replaced, still in the library
+
+One Blender process per configuration: a geometry-nodes result is not re-evaluated when the graph
+changes later in the same background session, and the add-on resolves the group once, at shading time.
+Three framings, the same three for both: full body (1.9 heights), head (0.55), and the lace veil,
+which is located from the model's own Veil vertex groups rather than by name.
+
+Commands (from the viewer checkout root):
+  blender -b --factory-startup --python Tools/render_outline_group_ab.py -- --pmx HeadlessExports/1038_26.pmx --out HeadlessExports/outline_ab/v2 --tag v2
+  (manifest group -> "Uma Outlines")
+  blender -b --factory-startup --python Tools/render_outline_group_ab.py -- --pmx HeadlessExports/1038_26.pmx --out HeadlessExports/outline_ab/v1 --tag v1
+  blender -b --factory-startup --python Tools/render_outline_group_ab.py -- --pmx HeadlessExports/1038_26.pmx --out HeadlessExports/outline_ab/control --tag none --views head --no-outline
+  python Tools/diff_outline_renders.py --a HeadlessExports/outline_ab/v1 --tag-a v1 --b HeadlessExports/outline_ab/v2 --tag-b v2 --out HeadlessExports/outline_ab/diff --against head --control HeadlessExports/outline_ab/control --control-tag none
+
+----------------------------------------------------------------------------------------------------
+RUN v2
+----------------------------------------------------------------------------------------------------
+
+ADDON bl_ext.blender_org.mmd_tools
+ADDON bl_ext.user_default.uma_addon
+CLEAR removed 3 startup object(s): ['Cube', 'Light', 'Camera']
+IMPORT 1038_26.pmx -> 1 mesh(es), 35 material(s)
+SHADE apply_shading_with_outlines on '1038_26_mesh' -> {'FINISHED'}
+SHELL 1038_26_mesh/Uma Outlines wears 'Uma Outline v2 [cutout]'
+CONFIG group(s) ['Uma Outline v2'] over 1 shell(s)
+FRAME skeleton (436 bones): centre (-0.0, 0.0633, 0.7856) height 1.5711
+MATERIALS ['Dots Stroke', 'Material', "Placeholder material so that Icosphere isn't invisible", 'Uma Brows', 'Uma Decal', 'Uma Eyes', 'Uma Outline Material', 'Uma Outline Material.001', 'Uma Outline Material.001 [bdy1038_26 <0.20]', 'Uma Outline Material.001 [bdy1038_26]', 'Uma Outline Material.001 [chr1038_26_hair]', 'Uma Outline Material.001 [tail0001_00_0000]', 'Uma Shader', 'mtl_bdy1038_26 [bdy]', 'mtl_bdy1038_26.001 [bdy]', 'mtl_bdy1038_26_Alpha0 [bdy]', 'mtl_bdy1038_26_Alpha0.001 [bdy]', 'mtl_bdy1038_26_Alpha1 [bdy]', 'mtl_bdy1038_26_Alpha1.001 [bdy]', 'mtl_chr1038_26_cheek [decal]', 'mtl_chr1038_26_eye [eye]', 'mtl_chr1038_26_face [face]', 'mtl_chr1038_26_face.001 [face]', 'mtl_chr1038_26_hair [hair]', 'mtl_chr1038_26_hair_Alpha0 [hair]', 'mtl_chr1038_26_hair_Alpha1 [hair]', 'mtl_chr1038_26_mayu [brows]', 'mtl_chr1038_26_tear [decal]', 'mtl_chr1038_26_tear.001 [decal]', 'mtl_chr_tear000 [stock]', 'mtl_chr_tear000.001 [stock]', 'mtl_chr_tear000.002 [stock]', 'mtl_chr_tear000.003 [stock]', 'mtl_chr_tear001 [decal]', 'mtl_chr_tear001.001 [decal]', 'mtl_chr_tear001.002 [decal]', 'mtl_chr_tear001.003 [decal]', 'mtl_eff_chr_emo_eye_000 [decal]', 'mtl_eff_chr_emo_eye_000.001 [decal]', 'mtl_eff_chr_emo_eye_001 [decal]', 'mtl_eff_chr_emo_eye_001.001 [decal]', 'mtl_eff_chr_emo_eye_002 [decal]', 'mtl_eff_chr_emo_eye_002.001 [decal]', 'mtl_eff_chr_emo_eye_003 [decal]', 'mtl_eff_chr_emo_eye_003.001 [decal]', 'mtl_tail0001_00 [tail]']
+VEIL centre (0.1463, 0.0453, 1.3831) extent (0.0886, 0.1667, 0.1293), found by 4 Veil vertex group(s)
+ENGINE BLENDER_EEVEE, 1024x1024, view transform AgX, 64 samples
+CAMERA target (-0.0, 0.0633, 0.7856) distance 2.9851 position (-0.0, -2.9218, 0.7856) (1.9000 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v2\full_v2.png written (543869 bytes)
+CAMERA target (-0.0, 0.0633, 1.3512) distance 0.8641 position (-0.0, -0.8008, 1.3512) (0.6573 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v2\head_v2.png written (897006 bytes)
+CAMERA target (0.1463, 0.0453, 1.3831) distance 0.3667 position (0.1463, -0.3215, 1.3831) (0.4619 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v2\veil_v2.png written (1034887 bytes)
+WROTE 3 image(s) for 'v2' (group(s) ['Uma Outline v2']) into HeadlessExports\outline_ab\v2
+
+----------------------------------------------------------------------------------------------------
+RUN v1
+----------------------------------------------------------------------------------------------------
+
+ADDON bl_ext.blender_org.mmd_tools
+ADDON bl_ext.user_default.uma_addon
+CLEAR removed 3 startup object(s): ['Cube', 'Light', 'Camera']
+IMPORT 1038_26.pmx -> 1 mesh(es), 35 material(s)
+SHADE apply_shading_with_outlines on '1038_26_mesh' -> {'FINISHED'}
+SHELL 1038_26_mesh/Uma Outlines wears 'Uma Outlines.001 [cutout]'
+CONFIG group(s) ['Uma Outlines.001'] over 1 shell(s)
+FRAME skeleton (436 bones): centre (-0.0, 0.0633, 0.7856) height 1.5711
+MATERIALS ['Dots Stroke', 'Material', "Placeholder material so that Icosphere isn't invisible", 'Uma Brows', 'Uma Decal', 'Uma Eyes', 'Uma Outline Material', 'Uma Outline Material.001', 'Uma Outline Material.001 [bdy1038_26 <0.20]', 'Uma Outline Material.001 [bdy1038_26]', 'Uma Outline Material.001 [chr1038_26_hair]', 'Uma Outline Material.001 [tail0001_00_0000]', 'Uma Shader', 'mtl_bdy1038_26 [bdy]', 'mtl_bdy1038_26.001 [bdy]', 'mtl_bdy1038_26_Alpha0 [bdy]', 'mtl_bdy1038_26_Alpha0.001 [bdy]', 'mtl_bdy1038_26_Alpha1 [bdy]', 'mtl_bdy1038_26_Alpha1.001 [bdy]', 'mtl_chr1038_26_cheek [decal]', 'mtl_chr1038_26_eye [eye]', 'mtl_chr1038_26_face [face]', 'mtl_chr1038_26_face.001 [face]', 'mtl_chr1038_26_hair [hair]', 'mtl_chr1038_26_hair_Alpha0 [hair]', 'mtl_chr1038_26_hair_Alpha1 [hair]', 'mtl_chr1038_26_mayu [brows]', 'mtl_chr1038_26_tear [decal]', 'mtl_chr1038_26_tear.001 [decal]', 'mtl_chr_tear000 [stock]', 'mtl_chr_tear000.001 [stock]', 'mtl_chr_tear000.002 [stock]', 'mtl_chr_tear000.003 [stock]', 'mtl_chr_tear001 [decal]', 'mtl_chr_tear001.001 [decal]', 'mtl_chr_tear001.002 [decal]', 'mtl_chr_tear001.003 [decal]', 'mtl_eff_chr_emo_eye_000 [decal]', 'mtl_eff_chr_emo_eye_000.001 [decal]', 'mtl_eff_chr_emo_eye_001 [decal]', 'mtl_eff_chr_emo_eye_001.001 [decal]', 'mtl_eff_chr_emo_eye_002 [decal]', 'mtl_eff_chr_emo_eye_002.001 [decal]', 'mtl_eff_chr_emo_eye_003 [decal]', 'mtl_eff_chr_emo_eye_003.001 [decal]', 'mtl_tail0001_00 [tail]']
+VEIL centre (0.1463, 0.0453, 1.3831) extent (0.0886, 0.1667, 0.1293), found by 4 Veil vertex group(s)
+ENGINE BLENDER_EEVEE, 1024x1024, view transform AgX, 64 samples
+CAMERA target (-0.0, 0.0633, 0.7856) distance 2.9851 position (-0.0, -2.9218, 0.7856) (1.9000 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v1\full_v1.png written (543869 bytes)
+CAMERA target (-0.0, 0.0633, 1.3512) distance 0.8641 position (-0.0, -0.8008, 1.3512) (0.6573 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v1\head_v1.png written (897006 bytes)
+CAMERA target (0.1463, 0.0453, 1.3831) distance 0.3667 position (0.1463, -0.3215, 1.3831) (0.4619 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\v1\veil_v1.png written (1034887 bytes)
+WROTE 3 image(s) for 'v1' (group(s) ['Uma Outlines.001']) into HeadlessExports\outline_ab\v1
+
+----------------------------------------------------------------------------------------------------
+RUN control
+----------------------------------------------------------------------------------------------------
+
+ADDON bl_ext.blender_org.mmd_tools
+ADDON bl_ext.user_default.uma_addon
+CLEAR removed 3 startup object(s): ['Cube', 'Light', 'Camera']
+IMPORT 1038_26.pmx -> 1 mesh(es), 35 material(s)
+SHADE apply_shading_with_outlines on '1038_26_mesh' -> {'FINISHED'}
+SHELL 1038_26_mesh/Uma Outlines wears 'Uma Outline v2 [cutout]'
+CONFIG group(s) ['Uma Outline v2'] over 1 shell(s)
+FRAME skeleton (436 bones): centre (-0.0, 0.0633, 0.7856) height 1.5711
+MATERIALS ['Dots Stroke', 'Material', "Placeholder material so that Icosphere isn't invisible", 'Uma Brows', 'Uma Decal', 'Uma Eyes', 'Uma Outline Material', 'Uma Outline Material.001', 'Uma Outline Material.001 [bdy1038_26 <0.20]', 'Uma Outline Material.001 [bdy1038_26]', 'Uma Outline Material.001 [chr1038_26_hair]', 'Uma Outline Material.001 [tail0001_00_0000]', 'Uma Shader', 'mtl_bdy1038_26 [bdy]', 'mtl_bdy1038_26.001 [bdy]', 'mtl_bdy1038_26_Alpha0 [bdy]', 'mtl_bdy1038_26_Alpha0.001 [bdy]', 'mtl_bdy1038_26_Alpha1 [bdy]', 'mtl_bdy1038_26_Alpha1.001 [bdy]', 'mtl_chr1038_26_cheek [decal]', 'mtl_chr1038_26_eye [eye]', 'mtl_chr1038_26_face [face]', 'mtl_chr1038_26_face.001 [face]', 'mtl_chr1038_26_hair [hair]', 'mtl_chr1038_26_hair_Alpha0 [hair]', 'mtl_chr1038_26_hair_Alpha1 [hair]', 'mtl_chr1038_26_mayu [brows]', 'mtl_chr1038_26_tear [decal]', 'mtl_chr1038_26_tear.001 [decal]', 'mtl_chr_tear000 [stock]', 'mtl_chr_tear000.001 [stock]', 'mtl_chr_tear000.002 [stock]', 'mtl_chr_tear000.003 [stock]', 'mtl_chr_tear001 [decal]', 'mtl_chr_tear001.001 [decal]', 'mtl_chr_tear001.002 [decal]', 'mtl_chr_tear001.003 [decal]', 'mtl_eff_chr_emo_eye_000 [decal]', 'mtl_eff_chr_emo_eye_000.001 [decal]', 'mtl_eff_chr_emo_eye_001 [decal]', 'mtl_eff_chr_emo_eye_001.001 [decal]', 'mtl_eff_chr_emo_eye_002 [decal]', 'mtl_eff_chr_emo_eye_002.001 [decal]', 'mtl_eff_chr_emo_eye_003 [decal]', 'mtl_eff_chr_emo_eye_003.001 [decal]', 'mtl_tail0001_00 [tail]']
+VEIL centre (0.1463, 0.0453, 1.3831) extent (0.0886, 0.1667, 0.1293), found by 4 Veil vertex group(s)
+ENGINE BLENDER_EEVEE, 1024x1024, view transform AgX, 64 samples
+CONTROL muted 1 shell(s): ['1038_26_mesh/Uma Outlines']
+CAMERA target (-0.0, 0.0633, 1.3512) distance 0.8641 position (-0.0, -0.8008, 1.3512) (0.6573 heights from the frame centre)
+RENDER C:\Users\user\Documents\dev\UmaViewer-PMX-Export-Patch\HeadlessExports\outline_ab\control\head_none.png written (881581 bytes)
+WROTE 1 image(s) for 'none' (group(s) ['Uma Outline v2']) into HeadlessExports\outline_ab\control
+
+----------------------------------------------------------------------------------------------------
+DIFF
+----------------------------------------------------------------------------------------------------
+
+full   IDENTICAL 0 of 1048576 px above 1/255, 0 above 0.05, 0 in alpha, worst channel delta 0.00000
+head   IDENTICAL 0 of 1048576 px above 1/255, 0 above 0.05, 0 in alpha, worst channel delta 0.00000
+veil   IDENTICAL 0 of 1048576 px above 1/255, 0 above 0.05, 0 in alpha, worst channel delta 0.00000
+CONTROL head   v1        24365 of 1048576 px against 'none', worst channel delta 0.88627
+CONTROL head   v2        24365 of 1048576 px against 'none', worst channel delta 0.88627
+RESULT: IDENTICAL - every requested pair matches to 1/255, and each differs from the control
+
+The two groups are identical to 1/255 on every framing, alpha included, and the worst channel
+delta over the whole frame is 0.00000. The control is what makes that an answer rather than an
+artefact: with the shell muted, the same framing differs by 24,365 pixels at a worst delta of
+0.88627 - and both groups differ from it by exactly that, so the shell is in both pictures and it
+occupies the same pixels in each.

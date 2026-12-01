@@ -63,7 +63,41 @@ from the edge weights the old exporter also wrote. Nothing about the static grou
 The build is idempotent - a second run produces the same graph signature (`583d9d7036f03dd5`) - and the layout is
 tidy: 0 overlaps and 0 links running backwards on all five trees.
 
-## What it took to switch the add-on over
+## Rendered equal: the two shells draw the same picture
+
+The A/B above compares geometry and the material each face wears, which is everything a mesh diff can see
+and nothing about the shading path. So the same question was asked of pictures: shade `1038_26.pmx` twice,
+render the shells from the same three stated cameras, subtract. The only difference between the two runs is
+one string - the add-on manifest's `outline.group` naming `Uma Outline v2`, then the 65-node `Uma Outlines`
+- and one Blender process per configuration, because a geometry-nodes result is not re-evaluated when the
+graph changes later in the same background session.
+
+Which group each run actually wore is read back off the modifier rather than assumed: `Uma Outline v2
+[cutout]` in the first, `Uma Outlines.001` in the second (the library's own group already occupied the
+plain name, so the appended copy took the suffix).
+
+| framing | pixels above 1/255 | of | worst channel delta |
+|---|---|---|---|
+| full body, 1.9 heights | **0** | 1,048,576 | 0.00000 |
+| head, 0.55 heights | **0** | 1,048,576 | 0.00000 |
+| the lace veil, framed from its own bones | **0** | 1,048,576 | 0.00000 |
+
+Alpha included, over the whole frame. An equality on its own proves nothing - two pictures with no shell in
+either are also identical - so each was also subtracted from a control rendered with the shell muted
+(`--no-outline`): **24,365** pixels differ at a worst delta of **0.88627**, and both groups differ from that
+control by exactly the same 24,365 pixels. The shell is in both pictures, and it occupies the same pixels
+in each.
+
+`Tools/render_outline_group_ab.py` renders a configuration, `Tools/diff_outline_renders.py` subtracts two of
+them and takes the control; the raw log of all three runs is
+[`evidence/outline_v2_render_ab.txt`](evidence/outline_v2_render_ab.txt).
+
+**What it does not cover.** One model, at the socket values the library ships - a difference that only
+appears with `Use Exported Width` or `No Shell On Transparent Materials` moved is outside this, and so is a
+model whose `UV4` set differs from this export's. It also says nothing about the two groups' node counts or
+editability, which is the other half of why v2 exists.
+
+
 
 Three things, each found by the end-to-end comparison rather than by reading the code:
 
