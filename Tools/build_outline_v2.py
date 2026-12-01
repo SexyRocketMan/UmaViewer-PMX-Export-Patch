@@ -215,7 +215,7 @@ def build_cutout():
 
 def build_top(library_group):
     """The group itself: weld, displace, paint, cut, flip, and join the model back in as an instance."""
-    group = base.new_group(GROUP)
+    group = base.new_group(GROUP, modifier=True)
     base.sockets(group, [("Geometry", 'NodeSocketGeometry', None),
                          ("Thickness", 'NodeSocketFloat', THICKNESS),
                          ("Outline Material", 'NodeSocketMaterial', None),

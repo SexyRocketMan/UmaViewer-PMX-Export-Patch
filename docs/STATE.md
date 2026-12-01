@@ -39,7 +39,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
 | the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 calls event-defined | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
-| the shell itself: `Uma Outline v2` | works; 9 nodes, 8 sockets, measured identical to the 65-node group it replaced in geometry, in per-face material and in rendered pixels | `docs/STATIC_OUTLINE_GROUP.md`, gates `Tools/verify_static_outline_group.py`, `Tools/diff_outline_renders.py` |
+| the shell itself: `Uma Outline v2` (in `operators/shaders/Umashaders.blend`, marked as a geometry modifier so the Geometry Nodes editor offers it) | works; 9 nodes, 8 sockets, measured identical to the 65-node group it replaced in geometry, in per-face material and in rendered pixels | `docs/STATIC_OUTLINE_GROUP.md`, gates `Tools/verify_static_outline_group.py`, `Tools/diff_outline_renders.py` |
 | a panel that repairs its settings mid-draw | fixed; Blender 5.3 refuses the write, so the operators seed and the draw defers | `operators/UmaShaderControl.py` (`seed_for_operators`) |
 | tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |

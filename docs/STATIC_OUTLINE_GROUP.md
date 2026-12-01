@@ -31,6 +31,24 @@ Everything that varies per model is now data rather than nodes: the three mesh a
 modifier's own values. That is also why the per-character copy can go: two characters in one scene can share the group,
 because every difference between them is a value on their own modifier.
 
+### Where the group lives, and the flag that makes it openable
+
+Both manifests name it: `outline.group` = `Uma Outline v2`, `outline.blend` = **`Umashaders.blend`** in
+`operators/shaders/` - *not* `Umashaders-0.2.6.blend`, which carries only the old `Uma Outlines`, even for the shader
+whose shading comes from that file.
+
+A geometry-nodes group carries `is_modifier` - *"the node group is used as a geometry modifier"* - and **the Geometry
+Nodes editor's group picker offers only the groups that carry it**. `bpy.data.node_groups.new()` leaves it `False`, so
+the v2 family shipped unmarked: the add-on could assign the group to a modifier (it sets `node_group` directly, which
+does not care) and the shell drew, while the one place a user would open it to change the line had no entry for it -
+reported as "I can only see the original Uma Outlines". `Uma Outlines` was built in the UI and is marked, so v1 was
+openable and v2 was not.
+
+`Tools/fix_outline_modifier_flag.py` marks the group a manifest names (idempotent, `--write`), and both builders now
+set it - `new_group(..., modifier=True)` for the group that *is* the shell, unmarked for the sub-groups, which is how
+`Uma Outlines`' own sub-groups are. `Tools/verify_shader_library.py` checks it every run, and its `--selftest` flips
+the flag off to prove the check can fail.
+
 ## Measured equal
 
 `Tools/verify_static_outline_group.py` compares every evaluated vertex position and every polygon's material index

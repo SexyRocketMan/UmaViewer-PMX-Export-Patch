@@ -72,12 +72,21 @@ def say(*parts):
     print("[static]", *parts, flush=True)
 
 
-def new_group(name):
-    """A fresh geometry-nodes group with the sockets `name` needs, replacing any previous build of it."""
+def new_group(name, modifier=False):
+    """A fresh geometry-nodes group with the sockets `name` needs, replacing any previous build of it.
+
+    `modifier` marks the group as one a GeometryNodes modifier can wear (`is_modifier`), which is the flag the Geometry
+    Nodes editor's group picker lists. A script-made group defaults to **False**, so a built shell that is not marked
+    works when the add-on assigns it to a modifier and cannot be opened by a user - `Uma Outline v2` shipped that way.
+    Only the group that *is* the shell takes the mark: the sub-groups are reached by tabbing into it, and the ones
+    `Uma Outlines` nests are unmarked too.
+    """
     old = bpy.data.node_groups.get(name)
     if old is not None:
         bpy.data.node_groups.remove(old)
-    return bpy.data.node_groups.new(name, 'GeometryNodeTree')
+    group = bpy.data.node_groups.new(name, 'GeometryNodeTree')
+    group.is_modifier = bool(modifier)
+    return group
 
 
 def sockets(group, inputs, outputs):

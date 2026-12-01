@@ -68,6 +68,7 @@ def load_library(path):
             "nodes": [node.name for node in group.nodes],
             "sockets": [item.name for item in group.interface.items_tree
                         if getattr(item, "item_type", "") == "SOCKET" and getattr(item, "in_out", "") == "INPUT"],
+            "is_modifier": bool(getattr(group, "is_modifier", False)),
         }
     return data
 
@@ -147,6 +148,45 @@ def check_manifest_names(pair):
     return problems
 
 
+def outline_pairs(manifests, shaders):
+    """`{manifest id: (manifest, the library its outline group lives in)}`.
+
+    The shell is a **different file** from the shading - both manifests name `Umashaders.blend` for it - so it is
+    loaded here rather than folded into `libraries`, which holds the two shading libraries.
+    """
+    found = {}
+    for name, manifest in manifests.items():
+        outline = manifest.get("outline") or {}
+        if not outline.get("blend") or not outline.get("group"):
+            continue
+        found[name] = (manifest, load_library(os.path.join(shaders, outline["blend"])))
+    return found
+
+
+def check_outline_modifier_flag(pairs):
+    """The outline group a manifest names is flagged as a geometry modifier, so a user can open it.
+
+    A geometry-nodes group carries `is_modifier` - *"the node group is used as a geometry modifier"* - and the Geometry
+    Nodes editor's group picker offers only the groups that carry it. `bpy.data.node_groups.new()` leaves it **False**,
+    so a shell group built by script works when the add-on assigns it to a modifier and is **invisible in the editor**:
+    nothing raises, the line draws on every model, and the one place a user would change it has no entry for it.
+    `Uma Outlines` was made in the UI and carries the flag; `Uma Outline v2`, built by `Tools/build_outline_v2.py`, did
+    not, so the group a manifest names could not be opened at all.
+    """
+    problems = []
+    for name, (manifest, library) in pairs.items():
+        outline = manifest.get("outline") or {}
+        entry = library["groups"].get(outline.get("group"))
+        if entry is None:
+            problems.append("%s: outline.group %r is not in %s"
+                            % (name, outline.get("group"), outline.get("blend")))
+        elif not entry.get("is_modifier"):
+            problems.append("%s: %r in %s is not marked as a geometry modifier, so the Geometry Nodes editor does not "
+                            "offer it and the shell cannot be opened to change"
+                            % (name, outline.get("group"), outline.get("blend")))
+    return problems
+
+
 def check_library_version(libraries):
     """No library may be stamped newer than the floor the add-on declares - the stamp *is* the file's own floor.
 
@@ -191,12 +231,13 @@ CHECKS = [
     ("no weather socket on any group", check_no_weather_sockets),
     ("no Wet & Dirt section in either manifest", check_manifests),
     ("every node a manifest names exists in its library", check_manifest_names),
+    ("the outline group a manifest names can be opened in the editor", check_outline_modifier_flag),
     ("the code no longer drives wet=/dirt=", check_sources),
     ("no library is stamped newer than the declared floor", check_library_version),
 ]
 
 
-def tamper(kind, libraries, manifests, pair, addon):
+def tamper(kind, libraries, manifests, pair, addon, outlines):
     """A copy of the data with the defect that check exists to catch. Never touches the files."""
     if kind == check_no_weather_nodes:
         bad = {name: {"materials": {m: list(n) for m, n in data["materials"].items()},
@@ -229,6 +270,15 @@ def tamper(kind, libraries, manifests, pair, addon):
             copy["textures"].setdefault("default", []).append({"node": "Wet Diffuse Map"})
             bad[name] = (copy, library)
         return bad
+    if kind == check_outline_modifier_flag:
+        # The defect this check names: the flag off, which is what a script-built group ships with.
+        bad = {}
+        for name, (manifest, library) in outlines.items():
+            copy = dict(library)
+            copy["groups"] = {group: dict(entry) for group, entry in library["groups"].items()}
+            copy["groups"][(manifest.get("outline") or {}).get("group")]["is_modifier"] = False
+            bad[name] = (manifest, copy)
+        return bad
     if kind == check_library_version:
         bad = {}
         for name, data in libraries.items():
@@ -249,7 +299,7 @@ def tamper(kind, libraries, manifests, pair, addon):
     raise KeyError(kind)
 
 
-def run_checks(libraries, manifests, pair, addon):
+def run_checks(libraries, manifests, pair, addon, outlines):
     results = []
     for title, check in CHECKS:
         if check in (check_no_weather_nodes, check_no_weather_sockets, check_library_version):
@@ -258,6 +308,8 @@ def run_checks(libraries, manifests, pair, addon):
             problems = check(manifests)
         elif check is check_manifest_names:
             problems = check(pair)
+        elif check is check_outline_modifier_flag:
+            problems = check(outlines)
         else:
             problems = check(addon)
         results.append((title, problems))
@@ -279,6 +331,8 @@ for data in libraries.values():
 pair = {name: (manifests[name], libraries[{"umashader-0.2.6.json": "Umashaders-0.2.6.blend",
                                            "spork-1.0.json": "SporkShaders.blend"}[name]])
         for name in manifests}
+# The shell comes out of its own file, and both manifests name the same one.
+outlines = outline_pairs(manifests, shaders)
 
 report = []
 report.append("libraries: %s" % shaders)
@@ -291,7 +345,7 @@ for name, manifest in manifests.items():
     report.append("  %-24s %d settings row(s) in %d section(s)"
                   % (name, len(manifest["settings"]), len({r.get("section") for r in manifest["settings"]})))
 
-results = run_checks(libraries, manifests, pair, addon)
+results = run_checks(libraries, manifests, pair, addon, outlines)
 failures = 0
 report.append("")
 for title, problems in results:
@@ -306,12 +360,12 @@ if selftest:
     report.append("")
     report.append("  selftest - every check against a copy with the defect it names:")
     for title, check in CHECKS:
-        with_defect = tamper(check, libraries, manifests, pair, addon)
+        with_defect = tamper(check, libraries, manifests, pair, addon, outlines)
         if check in (check_no_weather_nodes, check_no_weather_sockets, check_library_version):
             problems = check(with_defect)
         elif check is check_manifests:
             problems = check(with_defect)
-        elif check is check_manifest_names:
+        elif check is check_manifest_names or check is check_outline_modifier_flag:
             problems = check(with_defect)
         else:
             problems = check(with_defect)
