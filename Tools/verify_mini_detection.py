@@ -110,6 +110,23 @@ def judge_line(line, expected_mini, fired=()):
     return True, line
 
 
+def judge_panel_rows(rows, expected_mini):
+    """Question 6: the Model info box says which class the model is, and names it.
+
+    The panel is where a user meets the distinction, so it cannot be the one place that keeps it quiet - and the two
+    words it uses are the two a user already uses, `chibi` and `big uma`.
+    """
+    by_label = {label: value for label, value, _warning in rows or []}
+    if "Type" not in by_label:
+        return False, "the panel draws no Type row: %s" % sorted(by_label)
+    wanted = "chibi" if expected_mini else "big uma"
+    if by_label["Type"] != wanted:
+        return False, "the Type row reads %r, expected %r" % (by_label["Type"], wanted)
+    if not by_label.get("Model"):
+        return False, "the Model row is empty"
+    return True, "Model %r, Type %r" % (by_label["Model"], by_label["Type"])
+
+
 def judge_straddle(fired):
     """The fifth check: with no armature, the bone signal cannot fire - a mesh wearing both materials is not a mini."""
     bone_fired = SIGNAL_TOKENS[0] in (fired or ())
@@ -162,6 +179,7 @@ def describe(module, obj):
         "fired": module.mini_signals(meshes, armature),
         "verdict": module.is_mini_model(bpy.context),
         "line": module.describe_mini(bpy.context),
+        "rows": module.facts(bpy.context),
         "shape": list(module.MINI_SIGNALS),
     }
 
@@ -185,6 +203,8 @@ def verify_model(path, expected):
     check("%s reads as %s" % (name, "a mini" if expected == MINI_COUNT else "full-size"), ok, detail)
     ok, detail = judge_line(row["line"], expected == MINI_COUNT, row["fired"])
     check("%s says so in one line" % name, ok, detail)
+    ok, detail = judge_panel_rows(row["rows"], expected == MINI_COUNT)
+    check("%s says so in the Model info panel" % name, ok, detail)
 
     body = max((obj for obj in bpy.data.objects if obj.type == 'MESH'),
                key=lambda obj: len(obj.data.polygons))
@@ -323,6 +343,16 @@ def selftest():
     check("two material signals with no armature pass the straddle check", ok)
     ok, _ = judge_straddle(list(SIGNAL_TOKENS))
     check("a bone signal with no armature fails", not ok)
+
+    rows = [("Model", "1002_Silence Suzuka", False), ("Type", "chibi", False)]
+    ok, _ = judge_panel_rows(rows, True)
+    check("a chibi named in the panel passes", ok)
+    ok, _ = judge_panel_rows([("Model", "1002", False), ("Type", "big uma", False)], True)
+    check("a mini the panel calls a big uma fails", not ok)
+    ok, _ = judge_panel_rows([("Type", "chibi", False)], True)
+    check("a panel with no Model row fails", not ok)
+    ok, _ = judge_panel_rows([("Model", "1001", False)], False)
+    check("a panel with no Type row fails", not ok)
 
     say("")
     say("=" * 100)

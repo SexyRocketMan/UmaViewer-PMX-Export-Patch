@@ -24,11 +24,12 @@ The residue twin (`Tools/probe_mini_uma.py --residue`) is measured too: a copy o
 `--big` checks the guard: a model with no `_face0` part is refused with a report instead of losing fifty vertices to a
 list written for a face it does not have.
 
-The four steps that follow the deletion are read back the same way - the eye split, the face selector's own
-`Type` per material, the welded shell on every part and its absence on the cards that must not have one, the
-sealed face copy's modifier stack, and the refusal of a second run.
+The three steps that follow the deletion are read back the same way - the eye split, the face selector's own `Type`
+per material, and the refusal of a second run. **The outline is not one of them**: `Outlines` builds that, and
+`Tools/verify_outline_routing.py` reads it back there, so this gate asserts the opposite - that nothing the run left
+carries a `Mini Outline` modifier or a sealed face copy.
 
-Exit 1 on any failure. `--selftest` proves the four judgements can each go red, on synthetic numbers, without Blender.
+Exit 1 on any failure. `--selftest` proves the judgements can each go red, on synthetic numbers, without Blender.
 """
 import os
 import sys
@@ -108,15 +109,35 @@ def judge_outcome(ring_survived, other_lost, named):
     return True, "the %d rings gone, every other face0 vertex kept" % named
 
 
+def judge_selectors(counts):
+    """Every face material carries exactly one selector.
+
+    Two means the run appended a second classifier to a material that already had one - the shape a file-wide
+    material pass takes when a second mini in the file wears the same `_eye` / `_mouth` / `_mayu` names.
+    """
+    if not counts:
+        return False, "no material was counted at all"
+    wrong = {name: count for name, count in counts.items() if count != 1}
+    if wrong:
+        return False, "%d material(s) not carrying exactly one selector: %s" % (len(wrong), sorted(wrong.items())[:4])
+    return True, "%d material(s), one selector each" % len(counts)
+
+
+def judge_untouched(before, after):
+    """Fixing one mini left another's face materials exactly as they were."""
+    if before != after:
+        changed = {name: (before.get(name), after.get(name))
+                   for name in set(before) | set(after) if before.get(name) != after.get(name)}
+        return False, "%d material(s) changed: %s" % (len(changed), sorted(changed.items())[:4])
+    return True, "%d material(s) unchanged" % len(before)
+
+
 #: What the gate holds the add-on to, written out here rather than imported from it: a modifier or a socket renamed
 #: in the add-on has to fail this gate, not quietly redefine it.
 SELECTOR_GROUP = "MiniUma Face Selector"
 SELECTOR_TYPES = (("_eye", 1), ("_mouth", 2), ("_mayu", 3))
+#: The shell `Outlines` builds on a chibi - which this operator must leave alone.
 SHELL = "Mini Outline"
-WELD = "Mini Outline Weld"
-SHELL_WANTED = ("_bdy", "_hair", "_tail")
-SHELL_SKIPPED = ("_eye", "_mayu", "_cheek")
-SEALED_STACK = ("Armature", "Mini Outline", "Mini Outline Shell Only")
 
 
 def judge_eye_split(left, right, left_materials, right_materials):
@@ -161,26 +182,18 @@ def judge_selector(rows, expectation):
     return (not problems), detail
 
 
-def judge_shell(unshelled, unwelded, skipped, sealed):
-    """The outline is on every part that should have one, welded, absent where it must be, and sealed on the face.
+def judge_handover(outlined, sealed_copies):
+    """The outline is not this button's work: nothing the run left carries a shell or a face copy.
 
-    The weld is the half that decides whether the line closes at a tip: `Solidify` pushes each vertex along its own
-    normal, so a tip the export split into several vertices forks into one prong per vertex unless it is welded first.
-    A shell with nothing in front of it is therefore a failure even though the shell is there.
+    `Outlines` builds both, and `Tools/verify_outline_routing.py` reads them back there. A shell here means `Fix mini`
+    grew its old step back, which is the split this check exists to keep.
     """
     problems = []
-    if unshelled:
-        problems.append("no shell on %s" % sorted(unshelled))
-    if unwelded:
-        problems.append("no weld in front of the shell on %s" % sorted(unwelded))
-    if skipped:
-        problems.append("a shell on a part that must have none: %s" % sorted(skipped))
-    if not sealed:
-        problems.append("no sealed face outline object")
-    elif tuple(sealed) != SEALED_STACK:
-        problems.append("the sealed face copy's stack is %s" % (list(sealed),))
-    detail = "; ".join(problems) or "shelled %d part(s) welded, sealed face %s" % (
-        len(SHELL_WANTED) - len(unshelled), list(sealed))
+    if outlined:
+        problems.append("a shell on %s" % sorted(outlined))
+    if sealed_copies:
+        problems.append("a sealed face copy: %s" % sorted(sealed_copies))
+    detail = "; ".join(problems) or "no shell and no face copy"
     return (not problems), detail
 
 
@@ -387,26 +400,11 @@ def verify_operator(path):
     ok, detail = judge_selector(rows, SELECTOR_TYPES)
     check("every face material says which part it is", ok, detail)
 
-    unshelled, unwelded, skipped_with_shell, sealed = [], [], [], None
-    for obj in bpy.data.objects:
-        if obj.type != 'MESH' or not obj.data.materials:
-            continue
-        names = [modifier.name for modifier in obj.modifiers]
-        lower = obj.name.lower()
-        if SHELL not in names:
-            if not lower.endswith("_outline") and any(key in lower for key in SHELL_WANTED):
-                unshelled.append(obj.name)
-            continue
-        if lower.endswith("_outline"):
-            sealed = names
-            continue
-        index = names.index(SHELL)
-        if index == 0 or names[index - 1] != WELD:
-            unwelded.append(obj.name)
-        if any(key in lower for key in SHELL_SKIPPED):
-            skipped_with_shell.append(obj.name)
-    ok, detail = judge_shell(unshelled, unwelded, skipped_with_shell, sealed)
-    check("every part has a welded outline, and the cards that must not have one do not", ok, detail)
+    outlined = [obj.name for obj in bpy.data.objects
+                if obj.type == 'MESH' and any(modifier.name == SHELL for modifier in obj.modifiers)]
+    copies = [obj.name for obj in bpy.data.objects if obj.type == 'MESH' and obj.name.endswith("_outline")]
+    ok, detail = judge_handover(outlined, copies)
+    check("the operator leaves the outline to Outlines", ok, detail)
 
     body = max([obj for obj in bpy.data.objects if obj.type == 'MESH'], key=lambda item: len(item.data.vertices))
     for obj in bpy.data.objects:
@@ -415,6 +413,97 @@ def verify_operator(path):
     bpy.context.view_layer.objects.active = body
     ok, detail = judge_refusal(set(bpy.ops.uma.fixmini()))
     check("a second run over the fixed model is refused", ok, detail)
+
+
+def root_of(obj):
+    """The model's root empty, walking up from a mesh."""
+    node = getattr(obj, "parent", None)
+    while node is not None:
+        if getattr(node, "mmd_type", "") == 'ROOT':
+            return node
+        node = getattr(node, "parent", None)
+    return None
+
+
+def selector_counts(root):
+    """`{material name: how many selectors it carries}` over this model's **face** materials.
+
+    Only the parts a selector is for are counted: the body, hair and tail are not meant to carry one, and counting them
+    would report every material but the five face parts as a failure.
+    """
+    counts = {}
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH' or root_of(obj) is not root:
+            continue
+        for slot in obj.material_slots:
+            material = slot.material
+            if material is None or material.node_tree is None or material.name in counts:
+                continue
+            if not any(key in material.name for key, _kind in SELECTOR_TYPES):
+                continue
+            counts[material.name] = sum(
+                1 for node in material.node_tree.nodes
+                if node.type == 'GROUP' and node.node_tree is not None
+                and node.node_tree.name.startswith(SELECTOR_GROUP))
+    return counts
+
+
+def fix_model(root):
+    """Press `Fix mini` on one model of the file: its body selected, nothing else. Returns its refusal text, if any."""
+    meshes = [obj for obj in bpy.data.objects if obj.type == 'MESH' and root_of(obj) is root]
+    if not meshes:
+        return "no mesh under %s" % (root.name if root is not None else "the root")
+    body = max(meshes, key=lambda obj: len(obj.data.polygons))
+    for obj in bpy.data.objects:
+        obj.select_set(False)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    try:
+        return "" if 'FINISHED' in bpy.ops.uma.fixmini() else "the operator did not finish"
+    except RuntimeError as error:
+        return str(error)
+
+
+def verify_two_models(first_path, second_path):
+    """Two minis in one file, fixed one after the other: each run must leave the other one alone."""
+    say("")
+    say("== %s and %s in one file" % (os.path.basename(first_path), os.path.basename(second_path)))
+    P.blender_setup()
+    for path in (first_path, second_path):
+        bpy.ops.mmd_tools.import_model(filepath=path, scale=0.08, types={'MESH', 'ARMATURE'}, log_level='ERROR')
+    roots = [obj for obj in bpy.data.objects if getattr(obj, "mmd_type", "") == 'ROOT']
+    if len(roots) < 2:
+        check("two minis import as two models", False, "%d root(s) in the file" % len(roots))
+        return
+    first, second = roots[0], roots[1]
+
+    message = fix_model(first)
+    check("the first mini fixes on its own", not message, message[:200])
+    first_counts = selector_counts(first)
+    first_parts = len(parts_under(first))
+    ok, detail = judge_selectors(first_counts)
+    check("its face materials carry one selector each", ok, detail)
+
+    before_second = selector_counts(second)
+    message = fix_model(second)
+    check("the second mini fixes on its own", not message, message[:200])
+
+    ok, detail = judge_selectors(selector_counts(second))
+    check("its face materials carry one selector each too", ok, detail)
+    ok, detail = judge_untouched(first_counts, selector_counts(first))
+    check("fixing the second changed nothing about the first", ok, detail)
+    after_parts = len(parts_under(first))
+    check("the first model kept every part while the second was fixed", first_parts == after_parts,
+          "%d part(s) then %d" % (first_parts, after_parts))
+    # The reported defect, in one line: the first run must not reach into the second mini at all.
+    check("fixing the first mini left the second's face materials alone",
+          all(count == 0 for count in before_second.values()),
+          "%d face material(s) before its own run: %s" % (len(before_second), sorted(before_second.items())[:4]))
+
+
+def parts_under(root):
+    """Every mesh of one model in the file."""
+    return [obj for obj in bpy.data.objects if obj.type == 'MESH' and root_of(obj) is root]
 
 
 def verify_big(path):
@@ -474,6 +563,8 @@ def main():
         verify_model(path, operators)
     for path in minis:
         verify_operator(path)
+    if len(minis) >= 2:
+        verify_two_models(minis[0], minis[1])
     if big:
         verify_big(big)
 
@@ -551,18 +642,29 @@ def selftest():
     ok, _ = judge_selector([("m_eye", [1]), ("m_mouth", [2])], SELECTOR_TYPES)
     check("no material classified as brows fails", not ok)
 
-    ok, _ = judge_shell([], [], [], ["Armature", "Mini Outline", "Mini Outline Shell Only"])
-    check("every part welded and the face sealed passes", ok)
-    ok, _ = judge_shell(["003_mtl_bdy"], [], [], list(SEALED_STACK))
-    check("a body with no shell fails", not ok)
-    ok, _ = judge_shell([], ["003_mtl_bdy"], [], list(SEALED_STACK))
-    check("a shell with no weld in front of it fails", not ok)
-    ok, _ = judge_shell([], [], ["006_mtl_eye_L"], list(SEALED_STACK))
-    check("a shell on an eye fails", not ok)
-    ok, _ = judge_shell([], [], [], None)
-    check("no sealed face outline fails", not ok)
-    ok, _ = judge_shell([], [], [], ["Mini Outline", "Armature"])
-    check("a sealed copy whose stack is in another order fails", not ok)
+    ok, _ = judge_handover([], [])
+    check("no shell and no face copy passes", ok)
+    ok, _ = judge_handover(["_bdy"], [])
+    check("a shell left behind fails", not ok)
+    ok, _ = judge_handover([], ["_face0_outline"])
+    check("a sealed face copy left behind fails", not ok)
+
+    ok, _ = judge_selectors({"mtl_mchr0001_00_eye_L": 1, "mtl_mchr0001_00_face0": 1})
+    check("one selector per face material passes", ok)
+    ok, _ = judge_selectors({})
+    check("nothing counted at all fails", not ok)
+    ok, _ = judge_selectors({"mtl_mchr0001_00_eye_L": 2})
+    check("a second selector on a material fails", not ok)
+    ok, _ = judge_selectors({"mtl_mchr0001_00_mouth": 0})
+    check("a face material with no selector fails", not ok)
+
+    counts = {"mtl_mchr0001_00_eye_L": 1, "mtl_mchr0001_00_mouth": 1}
+    ok, _ = judge_untouched(dict(counts), dict(counts))
+    check("another model's materials unchanged passes", ok)
+    ok, _ = judge_untouched(dict(counts), {"mtl_mchr0001_00_eye_L": 2, "mtl_mchr0001_00_mouth": 1})
+    check("another model's material gaining a selector fails", not ok)
+    ok, _ = judge_untouched({"a": 1}, {"b": 1})
+    check("another model's materials disappearing fails", not ok)
 
     ok, _ = judge_refusal({"CANCELLED"})
     check("a refused second run passes", ok)

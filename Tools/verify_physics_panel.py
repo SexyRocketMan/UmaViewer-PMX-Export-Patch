@@ -78,6 +78,7 @@ bpy.ops.preferences.addon_enable(module=ADDON)
 bpy.ops.mmd_tools.import_model(filepath=pmx_path, scale=0.08, types={'MESH', 'ARMATURE', 'MORPHS'})
 
 from bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators import Physics  # noqa: E402
+from bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators import MorphFamilies  # noqa: E402
 from bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.panels import AddonPanels  # noqa: E402
 
 arm = next(obj for obj in bpy.context.scene.objects if obj.type == 'ARMATURE')
@@ -159,6 +160,60 @@ else:
     labels = [entry[1] for entry in log if entry[0] == "label"]
     say(f"  operator rows: {operators}")
     say(f"  labels: {labels}")
+
+say("")
+say("the Morphs panel: the family tab, the prefix strip, and the search box")
+
+
+def draw_rows():
+    """The morph rows the panel draws: every `prop` call that is not the dropdown or the search box."""
+    log.clear()
+    panel.draw(fake, bpy.context)
+    drawn = [entry[1] for entry in log if entry[0] == "prop"]
+    return [text for text in drawn if text not in ("morph_family", "morph_search")], drawn
+
+
+_root, morph_meshes = MorphFamilies.character(bpy.context)
+grouped = MorphFamilies.groups(morph_meshes)
+family = next((name for name in grouped if name != "Other" and grouped[name]), None)
+if family is None:
+    say("  this model has no morphs, so there is nothing to draw")
+else:
+    scene_uma = bpy.context.scene.uma_scene
+    keys = [block.name for _mesh, block in grouped[family]]
+
+    scene_uma.morph_family = family
+    scene_uma.morph_search = ""
+    rows, drawn = draw_rows()
+    check("the panel draws a search box", "morph_search" in drawn, str(drawn[:6]))
+    check("a family tab lists that family's morphs", len(rows) == len(keys),
+          f"{len(rows)} row(s) for {len(keys)} key(s)")
+    kept = [text for text in rows if text.startswith(family + "_")]
+    check("a family tab strips the family prefix", not kept, f"still prefixed: {kept[:3]}")
+
+    scene_uma.morph_family = "All"
+    rows_all, _drawn = draw_rows()
+    check("the All tab keeps the prefix, which is what tells families apart",
+          any(text.startswith(family + "_") for text in rows_all),
+          f"{len(rows_all)} row(s), prefixed {[t for t in rows_all if t.startswith(family + '_')][:2]}")
+
+    sample = keys[0].lower()
+    query = sample[-4:] if len(sample) >= 4 else sample
+    scene_uma.morph_family = family
+    scene_uma.morph_search = query
+    rows_query, _drawn = draw_rows()
+    expected = [name for name in keys if query in name.lower()]
+    check("the search box keeps only the names it matches",
+          len(rows_query) == len(expected) and len(rows_query) < len(keys),
+          f"{len(rows_query)} row(s) for {query!r}, {len(keys)} without it")
+
+    scene_uma.morph_search = "zzzz-no-such-morph"
+    rows_none, drawn_none = draw_rows()
+    check("a search that matches nothing says so instead of drawing an empty box",
+          not rows_none and any("matches" in str(entry[1]) for entry in log if entry[0] == "label"),
+          f"{len(rows_none)} row(s), labels {[e[1] for e in log if e[0] == 'label']}")
+    scene_uma.morph_search = ""
+    scene_uma.morph_family = "All"
 
 say("")
 say("=" * 100)
