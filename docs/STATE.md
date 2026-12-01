@@ -48,6 +48,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | PNG sequences and the recorders | works; a recording outlives Hide UI, asks for its folder and remembers it | `docs/SCREENSHOTS.md`, gate `Tools/verify_hide_ui.py` |
 | a reproducible race bib | works; `--bib-colour`/`--bib-number` pin what the game randomises every load, and the number is named in the material comment. The outfit's colour is still the parked half | `docs/RACE_COSTUMES.md`, gate `Tools/verify_race_bib.py` |
 | "Fix mini" deleting the eye rings | works; the rings are found by atlas place and the mouth residue by island, so a re-ordered export is no longer edited wrongly | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py` (98 checks over 12 minis) |
+| telling a mini from a full-size model | works; three signals that must all fire (no `Spine` bone, a `mchr` material, a `face0` material), **3 of 3 on 10 minis and 0 of 3 on 3 full-size models**, surviving `separate_by_materials`. **Nothing routes on it yet** - see Open | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_detection.py` (56 checks) |
 | "Generate controller" on a chibi | works; three fixes in the existing operator (chain snapping, a rigify retry that drops a refused connection, a nearest-`DEF-` fallback) - and a no-op on a full-size rig | add-on `UPSTREAM_FORK_2.40.md`, Open row in `REGRESSIONS.md` (unguarded) |
 | the chibi set around it | works; the eyes are split per side, the face selector is appended into each face material and drawn by panels off its own sockets, and every part carries a welded outline | add-on `docs/MINI_UMA.md`, `docs/RELEASE_2.41.0.md`, gates `Tools/verify_mini_uma.py` |
 | Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
@@ -112,10 +113,12 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   was built as `3.6-dev.4` and reports `3.6-dev.3` (its `bundleVersion` was never bumped), so it was renamed rather
   than deleted - it is the build whose exports the mini-uma work compared.
 
-* **A chibi is not detected anywhere yet**, so nothing can route on it. `Shading` still runs on a mini and still
-  produces nonsense - measured: a mini's texture set is `_diff` only (34 files), while the shader asks for
-  `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist. Detection, the `Outlines` routing and the
-  `supports` flag that would lock shading on a mini are the first three steps in
+* **A chibi is now detected but nothing routes on it yet.** `ModelInfo.is_mini_model` answers the question from three
+  signals (`Tools/verify_mini_detection.py`, 56 checks), and no caller acts on the answer: `Outlines` still builds the
+  full-size geometry group on a mini - from a `UV4` normal set the export does not carry - and `Shading` still runs on
+  one and still produces nonsense, measured: a mini's texture set is `_diff` only (34 files), while the shader asks for
+  `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist. The `Outlines` routing and the `supports` flag that
+  would lock shading on a mini are steps 2 and 3 of
   [`archive/HANDOFF_CHIBI_ROUTING.md`](archive/HANDOFF_CHIBI_ROUTING.md), in that order and no other.
 * **A mini needs a shader of its own** - it cannot be rescued by a recipe or part rule, because the maps the shader
   is built around are absent from the export.
