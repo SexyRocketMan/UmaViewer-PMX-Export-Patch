@@ -22,7 +22,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | artifact | where | notes |
 |---|---|---|
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. Carries pose mode, the recorders, prop posing, the race bib and the rename |
-| `uma_addon-2.40.2.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.2.md` in the add-on repository — `F598D760…D78A`, install-tested from the archive under **both** shaders. **Not handed out, and not the only 2.40.2**: the original author's fork shipped its own 2.40.2 with different code - see `docs/UPSTREAM_FORK_2.40.md` in this repository's sibling. Carries the `Fix mini` deletion, the v2 library, Spork on v2, and the arranged v2 trees |
+| `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` in the add-on repository — `9D719EB2…FA75`, install-tested from the archive on a model the port was not developed against. Carries the chibi set, `Uma Outline v2`, Spork on it, and the arranged trees. **2.41.0 rather than 2.40.x** because the author's fork shipped its own 2.40.1/2.40.2 with different code |
 
 ## What works, and where it is written down
 
@@ -47,7 +47,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | prop posing | works; one object handle plus one per bone of the prop's own rig, props only - a scene gets none | `docs/POSE_PROPS.md`, gate `Tools/verify_pose_props.py` |
 | PNG sequences and the recorders | works; a recording outlives Hide UI, asks for its folder and remembers it | `docs/SCREENSHOTS.md`, gate `Tools/verify_hide_ui.py` |
 | a reproducible race bib | works; `--bib-colour`/`--bib-number` pin what the game randomises every load, and the number is named in the material comment. The outfit's colour is still the parked half | `docs/RACE_COSTUMES.md`, gate `Tools/verify_race_bib.py` |
-| "Fix mini" deleting the eye rings | works; the rings are found by atlas place and the mouth residue by island, so a re-ordered export is no longer edited wrongly | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py` |
+| "Fix mini" deleting the eye rings | works; the rings are found by atlas place and the mouth residue by island, so a re-ordered export is no longer edited wrongly | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py` (98 checks over 12 minis) |
+| the chibi set around it | works; the eyes are split per side, the face selector is appended into each face material and drawn by panels off its own sockets, and every part carries a welded outline | add-on `docs/MINI_UMA.md`, `docs/RELEASE_2.41.0.md`, gates `Tools/verify_mini_uma.py` |
 | Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
 ## Open
@@ -99,8 +100,9 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   `2.40.2` built from a fork that starts at 2.20.0; this repository built its own `2.40.1` and `2.40.2` today.
   Neither tree contains the other - their fork has no `Uma Outline v2`, no panel-write fix and no island-based
   `Fix mini` deletion, and this one has none of their chibi work. So a report that says "2.40.2" does not yet
-  mean one add-on. The next build from this tree takes **2.41.0**, and the comparison, the ports worth taking and
-  the order to take them in are in the add-on repository's `docs/UPSTREAM_FORK_2.40.md`.
+  mean one add-on. **2.41.0 is that build**, and the comparison with the ports worth taking is in the
+  add-on repository's `docs/UPSTREAM_FORK_2.40.md`. What is still missing from that line is its chibi rig
+  path.
 * **The end-to-end halves of the pose, recorder and bib gates have not been run against the shipped player.** Their
   `--selftest` halves are green and the code has not changed since the runs that produced the numbers in their
   documents, but a `--scan` run boots Unity and was not repeated for 3.6-dev.4. That, and the fleet-wide

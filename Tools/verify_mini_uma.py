@@ -24,6 +24,10 @@ The residue twin (`Tools/probe_mini_uma.py --residue`) is measured too: a copy o
 `--big` checks the guard: a model with no `_face0` part is refused with a report instead of losing fifty vertices to a
 list written for a face it does not have.
 
+The four steps that follow the deletion are read back the same way - the eye split, the face selector's own
+`Type` per material, the welded shell on every part and its absence on the cards that must not have one, the
+sealed face copy's modifier stack, and the refusal of a second run.
+
 Exit 1 on any failure. `--selftest` proves the four judgements can each go red, on synthetic numbers, without Blender.
 """
 import os
@@ -51,6 +55,7 @@ def say(text=""):
 
 
 def check(label, ok, detail=""):
+    STATE["checks"] = STATE.get("checks", 0) + 1
     say("  [%s] %s%s" % ("PASS" if ok else "FAIL", label, (" - " + detail) if detail else ""))
     if not ok:
         STATE["failures"].append(label)
@@ -102,6 +107,87 @@ def judge_outcome(ring_survived, other_lost, named):
         return False, "%d face0 vertices that are not ring vertices were deleted" % other_lost
     return True, "the %d rings gone, every other face0 vertex kept" % named
 
+
+#: What the gate holds the add-on to, written out here rather than imported from it: a modifier or a socket renamed
+#: in the add-on has to fail this gate, not quietly redefine it.
+SELECTOR_GROUP = "MiniUma Face Selector"
+SELECTOR_TYPES = (("_eye", 1), ("_mouth", 2), ("_mayu", 3))
+SHELL = "Mini Outline"
+WELD = "Mini Outline Weld"
+SHELL_WANTED = ("_bdy", "_hair", "_tail")
+SHELL_SKIPPED = ("_eye", "_mayu", "_cheek")
+SEALED_STACK = ("Armature", "Mini Outline", "Mini Outline Shell Only")
+
+
+def judge_eye_split(left, right, left_materials, right_materials):
+    """One eye object per side, and a material per side that the other does not share.
+
+    Two objects wearing the same material is the state that makes one eye's texture the other's: the split exists so
+    the sides can be painted apart, and it has not happened if the materials are still shared.
+    """
+    problems = []
+    if not left or not right or left == right:
+        problems.append("expected an _L and an _R eye object, saw %r / %r" % (left, right))
+    if not left_materials or not right_materials:
+        problems.append("a side carries no material at all")
+    shared = sorted(set(left_materials) & set(right_materials))
+    if shared:
+        problems.append("both sides wear %s" % shared)
+    detail = "; ".join(problems) or "%r %s / %r %s" % (left, left_materials, right, right_materials)
+    return (not problems), detail
+
+
+def judge_selector(rows, expectation):
+    """Every material that was given a selector says what it is, and each expected kind is claimed by something.
+
+    `rows` is `[(material name, [Type values the group carries])]`. The value is the whole point of the classifier, so
+    a selector wired in with the wrong `Type` - or two of them on one material - is a failure, not a detail.
+    """
+    problems = []
+    if not rows:
+        problems.append("no material carries a %s" % SELECTOR_GROUP)
+    claimed = set()
+    for material, values in rows:
+        kind = next((value for key, value in expectation if key in material), None)
+        if kind is None:
+            continue
+        claimed.add(kind)
+        if len(values) != 1 or values[0] != kind:
+            problems.append("%s carries %s, expected one selector saying %r" % (material, values, kind))
+    missing = sorted({value for _key, value in expectation} - claimed)
+    if missing:
+        problems.append("nothing claims %s, so that part is not classified" % missing)
+    detail = "; ".join(problems) or "%d material(s), kinds %s" % (len(rows), sorted(claimed))
+    return (not problems), detail
+
+
+def judge_shell(unshelled, unwelded, skipped, sealed):
+    """The outline is on every part that should have one, welded, absent where it must be, and sealed on the face.
+
+    The weld is the half that decides whether the line closes at a tip: `Solidify` pushes each vertex along its own
+    normal, so a tip the export split into several vertices forks into one prong per vertex unless it is welded first.
+    A shell with nothing in front of it is therefore a failure even though the shell is there.
+    """
+    problems = []
+    if unshelled:
+        problems.append("no shell on %s" % sorted(unshelled))
+    if unwelded:
+        problems.append("no weld in front of the shell on %s" % sorted(unwelded))
+    if skipped:
+        problems.append("a shell on a part that must have none: %s" % sorted(skipped))
+    if not sealed:
+        problems.append("no sealed face outline object")
+    elif tuple(sealed) != SEALED_STACK:
+        problems.append("the sealed face copy's stack is %s" % (list(sealed),))
+    detail = "; ".join(problems) or "shelled %d part(s) welded, sealed face %s" % (
+        len(SHELL_WANTED) - len(unshelled), list(sealed))
+    return (not problems), detail
+
+
+def judge_refusal(status):
+    """A second run over a model that has already been fixed is refused, not attempted."""
+    ok = "CANCELLED" in status
+    return ok, "the operator returned %s" % (sorted(status) or "nothing",)
 
 # ---------------------------------------------------------------- Blender side
 
@@ -272,6 +358,64 @@ def verify_operator(path):
     ok, detail = judge_outcome(ring_survived, other_lost, len(ring_positions))
     check("the eye rings are gone after the operator ran, and nothing else went with them", ok, detail)
 
+    # --- the four steps that follow the deletion --------------------------------------------------
+    eyes = sorted(obj.name for obj in bpy.data.objects if obj.type == 'MESH' and "_eye" in obj.name.lower())
+
+    def slot_materials(name):
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            return []
+        return sorted({slot.material.name for slot in obj.material_slots if slot.material is not None})
+
+    left = next((name for name in eyes if name.endswith("_L")), "")
+    right = next((name for name in eyes if name.endswith("_R")), "")
+    ok, detail = judge_eye_split(left, right, slot_materials(left), slot_materials(right))
+    check("each eye is an object of its own, with a material the other does not wear", ok, detail)
+
+    rows = []
+    for material in bpy.data.materials:
+        if material.node_tree is None:
+            continue
+        values = []
+        for node in material.node_tree.nodes:
+            if node.type == 'GROUP' and node.node_tree is not None \
+                    and node.node_tree.name.startswith(SELECTOR_GROUP):
+                values += [socket.default_value for socket in node.inputs
+                           if "Type" in socket.name and not socket.is_linked]
+        if values:
+            rows.append((material.name, values))
+    ok, detail = judge_selector(rows, SELECTOR_TYPES)
+    check("every face material says which part it is", ok, detail)
+
+    unshelled, unwelded, skipped_with_shell, sealed = [], [], [], None
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH' or not obj.data.materials:
+            continue
+        names = [modifier.name for modifier in obj.modifiers]
+        lower = obj.name.lower()
+        if SHELL not in names:
+            if not lower.endswith("_outline") and any(key in lower for key in SHELL_WANTED):
+                unshelled.append(obj.name)
+            continue
+        if lower.endswith("_outline"):
+            sealed = names
+            continue
+        index = names.index(SHELL)
+        if index == 0 or names[index - 1] != WELD:
+            unwelded.append(obj.name)
+        if any(key in lower for key in SHELL_SKIPPED):
+            skipped_with_shell.append(obj.name)
+    ok, detail = judge_shell(unshelled, unwelded, skipped_with_shell, sealed)
+    check("every part has a welded outline, and the cards that must not have one do not", ok, detail)
+
+    body = max([obj for obj in bpy.data.objects if obj.type == 'MESH'], key=lambda item: len(item.data.vertices))
+    for obj in bpy.data.objects:
+        obj.select_set(False)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    ok, detail = judge_refusal(set(bpy.ops.uma.fixmini()))
+    check("a second run over the fixed model is refused", ok, detail)
+
 
 def verify_big(path):
     """The guard: a model with no `_face0` part is refused rather than edited."""
@@ -335,12 +479,13 @@ def main():
 
     say("")
     say("=" * 100)
+    total = STATE.get("checks", 0)
     if STATE["failures"]:
-        say("%d check(s) FAILED:" % len(STATE["failures"]))
+        say("RESULT: FAIL - %d of %d check(s) failed:" % (len(STATE["failures"]), total))
         for label in STATE["failures"]:
             say("  - %s" % label)
         return 1
-    say("all checks passed")
+    say("RESULT: PASS - %d check(s), 0 failure(s)" % total)
     return 0
 
 
@@ -387,6 +532,43 @@ def selftest():
     check("45 ring vertices surviving fails", not ok)
     ok, _ = judge_outcome(0, 45, named)
     check("45 other vertices lost fails", not ok)
+
+    ok, _ = judge_eye_split("a_eye_L", "a_eye_R", ["eye_L"], ["eye_R"])
+    check("a split eye with a material per side passes", ok)
+    ok, _ = judge_eye_split("a_eye", "", ["eye"], [])
+    check("one eye object and no second side fails", not ok)
+    ok, _ = judge_eye_split("a_eye_L", "a_eye_R", ["eye"], ["eye"])
+    check("two sides sharing one material fails", not ok)
+
+    ok, _ = judge_selector([("m_eye", [1]), ("m_mouth", [2]), ("m_mayu_l", [3])], SELECTOR_TYPES)
+    check("one selector per material, each with its own type, passes", ok)
+    ok, _ = judge_selector([], SELECTOR_TYPES)
+    check("no selector anywhere fails", not ok)
+    ok, _ = judge_selector([("m_eye", [2]), ("m_mouth", [2]), ("m_mayu_l", [3])], SELECTOR_TYPES)
+    check("a mouth type on an eye material fails", not ok)
+    ok, _ = judge_selector([("m_eye", [1, 1]), ("m_mouth", [2]), ("m_mayu_l", [3])], SELECTOR_TYPES)
+    check("two selectors stacked on one material fails", not ok)
+    ok, _ = judge_selector([("m_eye", [1]), ("m_mouth", [2])], SELECTOR_TYPES)
+    check("no material classified as brows fails", not ok)
+
+    ok, _ = judge_shell([], [], [], ["Armature", "Mini Outline", "Mini Outline Shell Only"])
+    check("every part welded and the face sealed passes", ok)
+    ok, _ = judge_shell(["003_mtl_bdy"], [], [], list(SEALED_STACK))
+    check("a body with no shell fails", not ok)
+    ok, _ = judge_shell([], ["003_mtl_bdy"], [], list(SEALED_STACK))
+    check("a shell with no weld in front of it fails", not ok)
+    ok, _ = judge_shell([], [], ["006_mtl_eye_L"], list(SEALED_STACK))
+    check("a shell on an eye fails", not ok)
+    ok, _ = judge_shell([], [], [], None)
+    check("no sealed face outline fails", not ok)
+    ok, _ = judge_shell([], [], [], ["Mini Outline", "Armature"])
+    check("a sealed copy whose stack is in another order fails", not ok)
+
+    ok, _ = judge_refusal({"CANCELLED"})
+    check("a refused second run passes", ok)
+    ok, _ = judge_refusal({"FINISHED"})
+    check("a second run that ran anyway fails", not ok)
+
 
     say("")
     say("=" * 100)
