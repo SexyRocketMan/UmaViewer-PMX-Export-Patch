@@ -54,5 +54,11 @@ public class SerializableBone
         Finger,
         Face,
         IK,
+        /// <summary>
+        /// The loaded prop's own bones - the ones its skins name, so a book's covers and pages are what a
+        /// pose-mode drag moves. Appended rather than inserted, because a saved pose file stores the tags it
+        /// was written with as their numbers.
+        /// </summary>
+        Prop,
     }
 }

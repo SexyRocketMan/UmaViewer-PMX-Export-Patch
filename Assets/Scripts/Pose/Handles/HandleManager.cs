@@ -22,7 +22,10 @@ public class HandleManager : MonoBehaviour
     public static System.Action<RuntimeGizmoUndoData> RegisterRuntimeGizmoUndoAction;
     public static System.Action<List<RuntimeGizmoUndoData>> RegisterRuntimeGizmoUndoActions;
 
-    private List<BoneTags> enabledHandles = new List<BoneTags>() { BoneTags.Humanoid };
+    // Prop is on by default and has no toggle in the panel: a prop's handles are the only thing on screen
+    // that belongs to the prop, and losing them would read as "the feature stopped working". Adding a
+    // "Prop" row beside the other four is a scene edit and nothing else - ToggleBonesVisible takes the name.
+    private List<BoneTags> enabledHandles = new List<BoneTags>() { BoneTags.Humanoid, BoneTags.Prop };
     private List<BoneTags> IKHandles = new List<BoneTags>() { BoneTags.IK };
 
     public struct RuntimeGizmoUndoData

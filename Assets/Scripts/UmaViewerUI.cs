@@ -570,8 +570,13 @@ public class UmaViewerUI : MonoBehaviour
     private static readonly string[] PropPrefixes =
         { "pfb_chr_prop", "pfb_toon_prop", "pfb_rich_prop" };
 
-    /// <summary>True for a manifest path the prop panel should offer (the family's prefab, not its clothes).</summary>
-    private static bool IsPropAsset(string path)
+    /// <summary>
+    /// True for a manifest path the prop panel should offer (the family's prefab, not its clothes).
+    ///
+    /// Pose mode asks the same question for a different reason: a prop's handles are worth matching to the
+    /// object they belong to, and a scene's are not (see <see cref="UmaContainerProp.SetupPropHandles"/>).
+    /// </summary>
+    public static bool IsPropAsset(string path)
     {
         if (path.Contains("clothes")) return false;
         string name = Path.GetFileName(path);

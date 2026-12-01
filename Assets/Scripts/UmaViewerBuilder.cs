@@ -740,6 +740,13 @@ public class UmaViewerBuilder : MonoBehaviour
         var prop = new GameObject(Path.GetFileName(entry.Name)).AddComponent<UmaContainerProp>();
         prop.LoadProp(entry);
 
+        // Pose mode can move a prop, but only a prop: a scene arrives through this same method (the map
+        // panel), and see UmaContainerProp.SetupPropHandles for why a scene is left un-grabbable.
+        if (UmaViewerUI.IsPropAsset(entry.Name))
+        {
+            prop.SetupPropHandles();
+        }
+
         CurrentOtherContainer = prop;
         UI.ModelSettings?.LoadTextureSetPanel(prop.TextureSet);
     }
