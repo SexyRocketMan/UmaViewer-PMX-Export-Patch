@@ -35,7 +35,7 @@ import outline_frame
 #: disagree most; `veil` is placed on the `Alpha*` geometry by its own bounds rather than by a guess,
 #: because a see-through part is where a shell that reads the wrong width or hides behind a blend shows
 #: first.
-VIEWS = ("full", "head", "veil")
+VIEWS = ("full", "head", "veil", "tips")
 
 RESOLUTION = 1024
 LENS = 50.0
@@ -216,6 +216,26 @@ def veil_target(meshes):
     return None, None, None
 
 
+def tips_target(meshes):
+    """The world centre of the model's highest point, and a box just around it.
+
+    A tip is where a shell forks if it forks at all: the game stores one vertex per (position, normal, uv), and the
+    per-vertex width can be near zero at a point. Framed from the highest vertex rather than from a bone or a
+    material name, because what matters is the geometry's own sharpest point.
+    """
+    best = None
+    for obj in meshes:
+        matrix = obj.matrix_world
+        for vertex in obj.data.vertices:
+            world = matrix @ vertex.co
+            if best is None or world.z > best.z:
+                best = world
+    if best is None:
+        return None, None
+    size = Vector((0.06, 0.06, 0.06))
+    return best, size
+
+
 def setup_scene():
     """Lighting and world from `build_review_scene.py`, so a picture here is the kind of picture the
     review scene already produces: a dark world and two suns, which is what the game sheet is compared
@@ -352,11 +372,18 @@ def main():
         elif view == "head":
             target = Vector((frame["centre"].x, frame["centre"].y, low.z + frame["height"] * 0.86))
             distance = frame["height"] * 0.55
-        else:
+        elif view == "veil":
             if veil_centre is None:
                 continue
             target = veil_centre
             distance = max(veil_size) * 2.2
+        else:
+            tip_centre, tip_size = tips_target(meshes)
+            if tip_centre is None:
+                continue
+            print("TIPS highest point %s" % (tuple(round(v, 4) for v in tip_centre),))
+            target = tip_centre
+            distance = max(tip_size) * 2.2
         place_camera(scene, target, distance, frame, low, high)
         path = os.path.join(options.out, "%s_%s.png" % (view, options.tag))
         result = render(scene, os.path.abspath(path))
