@@ -53,7 +53,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | several minis in one file | works; each run is scoped to the model it was pressed on - the selection before the first operator, and the model's own material slots for the face selector - so a second mini keeps exactly one selector per face material and is not edited by the first one's run | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py`'s two-model section |
 | a mini's outline and shading buttons | `Outlines` builds the chibi shell; `Shading` refuses a mini with a reason | add-on `docs/MINI_UMA.md`, gate `Tools/verify_shader_supports.py` (19 checks) |
 | the Morphs panel's rows | works; a family tab drops the family prefix (`Eye_2_L` reads `2_L`) while the `All` tab keeps it, a search box filters by either spelling, and **Only keyframed** lists the morphs a keyframe or a driver animates. Measured: 81-103 us per redraw for the filter against the 142 us the grouping already cost, and 0.6 us idle / 242 us fully keyed for the switched-on read | add-on `docs/MORPH_NAMES.md`, `Tools/probe_morph_panel_cost.py`, gate `Tools/verify_physics_panel.py` |
-| "Generate controller" on a chibi | works; three fixes in the existing operator (chain snapping, a rigify retry that drops a refused connection, a nearest-`DEF-` fallback) - and a no-op on a full-size rig | add-on `UPSTREAM_FORK_2.40.md`, Open row in `REGRESSIONS.md` (unguarded) |
+| "Generate controller" on a chibi | works; three fixes in the existing operator (chain snapping, a rigify retry that drops a refused connection, a nearest-`DEF-` fallback) - and a no-op on a full-size rig. **10 minis: 723 bones and 31 copy-transforms each; one full-size model: 777 bones, 54 of 437, all three fixes silent** | add-on `UPSTREAM_FORK_2.40.md`, gate `Tools/verify_controller.py` |
 | the chibi set around it | works; the eyes are split per side and the face selector is appended into each face material and drawn by panels off its own sockets. **The outline is not part of it**: `Outlines` builds that, on every class | add-on `docs/MINI_UMA.md`, `docs/RELEASE_2.41.0.md`, gates `Tools/verify_mini_uma.py` |
 | Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
@@ -123,8 +123,6 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   stops it. **A mini needs a shader of its own** and one does not exist: it cannot be rescued by a recipe or part rule,
   because the maps the shader is built around are absent from the export. `Outlines` and `Fix mini` are the two buttons
   a mini has.
-* **No gate runs the controller operator.** `REGRESSIONS.md` carries the row with what such a gate would assert,
-  including the half that matters for the other direction: a full-size model must print no fallback line.
 
 ## Earlier handoffs
 
