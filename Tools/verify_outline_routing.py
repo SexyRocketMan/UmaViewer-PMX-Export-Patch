@@ -240,23 +240,30 @@ def verify_mini(path):
     check("the sealed face copy's stack is Armature -> Mini Outline -> Shell Only",
           tuple(stack or ()) == SEALED_STACK, "%s" % (list(stack) if stack else "no sealed copy",))
 
-    # 3: the two buttons share the builder, so a second press over `Fix mini`'s own work refreshes it.
+    # 3: the flow the two buttons make - `Fix mini`, then `Outlines` - and a second `Outlines` refreshes that shell
+    # instead of stacking a second one. `Fix mini` itself builds no shell, which is the split this gate keeps.
     import_model(path)
     try:
         bpy.ops.uma.fixmini()
     except RuntimeError as error:
         check("Fix mini runs on %s" % os.path.basename(path), False, str(error)[:160])
         return
-    fixed = shells(parts_now())
+    check("Fix mini leaves the outline to Outlines", not shells(parts_now()),
+          "%s" % (sorted(shells(parts_now())),))
     try:
         bpy.ops.uma.apply_outlines()
     except RuntimeError as error:
         say("   apply_outlines after Fix mini: %s" % str(error)[:160])
+    first = shells(parts_now())
+    try:
+        bpy.ops.uma.apply_outlines()
+    except RuntimeError as error:
+        say("   the second apply_outlines: %s" % str(error)[:160])
     rebuilt = shells(parts_now())
-    ok, detail = judge_same_shell(fixed, rebuilt)
-    check("Outlines over a fixed mini refreshes its shell instead of stacking one", ok, detail)
+    ok, detail = judge_same_shell(first, rebuilt)
+    check("a second Outlines refreshes the shell instead of stacking one", ok, detail)
     sealed_copies = [obj.name for obj in bpy.data.objects if obj.name.endswith("_outline") and obj.type == 'MESH']
-    check("there is one sealed face copy after both buttons", len(sealed_copies) == 1,
+    check("there is one sealed face copy after both presses", len(sealed_copies) == 1,
           "%d: %s" % (len(sealed_copies), sorted(sealed_copies)))
 
 
