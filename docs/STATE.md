@@ -3,7 +3,9 @@
 The current state of the two repositories, the shipped builds, and what is open. One page; each entry points at the
 document that carries the detail.
 
-Last updated with the 3.6-dev.3 build.
+Last updated with the 3.6-dev.3 build. Both working trees now hold what landed after it - pose mode, the recorders,
+the race bib, `Fix mini` and the Blender 5.3 crash instruments - and **nothing has been rebuilt since**: the archives
+in `BuildDev/` are older than the code.
 
 ## The two repositories
 
@@ -41,6 +43,12 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | a panel that repairs its settings mid-draw | fixed; Blender 5.3 refuses the write, so the operators seed and the draw defers | `operators/UmaShaderControl.py` (`seed_for_operators`) |
 | tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |
+| pose mode's round trip | works; the held pose survives the animator restart and the IK build, and the settings pose mode borrows are handed back as found | `docs/POSE_MODE.md`, gate `Tools/verify_pose_mode.py` |
+| prop posing | works; one object handle plus one per bone of the prop's own rig, props only - a scene gets none | `docs/POSE_PROPS.md`, gate `Tools/verify_pose_props.py` |
+| PNG sequences and the recorders | works; a recording outlives Hide UI, asks for its folder and remembers it | `docs/SCREENSHOTS.md`, gate `Tools/verify_hide_ui.py` |
+| a reproducible race bib | works; `--bib-colour`/`--bib-number` pin what the game randomises every load, and the number is named in the material comment. The outfit's colour is still the parked half | `docs/RACE_COSTUMES.md`, gate `Tools/verify_race_bib.py` |
+| "Fix mini" deleting the eye rings | works; the rings are found by atlas place and the mouth residue by island, so a re-ordered export is no longer edited wrongly | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py` |
+| Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
 ## Open
 
@@ -79,9 +87,15 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   `do_final == false`). 5.2 LTS and 4.5 are fine on the same file, so it is a 5.3 regression and not the model - and
   **not** the outline normal set in `UV4`: deleting the layer changes nothing. `Tools/probe_outline_editmode_crash.py`
   reproduces it with no assets (5.3 crashes, 5.2 prints `NO CRASH`); `Tools/fix_outline_realize_instances.py` inserts
-  one `Realize Instances` per `Uma Outlines*` group and was verified on the reported file. Nothing is landed in
-  either repository - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection, the guard patch and
-  the three open decisions.
+  one `Realize Instances` per `Uma Outlines*` group and was verified on the reported file. Those two instruments and
+  the write-up are landed; **no fix is** - the add-on's `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md` has the bisection,
+  the guard patch and the three open decisions, and there is no gate, because a probe that reproduces the crash cannot
+  also survive it.
+* **The add-on archive predates three changes in its tree**: the `Fix mini` deletion, the panel write fix and `Uma
+  Outline v2`. `uma_addon-2.40.0.zip` is not what the working tree runs - a 2.40.1 build is owed before anything is
+  handed out, which is also the number `docs/MINI_UMA.md` names.
+* **The pose, screenshot, bib and mini work is committed but has not been rebuilt into a viewer**: the newest viewer
+  archive is still 3.6-dev.3, and the pose-mode gates have not been run against a player built from these commits.
 
 ## Earlier handoffs
 
