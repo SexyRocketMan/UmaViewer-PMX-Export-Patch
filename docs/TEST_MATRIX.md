@@ -81,6 +81,19 @@ the numbers: `-NoExtraMorphs` takes 27 materials to 8 and the decals to none, `-
 The fleet was exported at `3.6-dev.2`, which is what the `export:` line reports - see `RELEASE_3.6_DEV_3.md` for why
 that is the version in the files rather than the build that reads them.
 
+## An older build cannot be probed by exporting
+
+Only builds that ship the CLI can produce a file: `UmaCliBootstrap` is what reads `--prop … --out …`. A build older
+than it ignores the flags, opens its normal window and sits there, so a batch that launches one hangs rather than
+failing. The tell is in the log — a run that reaches `Initialize engine version` and never prints an
+`[UmaHeadlessExport]` line is a build with **no CLI**, not a command line with a wrong flag. Measured on four builds:
+UmaViewer 3.5 hotfix and AgemaViewer 3.6-dev.4 export (96,569 B and 112,081 B for the same prefab); `UmaViewer-3.2`,
+`uma_build\…1027` and the July `Downloads\UmaViewer` produce no file and no line at all.
+
+So "export one more model with the old viewer to widen the version axis" is only possible down to the first build that
+carried the CLI. Anything older has to be read from files that already exist — which is why a question about an *older
+export's* content needs such a file handed over, not a build run.
+
 ## Measured: the old viewer's exports against ours
 
 Four characters (1001, 1004, 1065, 1097, first costume) from both viewers, read with `Tools/pmx_inspect.py` and
