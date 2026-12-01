@@ -98,7 +98,7 @@ def add(nodes, bl_idname, name, label=None, location=(0.0, 0.0)):
     return node
 
 
-def named_attribute(nodes, name, attribute, data_type, location):
+def named_attribute(nodes, name, attribute, data_type, location, note=None):
     """An `Input Named Attribute` node, named with one of the marks the containment step leaves alone.
 
     `contain_outline` repoints every attribute-reading node in the group it is handed - recursing into nested groups
@@ -106,9 +106,7 @@ def named_attribute(nodes, name, attribute, data_type, location):
     silently redirected to the width attribute, which reads 0 into an INT slot test and turns the direction into a
     width. Every reader in these sub-groups therefore carries a mark.
     """
-    node = add(nodes, "GeometryNodeInputNamedAttribute", name,
-               "%s.%s" % (attribute, "y holds the width" if data_type == 'FLOAT_VECTOR' else "the shell's slot"),
-               location)
+    node = add(nodes, "GeometryNodeInputNamedAttribute", name, note or attribute, location)
     node.data_type = data_type
     node.inputs["Name"].default_value = attribute
     return node
@@ -124,8 +122,10 @@ def build_direction():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1200.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(800.0, 0.0))
 
-    xy = named_attribute(nodes, "UMA_OutlineNormals XY", NORMAL_LAYER, 'FLOAT_VECTOR', (-1000.0, 200.0))
-    z = named_attribute(nodes, "UMA_OutlineNormals Z", NORMAL_LAYER_ZW, 'FLOAT_VECTOR', (-1000.0, 40.0))
+    xy = named_attribute(nodes, "UMA_OutlineNormals XY", NORMAL_LAYER, 'FLOAT_VECTOR', (-1000.0, 200.0),
+                    "%s: x, y" % NORMAL_LAYER)
+    z = named_attribute(nodes, "UMA_OutlineNormals Z", NORMAL_LAYER_ZW, 'FLOAT_VECTOR', (-1000.0, 40.0),
+                    "%s: x is z" % NORMAL_LAYER_ZW)
     split_xy = add(nodes, "ShaderNodeSeparateXYZ", "Split XY", location=(-800.0, 220.0))
     split_z = add(nodes, "ShaderNodeSeparateXYZ", "Split Z", location=(-800.0, 20.0))
     links.new(xy.outputs["Attribute"], split_xy.inputs["Vector"])
@@ -169,7 +169,8 @@ def build_width():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1000.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(800.0, 0.0))
 
-    width = named_attribute(nodes, "UMA_OutlineNormals Width", WIDTH_ATTRIBUTE, 'FLOAT_VECTOR', (-800.0, 200.0))
+    width = named_attribute(nodes, "UMA_OutlineNormals Width", WIDTH_ATTRIBUTE, 'FLOAT_VECTOR', (-800.0, 200.0),
+                    "%s: y" % WIDTH_ATTRIBUTE)
     split = add(nodes, "ShaderNodeSeparateXYZ", "Split Width", location=(-600.0, 200.0))
     links.new(width.outputs["Attribute"], split.inputs["Vector"])
     # A model with no width attribute reads (0, 0, 0) here, which would drop every shell face through the gate below -
@@ -261,7 +262,8 @@ def build_cutout():
     group_in = add(nodes, "NodeGroupInput", "Group Input", location=(-1000.0, 0.0))
     group_out = add(nodes, "NodeGroupOutput", "Group Output", location=(700.0, 0.0))
 
-    slots = named_attribute(nodes, "UMA_Cutout Slots", SHELL_SLOT_ATTRIBUTE, 'INT', (-800.0, 60.0))
+    slots = named_attribute(nodes, "UMA_Cutout Slots", SHELL_SLOT_ATTRIBUTE, 'INT', (-800.0, 60.0),
+                    "%s: a slot per face" % SHELL_SLOT_ATTRIBUTE)
     transparent = add(nodes, "FunctionNodeCompare", "UMA_Cutout NoShell Test", "%d means this face's material is blended"
                       % NO_SHELL_SLOT, (-600.0, -160.0))
     transparent.data_type = 'INT'
@@ -308,7 +310,8 @@ def frame_the_cutout():
     if not nodes:
         return None
     frame = group.nodes.new("NodeFrame")
-    frame.name = frame.label = "%s: the shell's cut and its material, per face" % NOTE
+    frame.name = "%s: cutout" % NOTE
+    frame.label = "Uma Outline | Cutout"
     left = min(node.location.x for node in nodes) - 40.0
     top = max(node.location.y for node in nodes) + 60.0
     right = max(node.location.x + node_size(node)[0] for node in nodes) + 40.0
