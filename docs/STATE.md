@@ -37,6 +37,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
 | the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 calls event-defined | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
+| the shell itself: `Uma Outline v2` | works; 9 nodes, 8 sockets, measured identical to the 65-node group it replaced | `docs/STATIC_OUTLINE_GROUP.md`, gate `Tools/verify_static_outline_group.py` |
+| a panel that repairs its settings mid-draw | fixed; Blender 5.3 refuses the write, so the operators seed and the draw defers | `operators/UmaShaderControl.py` (`seed_for_operators`) |
 | tooltips and code comments | two sentences, no measurements, no history; 14 narrative errors -> 0 on the five add-on modules | `AGENTS.md` "What a comment is for", gate `Tools/check_comment_style.py` |
 | testing a spread of exports headlessly | `Tools/export_fleet.ps1` + `verify_export_matrix.py` | `docs/TEST_MATRIX.md` |
 
@@ -66,12 +68,10 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 * **`ApplyOutlines` shells every selected mesh**, where upstream built on the active object alone. With the body and
   the face piece selected that puts a shell on both - intended now, but the behaviour differs from upstream and is
   undocumented outside this line.
-* **The outline mechanisms now live in the library**, behind four switches and split into sub-groups
-  (`Uma Outlines` 69 nodes, plus `Cutout` / `Exported Offset` / `Direction` / `Width`), and a Shading run injects
-  nothing: the modifier gets a copy of the group and its switches are set from what the mesh carries. Verified end to
-  end against the injected wiring on a fresh `extraUV=4` export and an **UmaViewer 2.1.33** one - 0.0000000 worst
-  position delta and 0 faces on another material. The gates that drive the injectors still pass but no longer describe
-  a Shading run, and `uma_addon-2.40.0.zip` predates this library, so both want a pass. `docs/STATIC_OUTLINE_GROUP.md`.
+* **`Uma Outline v2` is the shell the manifest names** and the old 65-node `Uma Outlines` is still in the library as
+  the one-string fallback. The mesh A/B is exact on a fresh `extraUV=4` export and an UmaViewer 2.1.33 one; the
+  side-by-side **render** has not been run, which is the first task in
+  `docs/archive/HANDOFF_OUTLINE_V2_AND_MINI_UMA.md`.
 * **Edit Mode crashes Blender 5.3 on a character with the outline group**: the group ends in `Geometry to Instance ->
   Join Geometry`, and 5.3 derives the edit cage from the evaluated geometry set, so a result that carries instances
   with no mesh component leaves the cage null and the UV editor's mesh batch cache path dereferences it
