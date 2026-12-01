@@ -318,10 +318,20 @@ def run_checks(libraries, manifests, pair, addon, outlines):
 
 out_path, addon, selftest = arguments()
 shaders = library_dir(addon)
+# Read through the add-on's own loader, not `json.load`: a shader manifest may inherit half of itself from
+# `uma-shader.interface.json`, and the file alone is then not a manifest - `settings` is a table of sections and
+# `materials` is missing the roles the interface declares. Reading the file raw made this gate die on the first
+# `.get` it called after the split: ``'str' object has no attribute 'get'``.
+sys.path.insert(0, os.path.join(addon, "uma_addon", "addons", "uma_addon", "operators"))
+import ShaderManifest  # noqa: E402
+
+ShaderManifest.DIRECTORY = shaders
 manifests = {}
-for name in ("umashader-0.2.6.json", "spork-1.0.json"):
-    with open(os.path.join(shaders, name), encoding="utf-8") as handle:
-        manifests[name] = json.load(handle)
+for name in ("umashader-0.2.6", "spork-1.0"):
+    manifest, manifest_problems = ShaderManifest.load(name)
+    if manifest is None:
+        raise SystemExit("%s does not load: %s" % (name, "; ".join(manifest_problems)))
+    manifests[name + ".json"] = manifest
 
 floor = declared_floor(addon)
 libraries = {"Umashaders-0.2.6.blend": load_library(os.path.join(shaders, "Umashaders-0.2.6.blend")),

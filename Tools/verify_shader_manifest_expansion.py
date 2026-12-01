@@ -29,6 +29,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+#: The interface file the split writes and both shaders name in `extends`.
+INTERFACE_ID = "uma-shader.interface"
+
 DEFAULT_ADDON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..",
                              "uma_addon_agemasen")
 
@@ -193,6 +196,72 @@ def selftest(module, scratch):
               any("names the material" in problem for problem in module.validate(bare)),
               "; ".join(module.validate(bare))[:160])
 
+        # the machinery the split itself needs: key_prefix + stem, the block form, and the range defaults
+        block_parent = {
+            "id": "block-interface",
+            "name": "Block interface",
+            "blend": "Probe.blend",
+            "collection": "Icosphere of Materials Collection",
+            "sun": "Uma Sun [DO NOT DELETE]",
+            "materials": {"default": "Uma Shader", "eye": "Uma Eyes"},
+            "parts": [{"id": "bdy", "match": ["bdy"]}],
+            "textures": {"default": []},
+            "settings": {
+                "Eye highlights": [
+                    {"stem": "eye_cry", "material": "eye", "target": {"node": "Cry Switch", "socket": "Value"},
+                     "kind": "number", "default": 0.0, "max": 1.0, "soft_min": 0.0, "soft_max": 1.0,
+                     "description": "the interface's own wording"},
+                ],
+                "Decals": [
+                    {"key": "uma_shader_decal_tint", "target": {"node": "UMA Decal Tint", "socket": "Color"},
+                     "kind": "colour", "default": [1.0, 1.0, 1.0, 1.0]},
+                ],
+            },
+        }
+        block_child = {
+            "extends": "block-interface",
+            "id": "block-1.0",
+            "name": "Block",
+            "blend": "Probe.blend",
+            "key_prefix": "probe_",
+            "settings": {"Mine": [{"stem": "rim", "input": "Rim", "kind": "number", "default": 1.0}]},
+        }
+        for name, data in (("block-interface", block_parent), ("block-1.0", block_child)):
+            with open(os.path.join(scratch, name + ".json"), "w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=2)
+        module._LOADED.clear()
+        blocked, block_problems = module.load("block-1.0")
+        check("a manifest with a key_prefix and block settings expands", not block_problems,
+              "; ".join(block_problems))
+        if blocked is not None:
+            rows = {row.get("key"): row for row in blocked.get("settings") or []}
+            check("a stem under a key_prefix becomes the property name",
+                  "probe_eye_cry" in rows and "probe_rim" in rows, str(sorted(rows)))
+            check("a row inside a block takes its section from the block",
+                  rows.get("probe_eye_cry", {}).get("section") == "Eye highlights",
+                  str(rows.get("probe_eye_cry", {}).get("section")))
+            check("the block's own range survives, not the fallback",
+                  rows.get("probe_eye_cry", {}).get("max") == 1.0 and rows.get("probe_eye_cry", {}).get("soft_max") == 1.0,
+                  "%r / %r" % (rows.get("probe_eye_cry", {}).get("max"),
+                               rows.get("probe_eye_cry", {}).get("soft_max")))
+            check("a number row without a range gets the control's own defaults",
+                  rows.get("probe_rim", {}).get("max") == 8.0 and rows.get("probe_rim", {}).get("soft_min") == 0.0
+                  and rows.get("probe_rim", {}).get("soft_max") == 2.0, str(rows.get("probe_rim")))
+            check("a colour row gets no range added to it",
+                  "max" not in rows.get("uma_shader_decal_tint", {})
+                  and "soft_max" not in rows.get("uma_shader_decal_tint", {}),
+                  str(rows.get("uma_shader_decal_tint")))
+            check("a key stated verbatim is not rewritten by the prefix",
+                  "uma_shader_decal_tint" in rows, str(sorted(rows)))
+            check("the child's section comes before the interface's",
+                  [row.get("section") for row in blocked["settings"]] ==
+                  ["Mine", "Eye highlights", "Decals"],
+                  str([row.get("section") for row in blocked["settings"]]))
+            check("a part rule with no material means the default role",
+                  (blocked.get("parts") or [{}])[0].get("material") == "default", str(blocked.get("parts")))
+            check("...and the expansion validates with it", not module.validate(blocked),
+                  "; ".join(module.validate(blocked))[:160])
+
         # the two refusals: a loop and a parent that is not there
         with open(os.path.join(scratch, "loops.json"), "w", encoding="utf-8") as handle:
             json.dump({"id": "loops", "extends": "loops"}, handle)
@@ -253,18 +322,39 @@ def main():
         return report()
 
     say("")
-    say("== today: every shipped manifest expands to itself")
+    say("== the shipped manifests")
     module._LOADED.clear()
     for name in ("umashader-0.2.6", "spork-1.0"):
         with open(module.path_for(name), encoding="utf-8") as handle:
-            original = json.load(handle)
+            shipped = json.load(handle)
         expanded, problems = module.load(name)
-        ok, detail = judge_expansion_identity(expanded, original)
-        check("%s expands to itself" % name, ok and not problems, detail if not problems else "; ".join(problems))
+        check("%s expands without a problem" % name, expanded is not None and not problems,
+              "; ".join(problems))
+        if shipped.get("extends"):
+            check("%s inherits its shared half" % name,
+                  (expanded or {}).get("extends") is None
+                  and bool((expanded or {}).get("materials"))
+                  and bool((expanded or {}).get("settings")),
+                  "extends %r, %d role(s), %d row(s)" % (
+                      shipped.get("extends"), len((expanded or {}).get("materials") or {}),
+                      len((expanded or {}).get("settings") or [])))
+            check("%s carries no prose of its own" % name, "notes" not in shipped,
+                  "the file still holds %d character(s) of notes" % len(shipped.get("notes") or ""))
+        else:
+            ok, detail = judge_expansion_identity(expanded, shipped)
+            check("%s expands to itself" % name, ok, detail)
         if expanded is not None:
             check("%s still declares what it shades" % name,
-                  module.supports(expanded) == tuple(original.get("supports") or module.DEFAULT_SUPPORTS),
+                  module.supports(expanded) == tuple(shipped.get("supports") or module.DEFAULT_SUPPORTS),
                   "%r" % (module.supports(expanded),))
+
+    interface_path = module.path_for(INTERFACE_ID)
+    if os.path.exists(interface_path):
+        with open(interface_path, encoding="utf-8") as handle:
+            interface = json.load(handle)
+        check("the interface file is not offered as a shader", not module.looks_like_a_manifest(interface),
+              "available() would list %r" % (interface.get("id"),))
+        check("...because it names no blend", not interface.get("blend"))
 
     for spec in options.against:
         if "=" not in spec:

@@ -241,18 +241,17 @@ def main():
     say("=" * 100)
 
     # 1 and the fallback: the files themselves, before any Blender state.
+    # The shaders are the ones the add-on offers, not the JSON files in the folder: a manifest may inherit most of
+    # itself from `uma-shader.interface.json`, and the interface file is not a shader at all. `available()` is what the
+    # chooser lists, so this asks the same question the chooser asks - reading the files raw found none of them.
     shipped = []
-    for name in sorted(os.listdir(manifests.DIRECTORY)):
-        if not name.endswith(".json"):
-            continue
-        with open(os.path.join(manifests.DIRECTORY, name), encoding="utf-8") as handle:
-            data = json.loads(handle.read())
-        if not manifests.looks_like_a_manifest(data):
-            continue
-        shipped.append(data.get("id"))
-        read_back = manifests.supports(manifests.load(data.get("id"))[0])
-        ok, detail = judge_declared(data.get("supports"), read_back)
-        check("%s declares the classes it can shade" % data.get("id"), ok, detail)
+    for manifest_id, expanded in sorted(manifests.available(refresh=True).items()):
+        with open(manifests.path_for(manifest_id), encoding="utf-8") as handle:
+            declared = json.loads(handle.read()).get("supports")
+        shipped.append(manifest_id)
+        read_back = manifests.supports(expanded)
+        ok, detail = judge_declared(declared, read_back)
+        check("%s declares the classes it can shade" % manifest_id, ok, detail)
     ok, detail = judge_default(None, manifests.supports({"id": "a manifest that says nothing"}))
     check("a manifest that says nothing supports the full-size class only", ok, detail)
     ok, detail = judge_default(None, manifests.supports({"id": "forgetful", "supports": None}))
