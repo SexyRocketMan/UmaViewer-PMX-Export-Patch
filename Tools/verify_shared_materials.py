@@ -538,6 +538,10 @@ def main():
 
     for name, passed, detail in checks:
         say("CHECK %-62s %s   %s" % (name, "PASS" if passed else "FAIL", detail))
+    failures = [name for name, passed, _detail in checks if not passed]
+    say("RESULT: %s - %d check(s), %d failure(s)%s"
+        % ("PASS" if not failures else "FAIL", len(checks), len(failures),
+           "" if not failures else ": " + "; ".join(failures)))
     if out:
         if os.path.splitext(out)[1].lower() not in (".txt", ".md", ".log"):
             say("REFUSED to write the report to %r - that is not a .txt/.md/.log, and this tool overwrote a model "
