@@ -92,12 +92,19 @@ in each.
 them and takes the control; the raw log of all three runs is
 [`evidence/outline_v2_render_ab.txt`](evidence/outline_v2_render_ab.txt).
 
+Both manifests name v2 - `umashader-0.2.6.json` and `spork-1.0.json` - and that pair is worth asking about
+twice, because one manifest can be switched while the other is forgotten and nothing in a shaded file says
+which shader library was chosen. Measured with **Spork**: 0 differing pixels between the old group and v2 at
+the same three framings, against a control that differs by **21,282**. The Spork manifest named
+`Uma Outlines` for a while after Looper had switched, so a scene set to Spork wore the 65-node group and the
+modifier's own name was the only thing that said so.
+
 **What it does not cover.** One model, at the socket values the library ships - a difference that only
 appears with `Use Exported Width` or `No Shell On Transparent Materials` moved is outside this, and so is a
 model whose `UV4` set differs from this export's. It also says nothing about the two groups' node counts or
 editability, which is the other half of why v2 exists.
 
-
+## What it took to switch the add-on over
 
 Three things, each found by the end-to-end comparison rather than by reading the code:
 

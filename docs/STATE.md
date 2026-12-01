@@ -12,7 +12,7 @@ and **both artifacts in `BuildDev/` are now built from them**.
 | repository | branch | state |
 |---|---|---|
 | `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.6-dev.4**, built and install-tested |
-| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.1**, built and install-tested |
+| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.2**, built and install-tested |
 
 The add-on is symlinked into Blender (`extensions/user_default/uma_addon` -> the repository), so Blender runs the
 working tree. Several `Tools/verify_*` in this repository test that repository rather than this one.
@@ -22,7 +22,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | artifact | where | notes |
 |---|---|---|
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. Carries pose mode, the recorders, prop posing, the race bib and the rename |
-| `uma_addon-2.40.1.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.1.md` in the add-on repository — `0F9008BE…2231`, install-tested from the archive. The first artifact carrying the `Fix mini` deletion and the v2 library |
+| `uma_addon-2.40.2.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.40.2.md` in the add-on repository — `F598D760…D78A`, install-tested from the archive under **both** shaders. Carries the `Fix mini` deletion, the v2 library, Spork on v2, and the arranged v2 trees |
 
 ## What works, and where it is written down
 
@@ -76,11 +76,14 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 * **`ApplyOutlines` shells every selected mesh**, where upstream built on the active object alone. With the body and
   the face piece selected that puts a shell on both - intended now, but the behaviour differs from upstream and is
   undocumented outside this line.
-* **`Uma Outline v2` is the shell the manifest names** and the old 65-node `Uma Outlines` is still in the library as
-  the one-string fallback. Both A/Bs are now exact: the mesh one on a fresh `extraUV=4` export and an UmaViewer 2.1.33
-  one, and the **render** one at three framings on 1038/26 - **0** differing pixels against a control that differs by
-  24,365. See [`STATIC_OUTLINE_GROUP.md`](STATIC_OUTLINE_GROUP.md#rendered-equal-the-two-shells-draw-the-same-picture).
-  What is left of v2 is retiring the old group, which is a decision rather than a measurement.
+* **`Uma Outline v2` is the shell both manifests name** and the old 65-node `Uma Outlines` is still in the library
+  as the fallback. Both A/Bs are exact: the mesh one on a fresh `extraUV=4` export and an UmaViewer 2.1.33 one, and
+  the **render** one at three framings on 1038/26 - **0** differing pixels against a control that differs by 24,365.
+  See [`STATIC_OUTLINE_GROUP.md`](STATIC_OUTLINE_GROUP.md#rendered-equal-the-two-shells-draw-the-same-picture).
+  Reverting to the old shell is now **two** strings, one in each manifest (`umashader-0.2.6.json` and
+  `spork-1.0.json`): Spork was left on the old group when Looper switched, so a scene set to Spork wore the 65-node
+  group and only the modifier's name said so. What is left of v2 is retiring the old group, a decision rather than a
+  measurement.
 * **Edit Mode crashes Blender 5.3 on a character with the outline group**: the group ends in `Geometry to Instance ->
   Join Geometry`, and 5.3 derives the edit cage from the evaluated geometry set, so a result that carries instances
   with no mesh component leaves the cage null and the UV editor's mesh batch cache path dereferences it

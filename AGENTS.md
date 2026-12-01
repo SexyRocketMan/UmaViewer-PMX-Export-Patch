@@ -42,6 +42,10 @@ detail, and that document is the one to trust.
   mattered for). It is Node Arrange's own Sugiyama layout, not a grid.
 - **Tidy is measured, not judged**: 0 overlaps and 0 links running backwards, which the tool reports per tree and
   exits non-zero on. Both were 0 on every tree of `Umashaders.blend` after its mechanisms moved into sub-groups.
+- **Those two numbers are the floor, not the verdict.** `Uma Outline v2` scored 0 and 0 while being a pile: a
+  tree a script built has no collisions and every link points right precisely *because* nothing has arranged it.
+  Look at the picture - `Tools/dump_node_tree.py` then `Tools/draw_node_tree.py` - before calling a tree
+  arranged, and check the tool's default group list reaches the family you just built.
 - **A new attribute reader in the outline group takes the mark.** `contain_outline` repoints every
   `Input Named Attribute` node in the group it is handed - recursing into nested groups - and skips only the ones whose
   names start `UMA_Cutout` or `UMA_OutlineNormals`; the skip is there because an unmarked reader was measured being

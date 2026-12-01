@@ -51,8 +51,37 @@ def parse_args():
     parser.add_argument("--views", nargs="*", default=list(VIEWS), choices=list(VIEWS))
     parser.add_argument("--no-outline", action="store_true",
                         help="mute every shell: the control a comparison has to differ from")
+    parser.add_argument("--shader", default="",
+                        help="manifest id to shade with (`umashader-0.2.6`, `spork-1.0`); empty is the add-on's default")
     parser.add_argument("--probe", action="store_true")
     return parser.parse_args(argv)
+
+
+def choose_shader(manifest_id):
+    """Point the scene at one shader manifest, and read back which one the add-on will use.
+
+    The choice is a scene property (`scene.uma_scene.shader`), not a preference, so it is set before the
+    shading run rather than passed to it. Read back through the add-on's own resolver, because a scene that asks
+    for a shader that is not installed falls back to the default - and a run that printed the id it *asked* for
+    would then look like a success while shading with the other one.
+    """
+    if not manifest_id:
+        return ""
+    bpy.context.scene.uma_scene.shader = manifest_id
+    package = next((name for name in sys.modules if "uma_addon" in name and name.endswith(".operators")), None)
+    if package is None:
+        raise SystemExit("STOP the add-on's operators package is not loaded, so the shader cannot be checked")
+    import importlib
+    shader_manifest = importlib.import_module(package + ".ShaderManifest")
+    manifest, problems = shader_manifest.active(bpy.context)
+    resolved = (manifest or {}).get("id")
+    print("SHADER asked %r, the add-on resolves %r (%s), %d problem(s)%s"
+          % (manifest_id, resolved, (manifest or {}).get("name"), len(problems),
+             ": " + "; ".join(problems) if problems else ""))
+    if resolved != manifest_id:
+        raise SystemExit("STOP asked for %r and the add-on resolved %r, which is a fallback - the outlines below "
+                         "would be the other shader's" % (manifest_id, resolved))
+    return manifest_id
 
 
 def enable_addons():
@@ -279,6 +308,7 @@ def main():
     os.makedirs(options.out, exist_ok=True)
     enable_addons()
     clear_scene()
+    choose_shader(options.shader)
     meshes = import_model(os.path.abspath(options.pmx))
     shade(meshes)
     found = outline_groups(meshes)

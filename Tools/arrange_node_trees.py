@@ -27,7 +27,11 @@ import sys
 import bpy
 from mathutils import Vector
 
-DEFAULT_GROUPS = ("Uma Outlines", "Uma Outline |")
+#: The trees this repository ships, by the prefix each family is named with. `Uma Outline v2` is a prefix of
+#: its own because the rebuilt group and its sub-groups do not carry the old family's ` | ` after "Outline" -
+#: matching on `"Uma Outline |"` alone reported a file as tidy while the group a manifest names had never been
+#: arranged at all.
+DEFAULT_GROUPS = ("Uma Outlines", "Uma Outline v2", "Uma Outline |")
 
 
 def say(*parts):
