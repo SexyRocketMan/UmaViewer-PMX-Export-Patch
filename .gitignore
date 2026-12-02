@@ -95,3 +95,8 @@ __pycache__/
 
 # the english uma names, downloaded at startup and cached for offline runs
 translations_en.json
+
+# A credential is never a file in the tree. Tools/release.py --token-file reads one from disk when gh is not
+# logged in, so the mistake this closes is a token file written next to the script that reads it.
+*token*.txt
+.gh-token
