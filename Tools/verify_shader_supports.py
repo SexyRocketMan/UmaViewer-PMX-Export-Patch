@@ -155,6 +155,24 @@ def judge_run_side(refused, expected_refused):
     return True, "the run agrees with the poll (%s)" % ("refused" if refused else "allowed")
 
 
+def judge_selector_kept(selectors):
+    """Question 6b: the atlas classifier `Fix mini` appends is still on the face materials after a shading pass.
+
+    `Fix mini` puts `MiniUma Face Selector` *inside* each face material, and a `Shading` pass replaces those materials
+    with copies of the library master - so the group leaves with the original and the eyes, mouth and brows sample the
+    skin disc again. That is the "face controller is wiped by a shading pass" report, and no picture shows it: the
+    parts stay separate and the seams move.
+    """
+    problems = []
+    if not selectors:
+        problems.append("no shaded face material carries the selector: the pass took it with the material it replaced")
+    elif len(selectors) < 2:
+        problems.append("only %d material(s) kept it: %s" % (len(selectors), selectors))
+    detail = "; ".join(problems) or "kept on %d shaded face material(s): %s" % (
+        len(selectors), ", ".join(sorted(selectors)[:4]))
+    return (not problems), detail
+
+
 def judge_dual(status, copies, images):
     """Question 5: a manifest claiming both classes shades the smaller one for real.
 
@@ -346,14 +364,24 @@ def main():
     # The copies are found by the tag the run writes on them (`uma_shader_source`), not by their name: a copy is named
     # after the *model's* material with a role suffix (`mtl_mbdy1062_00 [bdy]`), so a name search for the shader finds
     # nothing while the run went perfectly - which is what this check reported before it was corrected.
+    #
+    # The flow is `Fix mini` and *then* shade, which is the order a user works in and the order that exposes the second
+    # half: the classifier `Fix mini` appends lives inside the face materials, and a Shading pass replaces them.
     load(minis[0])
+    bpy.ops.uma.fixmini()
+    parts = [obj for obj in bpy.data.objects if obj.type == 'MESH' and not obj.name.endswith("_outline")]
+    first = sorted(parts, key=lambda item: item.name)[0] if parts else None
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(obj is first)                        # the button's poll wants exactly one
+    if first is not None:
+        bpy.context.view_layer.objects.active = first
     bpy.context.scene.uma_scene.shader = MINI_CAPABLE
     status = ""
     try:
         status = bpy.ops.uma.apply_shader()
     except RuntimeError as error:
         status = "raised: %s" % str(error)[:160]
-    copies, bound = [], []
+    copies, bound, selectors = [], [], []
     for obj in bpy.data.objects:
         if obj.type != 'MESH':
             continue
@@ -364,11 +392,18 @@ def main():
             copies.append(material.name)
             if not material.use_nodes or material.node_tree is None:
                 continue
+            if any(node.type == 'GROUP' and node.node_tree is not None
+                   and node.node_tree.name.startswith("MiniUma Face Selector")
+                   for node in material.node_tree.nodes):
+                selectors.append(material.name)
             for node in material.node_tree.nodes:
                 if node.type == 'TEX_IMAGE' and node.image is not None:
                     bound.append(node.image.name)
     ok, detail = judge_dual(status, copies, bound)
     check("the diffuse-only example really shades a mini", ok, detail)
+
+    ok, detail = judge_selector_kept(selectors)
+    check("the mini face selector survives the shading pass", ok, detail)
 
     say("")
     say("=" * 100)
@@ -460,6 +495,12 @@ def selftest():
     ok, _ = judge_dual({"FINISHED"}, [], [])
     check("a run that left no material of its own fails", not ok)
     ok, _ = judge_dual({"CANCELLED"}, ["Example Shader"], ["tex_mbdy1062_00_diff"])
+    ok, _ = judge_selector_kept(["mtl_x_eye_L [eye]", "mtl_x_mouth [mouth]"])
+    check("a selector kept on the shaded face materials passes", ok)
+    ok, detail = judge_selector_kept([])
+    check("a pass that takes the selector with the material fails", not ok, detail)
+    ok, _ = judge_selector_kept(["mtl_x_eye_L [eye]"])
+    check("one material keeping it fails - the mouth and brows are face materials too", not ok)
     check("a run that was refused fails", not ok)
 
     say("")
