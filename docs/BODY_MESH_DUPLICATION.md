@@ -75,17 +75,41 @@ Name alone is not enough, measured: `mtl_chr1001_00_face` also appears twice wit
 either: `mtl_chr_tear000` appears four times with identical rounded positions and different index arrays, and those
 copies feed the deploy morphs.
 
-## Open, and the reason this is documented rather than fixed
+## Why it is not a render pass - measured in the viewer itself
 
-Whether the renderer's two slots hold **one** `Material` instance or **two** that differ only in state a PMX cannot
-carry (render queue, `_CutoffType`, keyword variant, mask bindings). If they differ there, the game draws the two
-slots differently and dropping the copy changes the game-side look. `UMA_BODY_PROBE=1`
-(`Assets/Scripts/Cli/UmaHeadlessExport.cs:1220-1328`) prints per-submesh bounds and material state; the logs on disk
-show the submesh count for a generic outfit and were truncated after material `[0]`, so the measurement has not been
-made on 1001's own costume.
+`UMA_BODY_PROBE=1`, `AgemaViewer.exe export model --char 1001 --costume 00` (a built player, no Unity needed), on
+`Chara_1001_00`:
 
-Until it is: **do not change the exporter.** If the triangle count matters for a Blender workflow, dedupe there with
-the four-condition rule - reversible, and it leaves what MMD users receive untouched.
+```
+[body-probe] renderer 'M_Body' on 'Chara_1001_00' materials=1 subMeshes=2
+[body-probe]   [0] 'mtl_bdy1001_00' mainTex=tex_bdy1001_00_diff zekkenNumber=<none> maskColour=<none>
+[body-probe]   submesh 0: 31791 index/indices -> 'mtl_bdy1001_00' centre=(0.00,0.69,-0.04) size=(1.29,1.38,0.45)
+[body-probe]   submesh 1: 31791 index/indices -> BORROWED          centre=(0.00,0.69,-0.04) size=(1.29,1.38,0.45)
+[body-probe]   borrowed submesh 1 is covered by submesh 0 (31791 indices) - dropping it loses no geometry
+```
+
+**One renderer, one material, two submeshes with equal index counts and equal bounds.** The two PMX materials exist
+only because the exporter writes one part per submesh and both parts resolve to that one material, so both take its
+name and its record. This is the question a PMX cannot answer on its own - whether the two slots hold one `Material`
+instance or two differing in state the file does not carry - and the answer is the first: there is one instance and
+there is no state to lose. `generic=False`, so it is not the borrowed-material race-bib path either.
+
+Set against the render measurements above, the picture is: the second submesh adds no coverage (0 of 262,144 pixels
+between keeping either copy), no material state, and no information - it is 38% of the triangles drawn twice. The one
+thing that changes when it goes is the *Blender* picture, and the likely cause is the importer's own `BLENDED`
+promotion of the second copy: a dithered surface drawn twice is more opaque than the same surface drawn once, which is
+what the 8.87% residual measures.
+
+## What a trim would look like
+
+Skip a submesh whose index range is **element-wise equal to an earlier submesh of the same renderer**, in
+`ModelExporter.cs` where the part list is built (`for (int i = 0; i < mesh.subMeshCount; i++)`, `:1625`), keeping the
+first occurrence. The probe already computes per-submesh bounds for borrowed submeshes and could report the equality
+itself, so the rule has an instrument before it has a switch.
+
+Two cautions from the measurements: the rule must compare *index ranges*, not names or positions (the face pair and
+the four tear copies defeat both), and minis carry the same duplicate under `mtl_mbdy*`, so whatever is done has to
+cover the chibi route.
 
 ## If this needs re-measuring
 
