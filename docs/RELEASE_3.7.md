@@ -6,11 +6,11 @@ outline from the shader library now, and it ships the one change in this reposit
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,029,647 B, 48.7 MB) |
-| sha256 | `8E963D2E3E3E22A470D17DA014CCF9D05B7C15A17C0E6DBD066A4ADF931F2D06` |
+| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,029,999 B, 48.7 MB) |
+| sha256 | `2A549835D48E5D27960610DC251EED30EEE090FC4517938FAC7D117A296550FE` |
 | reports as | `AgemaViewer 3.7` — the log (`[AgemaViewer] command line mode: … AgemaViewer 3.7`), the CLI's `--about`, `Config.json`, every saved pose, and the model comment of every exported PMX |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
-| add-on | `BuildDev/uma_addon-2.42.0.zip` (7,245,070 B, sha256 `BA09E1E203AB2B4199FC7F576BF499EE1FBBC6DC3940183D773E35EC10C2F9DD`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
+| add-on | `BuildDev/uma_addon-2.42.0.zip` (7,245,337 B, sha256 `198C34621B19C63A1EB1ABDCDB4E64E81E46F090BD20490CF7A5FBC3CA88510C`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
 
 `BuildDev/` is git-ignored, so neither archive is in the repository: the commands below reproduce them. The two notes
 that go inside the viewer archive are kept at [`packaging/3.7/`](packaging/3.7/) so the next build edits them instead
