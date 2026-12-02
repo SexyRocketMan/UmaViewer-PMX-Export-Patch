@@ -101,6 +101,21 @@ def judge_driver(kind, variables):
     return True, "AVERAGE over one SINGLE_PROP"
 
 
+def judge_host_idle(carried_on_sun, variables_pointing_at_it):
+    """Question 8: the sun carries no settings, and no driver reads it.
+
+    The values are the character's own, so a setting on the sun is a control that moves a number nothing follows -
+    the slider moves, the character does not, and nothing raises. Two halves, because either alone can be true while
+    the sun is still load-bearing: values left on it with no reader (the state a file from before the change is in)
+    and a reader with no values (a driver that would then read 0).
+    """
+    if carried_on_sun:
+        return False, "the sun carries %d setting(s): %s" % (len(carried_on_sun), sorted(carried_on_sun)[:6])
+    if variables_pointing_at_it:
+        return False, "%d driver variable(s) still read the sun" % variables_pointing_at_it
+    return True, "no settings on the sun, and no driver reading it"
+
+
 def judge_signature(recognised, total):
     """Question 2a: the signature check recognises the drivers this build wrote.
 
@@ -413,6 +428,23 @@ def drive(control, shipped, model):
         ok, detail = judge_scope(carried(roots[name], universe), tables[worn[name]], name)
         check("%s carries only %s's keys" % (name, worn[name]), ok, detail)
 
+    # ---- question 8: the sun carries no settings, and no driver reads it
+    say("")
+    say("== the sun")
+    suns = [obj for obj in context.scene.objects if obj.type == 'EMPTY' and "Uma Sun" in obj.name]
+    on_sun = sorted({name for obj in suns for name in obj.keys() if name in universe})
+    reading_sun = 0
+    for name in sorted(roots):
+        materials = control.character_materials(meshes_of(roots[name]))
+        _found, curves = drivers_on(materials)
+        for curve in curves:
+            for variable in curve.driver.variables:
+                for target in variable.targets:
+                    if any(target.id is sun for sun in suns):
+                        reading_sun += 1
+    ok, detail = judge_host_idle(on_sun, reading_sun)
+    check("the Uma Sun carries no settings of the shader's, and no driver reads it", ok, detail)
+
     # ---- question 4: a value set by hand survives a re-shade
     say("")
     say("== a value set by hand")
@@ -526,6 +558,13 @@ def selftest():
     check("one unrecognised driver fails", not ok)
     ok, _ = judge_signature(0, 0)
     check("no drivers at all fails rather than passing vacuously", not ok)
+
+    ok, _ = judge_host_idle([], 0)
+    check("a sun with no settings and no reader passes", ok)
+    ok, _ = judge_host_idle(["uma_shader_x"], 0)
+    check("a setting left on the sun fails", not ok)
+    ok, _ = judge_host_idle([], 257)
+    check("a driver still reading the sun fails", not ok)
 
     ok, _ = judge_status("driven", 414, 414)
     check("driven with the whole count passes", ok)
