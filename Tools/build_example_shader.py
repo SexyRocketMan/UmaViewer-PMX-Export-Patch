@@ -12,7 +12,8 @@ What it builds in the `.blend` beside the manifest:
 |---|---|
 | `Example Shader` (node group) | the group `group_hints` names: `Diffuse` into a Principled, the other four inputs unused |
 | `Example Shader` (material) | the `materials` role `default`, and the five **map nodes** a recipe can address |
-| `Uma Decal`, `Uma Brows`, `Uma Outline Material`, `Uma Eyes` | the interface's other roles, present here so a manifest naming them resolves inside this library |
+| `Uma Decal` | the `decal` role, built with nodes: map into an Emission, mixed over Transparent by the map's alpha |
+| `Uma Brows`, `Uma Outline Material`, `Uma Eyes` | the interface's other roles, present here so a manifest naming them resolves inside this library |
 | `Icosphere of Materials Collection` | the `collection` the append step reads, with the carrier sphere in it |
 
 Two rules the file has to obey, both learned by breaking them:
@@ -46,6 +47,10 @@ LIBRARY = "ExampleShader.blend"
 COLLECTION = "Icosphere of Materials Collection"
 GROUP = "Example Shader"
 MATERIAL = "Example Shader"
+#: The overlay material the interface's `decal` role names. Built with nodes rather than left as a stub: see
+#: `build_decal_material`.
+DECAL = "Uma Decal"
+DECAL_MAP = "Decal Map"
 CARRIER = "Example Carrier"
 #: The image slots a uma shader is handed, in the convention the shipped manifests use.
 MAPS = ("Diffuse Map", "Ctrl Map", "Shaded Map", "Base Map", "Emi Map")
@@ -105,6 +110,52 @@ def build_material(group):
     return material
 
 
+def build_decal_material():
+    """`Uma Decal`: the map into an Emission, mixed over Transparent by the map's own alpha - the overlay, unlit.
+
+    A decal is not a body surface. mmd's own material lights from the *scene's* lights while everything around it
+    lights from the `Uma Sun` empty, so an overlay shaded with a part shader sits at a different brightness from the
+    face under it; and the sheet's transparency lives in its map's alpha, which a Principled copy drops, painting the
+    transparent area instead of showing what is beneath. The emission is what makes it lighting-independent, and the
+    `Decal Map` node is the name the interface's recipe binds into.
+    """
+    material = bpy.data.materials.get(DECAL)
+    if material is None:
+        material = bpy.data.materials.new(DECAL)
+    material.use_nodes = True
+    tree = material.node_tree
+    tree.nodes.clear()
+    output = tree.nodes.new('ShaderNodeOutputMaterial')
+    output.location = (400.0, 0.0)
+    image = tree.nodes.new('ShaderNodeTexImage')
+    image.name = DECAL_MAP
+    image.label = DECAL_MAP
+    image.location = (-400.0, 0.0)
+    emission = tree.nodes.new('ShaderNodeEmission')
+    emission.name = "Decal Emission"
+    emission.location = (0.0, 160.0)
+    clear = tree.nodes.new('ShaderNodeBsdfTransparent')
+    clear.location = (0.0, -160.0)
+    mix = tree.nodes.new('ShaderNodeMixShader')
+    mix.location = (200.0, 0.0)
+    tree.links.new(image.outputs["Color"], emission.inputs["Color"])
+    tree.links.new(image.outputs["Alpha"], mix.inputs["Fac"])
+    tree.links.new(clear.outputs["BSDF"], mix.inputs[1])
+    tree.links.new(emission.outputs["Emission"], mix.inputs[2])
+    tree.links.new(mix.outputs["Shader"], output.inputs["Surface"])
+    # Blended rather than dithered: a decal's edge is a soft alpha, and hashed transparency speckles it. The property
+    # is named differently either side of Blender 4.2. No backface culling, because a mirrored overlay's winding is
+    # reversed and a culled backface makes half of it vanish in a render while still showing in the viewport.
+    for name, value in (("blend_method", 'BLEND'), ("surface_render_method", 'BLENDED'), ("shadow_method", 'NONE')):
+        if hasattr(material, name):
+            try:
+                setattr(material, name, value)
+            except (AttributeError, TypeError):
+                pass
+    material.use_backface_culling = False
+    return material
+
+
 def build_carrier(material):
     """The carrier sphere the append step reads its masters from, in the collection the manifest names."""
     collection = bpy.data.collections.get(COLLECTION)
@@ -122,7 +173,11 @@ def build_carrier(material):
         collection.objects.link(carrier)
     carrier.data.materials.clear()
     carrier.data.materials.append(material)
-    for name in ("Uma Decal", "Uma Brows", "Uma Outline Material", "Uma Eyes"):
+    carrier.data.materials.append(build_decal_material())
+    # The remaining roles of the interface, so a manifest naming one resolves inside this library. A decal is the
+    # exception above: it is a material this library actually builds, because an overlay is drawn by different rules
+    # from a body surface and an empty copy of one is a grey sheet.
+    for name in ("Uma Brows", "Uma Outline Material", "Uma Eyes"):
         if bpy.data.materials.get(name) is None:
             filler = bpy.data.materials.new(name)
             filler.use_nodes = True

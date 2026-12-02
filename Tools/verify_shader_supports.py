@@ -192,6 +192,94 @@ def judge_dual(status, copies, images):
     return (not problems), detail
 
 
+def judge_decals(rows):
+    """Question 7: a mini's overlay sheets come out as unlit, textured, alpha-kept decal copies.
+
+    `rows` is `(material, role, has_map, keeps_alpha, blended, image)` per overlay material - the cheek, the two brows
+    and the mouth. Each one needs the shader's `decal` role, a map bound, and the map's own alpha wired into the mix:
+    a decal is an overlay with a transparency in its art, so a copy without the alpha paints the area the sheet was
+    meant to leave clear, and one without the role is a lit surface sitting at a different brightness from the face
+    under it. The cheek is the one whose map is the shipped blush, because `blend=multiply` keeps its colour only in
+    the map's own values.
+    """
+    problems = []
+    if not rows:
+        problems.append("no overlay material was treated as a decal at all")
+    for name, role, has_map, keeps_alpha, blended, image in rows:
+        if role != "decal":
+            problems.append("%s wears %r, not the decal role" % (name, role or "no role"))
+        if not has_map:
+            problems.append("%s samples no map: the copy is a grey sheet" % name)
+        if not keeps_alpha:
+            problems.append("%s does not draw with its map's alpha" % name)
+        if str(blended).upper() not in ("BLEND", "BLENDED"):
+            problems.append("%s is %s, so its soft edge is hashed" % (name, blended))
+    cheeks = [row for row in rows if "_cheek" in row[0].lower()]
+    for name, _role, has_map, _alpha, _blended, image in cheeks:
+        if has_map and "blush" not in (image or ""):
+            problems.append("%s samples %r, not the shipped blush" % (name, image))
+    detail = "; ".join(problems[:6]) or "%d overlay(s) on the decal role with a map and its alpha: %s" % (
+        len(rows), ", ".join(sorted(row[0] for row in rows)))
+    return (not problems), detail
+
+
+def candidate_library(path, shading, manifests, mini):
+    """Append a library that is *about to* be installed and ask it the overlay question, without installing it.
+
+    The operator always reads the library its manifest names, so a rebuilt example cannot be tried through `Shading`
+    until it replaces the shipped file - which is the one thing that must not happen before it is known to work. This
+    appends the candidate under its own collection, takes its masters through the same `library_masters` the operator
+    uses, and calls `apply_decal_material` on the overlays the run left alone.
+    """
+    manifest, _problems = manifests.load(MINI_CAPABLE)
+    # Which collection is the candidate's: the installed library was appended by the run above and carries the *same*
+    # collection name, so Blender has given the candidate a `.001` suffix and `get(<name>)` would hand back the
+    # installed one - the trap `library_masters` exists to avoid between two libraries.
+    before = set(bpy.data.collections.keys())
+    with bpy.data.libraries.load(os.path.abspath(path), link=False) as (data_from, data_to):
+        wanted = next((name for name in data_from.collections if "Icosphere" in name), None)
+        if wanted is not None:
+            data_to.collections.append(wanted)
+    added = [name for name in bpy.data.collections.keys() if name not in before]
+    collection = bpy.data.collections.get(added[-1]) if added else None
+    if collection is None:
+        return False, "%s has no collection to read masters from" % os.path.basename(path), []
+    if collection.name not in bpy.context.scene.collection.children:
+        bpy.context.scene.collection.children.link(collection)
+    masters = shading.library_masters(collection, manifest)
+    if "decal" not in masters:
+        return False, "%s carries no material for the decal role" % os.path.basename(path), []
+    meshes = [obj for obj in bpy.data.objects if obj.type == 'MESH']
+    names = {slot.material.name.split(" [")[0]
+             for mesh in meshes for slot in mesh.material_slots if slot.material is not None
+             if any(token in slot.material.name.lower() for token in ("_cheek", "_mayu", "_mouth"))}
+    shading.apply_decal_material(manifest, masters, names, meshes)
+    rows = overlay_rows(meshes)
+    ok, detail = judge_decals(rows)
+    return ok, detail, rows
+
+
+def overlay_rows(meshes):
+    """`(material, role, has_map, keeps_alpha, blended, image)` for every overlay sheet on these meshes."""
+    rows = []
+    for mesh in meshes:
+        for slot in mesh.material_slots:
+            material = slot.material
+            if material is None or material.node_tree is None:
+                continue
+            bare = material.name.split(" [")[0].lower()
+            if not any(token in bare for token in ("_cheek", "_mayu", "_mouth")):
+                continue
+            image = next((node for node in material.node_tree.nodes
+                          if node.type == 'TEX_IMAGE' and node.image), None)
+            keeps_alpha = any(link.from_node.type == 'TEX_IMAGE' and link.from_socket.name == 'Alpha'
+                              for link in material.node_tree.links)
+            rows.append((material.name, material.get("uma_shader_role") or "", image is not None, keeps_alpha,
+                         getattr(material, "blend_method", "-"),
+                         image.image.name if image is not None and image.image else ""))
+    return rows
+
+
 def judge_cleanup(exists):
     """The planted fixture is gone: a gate that leaves a shader in the folder changes what a user is offered."""
     return (not exists), "the planted manifest is %s" % ("still there" if exists else "removed")
@@ -280,6 +368,11 @@ def main():
     while "--big" in argv:
         index = argv.index("--big")
         bigs += [argv[index + 1]]
+        argv = argv[:index] + argv[index + 2:]
+    library = None
+    if "--library" in argv:
+        index = argv.index("--library")
+        library = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
     minis = P.models([value for value in argv if not value.startswith("--")])
     bigs = P.models(bigs)
@@ -405,6 +498,23 @@ def main():
     ok, detail = judge_selector_kept(selectors)
     check("the mini face selector survives the shading pass", ok, detail)
 
+    # The overlay sheets - the cheek, the two brows and the mouth - are not body surfaces. A part shader paints the
+    # area their art leaves transparent, which is why they used to be left on mmd's material and why leaving them there
+    # is not neutral either: that material lights from the scene's lights while the face under it lights from the
+    # shader's own sun.
+    overlays = overlay_rows([obj for obj in bpy.data.objects if obj.type == 'MESH'])
+    ok, detail = judge_decals(overlays)
+    check("a mini's overlay sheets come out as decal copies", ok, detail)
+
+    if library is not None:
+        # A library that is about to ship can be asked the same question before it replaces the one installed, which is
+        # the difference between finding this after a release and finding it now: append the candidate, take its
+        # masters, and put its decal material on the overlays the run left alone.
+        ok, detail, rows = candidate_library(library, shading, manifests, minis[0])
+        check("the candidate library's decal master draws a mini's overlays", ok, detail)
+        for row in rows:
+            say("     %-38s %-8s map=%-5s alpha=%-5s %s" % (row[0][:38], row[1] or "-", row[2], row[3], row[5]))
+
     say("")
     say("=" * 100)
     total = STATE.get("checks", 0)
@@ -502,6 +612,22 @@ def selftest():
     ok, _ = judge_selector_kept(["mtl_x_eye_L [eye]"])
     check("one material keeping it fails - the mouth and brows are face materials too", not ok)
     check("a run that was refused fails", not ok)
+
+    good = [("mtl_x_cheek [decal]", "decal", True, True, 'BLEND', "blush.png"),
+            ("mtl_x_mayu_l [decal]", "decal", True, True, 'BLEND', "tex_mayu_diff.png"),
+            ("mtl_x_mouth [decal]", "decal", True, True, 'BLEND', "tex_mouth_diff.png")]
+    ok, detail = judge_decals(good)
+    check("overlay sheets on the decal role, textured and keeping their alpha, pass", ok, detail)
+    ok, detail = judge_decals([])
+    check("overlays nothing treated as a decal fails", not ok, detail)
+    ok, detail = judge_decals([("mtl_x_mouth [stock]", "", True, True, 'BLEND', "tex_mouth_diff.png")])
+    check("an overlay left on mmd's material fails", not ok, detail)
+    ok, detail = judge_decals([("mtl_x_cheek [decal]", "decal", False, False, 'BLEND', "")])
+    check("a decal copy with no map fails - the grey sheet", not ok, detail)
+    ok, detail = judge_decals([("mtl_x_mayu_l [decal]", "decal", True, False, 'BLEND', "tex_mayu_diff.png")])
+    check("a decal copy that drops the map's alpha fails", not ok, detail)
+    ok, detail = judge_decals([("mtl_x_cheek [decal]", "decal", True, True, 'BLEND', "tex_cheek_diff.png")])
+    check("a cheek sampling its own multiply map fails - it wants the shipped blush", not ok, detail)
 
     say("")
     say("=" * 100)
