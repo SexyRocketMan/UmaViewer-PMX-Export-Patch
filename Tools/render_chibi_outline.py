@@ -36,6 +36,12 @@ def option(name, default):
 
 
 ROUTE = option("--route", "nodes")
+#: A manifest id to run `Shading` with before rendering. A mini's overlay sheets - cheek, brows, mouth - are the parts
+#: this makes visible: they are drawn by a different material from the face around them, so a picture is the only
+#: honest report of what a run did to them.
+SHADE = option("--shade", None)
+if SHADE is not None and "--route" not in argv:
+    ROUTE = "none"                       # shading on its own: the line is a separate question and a separate flag
 FRAME = option("--frame", "body")
 RESOLUTION = int(option("--res", str(RESOLUTION)))
 
@@ -158,6 +164,16 @@ def main():
     operators = None
     if ROUTE in {"solid-abc", "solid-one"}:
         operators, _outline = force_solidify(ROUTE == "solid-one")
+    if SHADE is not None:
+        # The library has to be appended before anything can be shaded with it, and that is the operator's job - so the
+        # scene names the shader and one part is selected, which is what its poll insists on.
+        bpy.context.scene.uma_scene.shader = SHADE
+        for obj in bpy.context.view_layer.objects:
+            obj.select_set(False)
+        target = sorted(parts, key=lambda item: item.name)[0]
+        target.select_set(True)
+        bpy.context.view_layer.objects.active = target
+        print("SHADING %s" % (bpy.ops.uma.apply_shader(),))
     if ROUTE != "none":
         for obj in bpy.context.view_layer.objects:
             obj.select_set(obj in parts)

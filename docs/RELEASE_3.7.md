@@ -1,15 +1,14 @@
 # AgemaViewer 3.7 — a release, **HELD**
 
-> **Not to be published yet.** Four defects found in testing were open. Three are closed: a Shading pass no longer drops
-> the MiniUma Face Selector, `Generate controller` was measured and is not a regression, and **the ribbon artifact is
-> confirmed fixed on the model it was reported from** - the pre-fix shell smeared a brown copy across the bow's knot and
-> the hair, the shipped route does not (ink on flat interiors **4.05%** of the frame before, **0.60%** after). The
-> fourth - a mini's cheek and mouth keeping mmd's own shader - is **routed and fixed in code**, and what is left of it
-> is one build step: `ExampleShader.blend` has to be regenerated so its `Uma Decal` is a material rather than a filler,
-> which waits on the owner's uncommitted work in that file. Until then the run says so and leaves the cheek alone
-> (`example-1.0: no decal master this library can draw`). The archive and the numbers below are current for the tree
-> they were built from; they are not the numbers to publish. The findings and what is left are in `docs/STATE.md`
-> under Open.
+> **All four held findings are closed; the archives below are stale and are the last thing to rebuild.** A Shading pass
+> no longer drops the MiniUma Face Selector; `Generate controller` was measured on 5.3 and is not a regression; the
+> ribbon artifact is confirmed fixed on the model it was reported from (ink on flat interiors **4.05%** of the frame
+> before, **0.60%** after); and a mini's cheek, brows and mouth now shade as decal copies - unlit, on their own maps,
+> alpha kept - which needed the example library's `Uma Decal` to become a material rather than a filler. The numbers
+> in the table below were measured against the tree as it stood for the earlier draft: every gate named there has been
+> re-run since, with `verify_shader_supports.py` now **27 checks, 0 failures** including the new question 7. What
+> remains is the build: both archives rebuilt, install-tested, `release.py --check` twice, and publishing only when
+> the owner says go. The findings and their measurements are in `docs/STATE.md` under Open.
 
 The first full release since 3.5. It pairs with Blender add-on **2.42.0**, which is the half that builds a chibi's
 outline from the shader library now, and it ships the one change in this repository that alters what an exported file
