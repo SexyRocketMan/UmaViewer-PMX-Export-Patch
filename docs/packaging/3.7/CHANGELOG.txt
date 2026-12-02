@@ -69,8 +69,8 @@ Everything else in the round
 ----------------------------
 * Morphs panel: "Only keyframed" lists the morphs a keyframe or driver animates.
 * Face rigs: the face's normal transfer sits below the armature, where it has to be for a posed head's
-  shading to follow its geometry. Its end-to-end measurement is currently outside its own tolerance
-  (see TESTING.txt, item 5) - the order is fixed, the number is not where it used to be.
+  shading to follow its geometry - and the outline shell no longer carries the step that was bending
+  those normals. Measured: 26.5 degrees of lag at a half turn before, 1.2 after (TESTING.txt, item 6).
 * "Fix mini" finds the eyes by their place in the face atlas rather than by vertex index, so a
   re-ordered export is no longer edited wrongly.
 * "Generate controller" finishes on a chibi: the chain snapping, the rigify retry and the DEF-

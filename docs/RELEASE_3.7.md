@@ -6,8 +6,8 @@ outline from the shader library now, and it ships the one change in this reposit
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,030,189 B, 48.7 MB) |
-| sha256 | `8904AF9D6AF9B3B07EC9C4F6A250CA29412F0D9036FBB1E138211B05FB7E8EDD` |
+| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,030,198 B, 48.7 MB) |
+| sha256 | `B328E202DB8E52B40A1F8E810286CC637BE98662E267EE0F802185FC14FFC388` |
 | reports as | `AgemaViewer 3.7` — the log (`[AgemaViewer] command line mode: … AgemaViewer 3.7`), the CLI's `--about`, `Config.json`, every saved pose, and the model comment of every exported PMX |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.42.0.zip` (7,245,337 B, sha256 `198C34621B19C63A1EB1ABDCDB4E64E81E46F090BD20490CF7A5FBC3CA88510C`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
