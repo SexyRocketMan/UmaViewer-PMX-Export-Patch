@@ -1,8 +1,8 @@
 AgemaViewer 3.7 - release, 2 December 2026
 ==========================================
 
-This is a release. It pairs with the Blender add-on 2.42.0: a chibi now wears the same outline
-group as a full-size model, which is what that add-on's "Outlines" button builds.
+This is a release. It pairs with the Blender add-on 2.42.0: that add-on is the half that draws a
+chibi's outline, and this one writes the exported file the outline is built from.
 
 The build calls itself "3.7" - in Settings, in the log, in the model comment of every exported
 PMX and in every pose file it saves. Please quote that number in a report.
@@ -33,11 +33,19 @@ visible difference - measured at 0.17% of a rendered frame, and 0 pixels once th
 methods are equalised. The measurement and its instruments are in docs/BODY_MESH_DUPLICATION.md.
 
 
-A chibi's outline is the library's
-----------------------------------
-"Outlines" on a mini used to build a Solidify shell per part, from a different mechanism to the
-one a full-size model gets. It now builds the shader library's own Uma Outline v2 for both
-classes, with only the mini's sealed face still on Solidify. This needs add-on 2.42.0 or newer.
+A chibi's outline is its own
+------------------------------
+"Outlines" on a mini builds a Solidify shell per part with a weld in front of it, and seals the face
+separately; a full-size model gets the shader library's Uma Outline v2. The two mechanisms were
+briefly unified, and the unified one is withdrawn: on a chibi the group draws its shell with no
+material at all, so the outline came out white. If you tried a build that did that, this one is the
+fix. It needs add-on 2.42.0 or newer.
+
+Shading stops at the model you shaded
+-------------------------------------
+The face-normal step used to act on every mesh in the file. Shading a full-size model in a file that
+also held a chibi split the chibi's face, and "Fix mini" then refused it. Now only the model you
+shaded is touched.
 
 The shell is drawn with its own material now (a shell with nothing to cut used to come out white),
 and its instances are realized before the group's output, which is what stops Blender 5.3 crashing

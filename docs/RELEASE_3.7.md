@@ -27,10 +27,17 @@ of writing them again.
 * **Shader values belong to the character.** The scene's sun no longer carries the two shaders' 37 settings, and no
   driver points at it; the eye panel draws the selected character's rows and nothing when nothing is selected; the two
   copy buttons are how values move between characters. Gate: `verify_shader_scope.py`, 32 checks.
-* **A chibi's outline is the library's** — one shell for both classes (`Uma Outline v2`), with only a mini's sealed
-  face still on `Solidify`. The shell is drawn with its own material, so a part with nothing to cut no longer comes out
-  white, and its instances are realized before the group output, which is what stops Blender 5.3 crashing when Edit
-  Mode is entered with a UV editor open.
+* **A chibi's outline is the chibi's own again** — `Solidify` per part with a `Weld` in front of it and the face
+  sealed, the route 2.41.0 shipped; `Uma Outline v2` stays with full-size models. The unified route an earlier draft
+  of this release claimed was withdrawn after it was measured: on every mini part the group takes its "nothing to cut"
+  branch, and that branch evaluated the shell onto a slot holding no material, so the outline drew **white** while the
+  material sat in the slot list. The shelved route is one constant (`MINI_OUTLINE_USE_LIBRARY_GROUP`), and
+  `verify_outline_routing.py` now asks which material the shell's *faces* wear instead of whether one is in the list.
+  The shell is still drawn with its own material, and the group's instances are still realized before its output -
+  which is what stops Blender 5.3 crashing when Edit Mode is entered with a UV editor open.
+* **`Shading` no longer edits the other models in the file.** The face-normals step resolved its targets from the whole
+  scene, so shading a full-size model split a chibi's face and left `Fix mini` refusing a model nobody had touched. The
+  step is scoped to the character now, and `Tools/verify_face_step_scope.py` puts both models in one file to measure it.
 * **The face's normal transfer sits below the armature**, which is the order the 2.35.38 fix established; its
   end-to-end turn measurement is **currently outside its own tolerance** — see the red in [Gates](#gates) and Open in
   [`STATE.md`](STATE.md). The order is right and the old defect (97 deg of lag at a half turn) is gone, but a posed

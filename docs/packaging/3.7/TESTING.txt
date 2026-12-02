@@ -38,14 +38,23 @@ On the command line that is -NoDropDuplicates through Tools/headless_export.ps1,
 
 3. A chibi's outline
 --------------------
-On a mini: "Fix mini", then "Outlines". The parts get the shader library's group - the modifier is
-called "Uma Outline v2" - and only the sealed face keeps a Solidify. Then open Blender's UV editor
-and enter Edit Mode on a shelled part. That used to crash Blender 5.3 outright. A file that was
-shelled by an older build needs "Outlines" pressed again; the fix lands on the new shell.
+On a mini: "Fix mini", then "Outlines". The parts get a "Mini Outline" Solidify with a "Mini Outline
+Weld" in front of it and the face a sealed copy - and the outline should be a dark line, not a white
+shell over the model. If a previous build drew the whole chibi white, that is the bug this replaces.
 
-A full-size character must be unaffected: "Outlines" still builds Uma Outline v2 per part.
+Then open Blender's UV editor and enter Edit Mode on a shelled part. That used to crash Blender 5.3
+outright. A file that was shelled by an older build needs "Outlines" pressed again.
 
-4. Shading, and where the values live
+A full-size character must be unaffected: "Outlines" still builds Uma Outline v2 per part, and its
+outline is dark.
+
+4. Two models in one file
+-------------------------
+Import a full-size model and a chibi, shade the FULL-SIZE one, then run "Fix mini" on the chibi. It
+should finish. It used to split the chibi's face instead and refuse with "Not a mini umamusume
+model", leaving the chibi in pieces.
+
+5. Shading, and where the values live
 -------------------------------------
 Shade a character. Select her and open the shader panel: every row draws on HER. Select nothing:
 there should be a hint rather than a block of sliders. Select the sun: there should be no shader
@@ -54,7 +63,7 @@ values on it at all.
 Two characters on two shaders, then "copy to all": the other character on the SAME shader takes
 her values, and the one on the other shader is untouched - including when she is selected.
 
-5. The face, posed
+6. The face, posed
 ------------------
 Turn a character 180 degrees on her root bone. The face's shading should turn with her, and at that
 angle the old build inverted it. This one is worth an opinion rather than a pass/fail: the gate that
@@ -62,7 +71,7 @@ measures it currently reads 26.5 degrees of lag at a half turn against a 5-degre
 build that introduced the fix read 0.6. If the face looks wrong when you turn her, say so with the
 angle and the character - that is the measurement we need.
 
-6. Smaller things worth a minute each
+7. Smaller things worth a minute each
 -------------------------------------
 * Morphs panel: tick "Only keyframed" - only the morphs a keyframe or driver moves are listed.
 * "Fix mini" twice on the same mini: the second press refuses and says why, and the other mini in
