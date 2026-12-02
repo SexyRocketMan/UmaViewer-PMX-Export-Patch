@@ -61,13 +61,20 @@ version the tree reports. There is no `--force`: a published release is somethin
 
 ## `gh` and the token
 
-`gh` is installed with `scoop install gh` (user scope, no elevation) and authenticated **once**:
+`gh` is installed with `scoop install gh` (user scope, no elevation, no UAC prompt) and authenticated **once**:
 
     gh auth login                      # interactive, in a terminal - the usual way
     gh auth login --with-token < file  # or a token with `repo` scope, e.g. via --token-file
 
-The token lives in `gh`'s own store, never in this repository and never in a script. `/tools/release.py` prints no
-token and writes none.
+The token lives in `gh`'s own store, never in this repository and never in a script. `Tools/release.py` prints no
+token and writes none. With `gh auth login` the token is kept in the **Windows keyring**: `%APPDATA%\GitHub CLI\hosts.yml`
+exists but carries no plaintext token, which is worth checking rather than assuming if this ever moves to a machine
+without a keyring.
+
+**Scoop puts its shims on the *user* PATH, which a process started before the install does not see.** A shell that
+reports `gh: not recognized` while `~/scoop/shims/gh.exe` exists is that, not a broken install - prepend
+`$env:USERPROFILE\scoop\shims` for that session. `Tools/release.py` does not depend on PATH: it looks `gh` up and then
+falls back to the scoop shim path itself.
 
 ## Where the record is
 

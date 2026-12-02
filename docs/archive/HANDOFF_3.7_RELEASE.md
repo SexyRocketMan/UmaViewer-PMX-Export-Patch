@@ -88,6 +88,23 @@ mmd_tools promoting the second copy to `BLENDED`, which has to be confirmed rath
 5. `Tools/release.py --check` and `--repo addon --check` until green.
 6. **Publish only on the owner's word**: `--publish --confirm v3.7` / `--confirm v2.42.0`.
 
+## Tooling stood up this session (read this before the first release)
+
+- **`gh` 2.106.0**, `scoop install gh` - user scope, no elevation, no UAC prompt. On the *user* PATH, so a process
+  started before the install does not see it; prepend `$env:USERPROFILE\scoop\shims` in that shell.
+- **Authenticated as `SexyRocketMan`** with scopes `repo`, `workflow`, `read:org`, `gist`; the token is in the Windows
+  **keyring**, not in `hosts.yml`. Nothing about it is in either repository - checked: no token pattern in tracked
+  content, and no commit in either history ever added one.
+- **`Tools/release.py`** is the one instrument for both repositories (`--repo addon` for the other tree). The version is
+  *read* - `bundleVersion` for the viewer, the extension manifest for the add-on - never passed on the command line, so
+  a release cannot be built from a tree that reports the wrong number. `--check` never touches the network;
+  `--publish` refuses without `--confirm <tag>` matching that version. `docs/RELEASING.md` is the procedure.
+- **Credentials in the tree are refused now**: both `.gitignore`s carry `*token*.txt` and `.gh-token`, added with the
+  release tool because `--token-file` reads a token from disk and the mistake it closes is one written beside it. A
+  token file is handed to `gh auth login --with-token` on **stdin**, so it never appears in a process list.
+- **Tag convention**: `v<version>` (`v3.7`, `v2.42.0`), created by `gh release create --target <commit>`, then
+  `git fetch --tags` brings it into the clone. A `-dev` version is published as a prerelease automatically.
+
 ## Still open from before
 
 - `Tools/verify_eye_controls.py` is **dead** and was before this work: it reads `eye.node_tree.nodes["Value"]` where the
