@@ -23,10 +23,12 @@ Two rules the file has to obey, both learned by breaking them:
   first is wired here; the rest exist so the recipes' node names are the usual ones and a user can see where a second
   map would go.
 
-The manifest states only what this shader does differently from `uma-shader.interface.json`. `supports` is `["big"]` -
-a shader for minis would say so, and absent means big, which is what keeps a manifest that forgets the field from
-enabling minis. `"settings": null` means it inherits none of the interface's rows: they address nodes a diffuse-only
-shader has not got.
+The manifest states only what this shader does differently from `uma-shader.interface.json`. `supports` is
+`["big", "mini"]`: the one map this group reads is the diffuse, which is the map **both** classes carry - a mini's
+export is `_diff` and nothing else, while the shipped shaders are built around `_base`/`_shad_c`/`_ctrl`/`_emi`, which
+no mini has. That is the whole reason a diffuse-only shader can be dual and they cannot, and it is the lesson the example
+exists to pass on. (Absent means `["big"]`, so a manifest that forgets the field still cannot enable minis.)
+`"settings": null` means it inherits none of the interface's rows: they address nodes a diffuse-only shader has not got.
 
 Run with `--write` to save both. Idempotent: it rewrites the group, the material, the carrier and the manifest.
 """
@@ -132,7 +134,7 @@ MANIFEST = {
     "extends": "uma-shader.interface",
     "id": SHADER_ID,
     "name": "Example (diffuse only)",
-    "supports": ["big"],
+    "supports": ["big", "mini"],
     "blend": LIBRARY,
     "key_prefix": "example_",
     "group_hints": [GROUP],

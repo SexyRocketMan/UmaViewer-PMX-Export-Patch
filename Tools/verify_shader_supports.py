@@ -19,7 +19,13 @@ therefore about the *decision*, and each can say no:
 4. the direction **reverses** for a manifest declaring `["mini"]`: that one is refused on a full-size model. Without
    this, a poll that refused every mini would pass questions 2 and 3 while reading nothing from the manifest;
 5. the same decision is reachable from the run itself, not only from the button (`unsupported_class`), because a poll
-   is a UI state that a keymap or a script steps around.
+   is a UI state that a keymap or a script steps around;
+6. a shader that claims **both** classes really shades the smaller one: the diffuse-only example declares
+   `["big", "mini"]` and is then run on a mini, where it must finish, leave its material on the slots, and bind the
+   mini's `_diff` image. A claim is not evidence - this is the only question that asks for some.
+
+The two toon manifests stay pinned as full-size only: they are built around `_base`/`_shad_c`/`_ctrl`/`_emi`, and a mini
+export is `_diff` and nothing else. `MINI_CAPABLE` names the one manifest allowed to say otherwise.
 
 The `["mini"]` fixture is written into the add-on's `shaders/` folder for the length of the run and removed afterwards;
 the gate asserts it is gone.
@@ -67,6 +73,13 @@ def check(label, ok, detail=""):
 #: than imported: a default changed in the add-on has to fail this gate, not quietly redefine what is checked.
 CLASSES = ("big", "mini")
 DEFAULT_SUPPORTED = ("big",)
+
+#: The one shipped manifest allowed to claim a mini. A shader can serve both classes only if every map it reads is a
+#: map both exports carry: this group reads the **diffuse** alone, which is all a mini's export has, where the two
+#: shipped shaders are built around `_base`/`_shad_c`/`_ctrl`/`_emi` and none of those exists in a mini export. So a
+#: mini claim by either of those two is still the failure this pins, and the example claiming one is the shape of a
+#: dual-support shader rather than a hole in the check.
+MINI_CAPABLE = "example-1.0"
 
 #: What a refusal has to name: the shader that refused, and where a mini's line and face come from instead.
 REFUSAL_WORDS = ("Outlines", "Fix mini")
@@ -140,6 +153,25 @@ def judge_run_side(refused, expected_refused):
     if bool(refused) != bool(expected_refused):
         return False, "the run's class check said %r where the poll said %r" % (bool(refused), bool(expected_refused))
     return True, "the run agrees with the poll (%s)" % ("refused" if refused else "allowed")
+
+
+def judge_dual(status, copies, images):
+    """Question 5: a manifest claiming both classes shades the smaller one for real.
+
+    `status` is what the run returned, `copies` the materials wearing the shader's name afterwards, `images` the image
+    names its texture nodes hold. A run that reports FINISHED while binding no image has shaded nothing - which is what
+    the example did before `source_image_nodes` was named, and the reason a claim about a class is not evidence of one.
+    """
+    problems = []
+    if "FINISHED" not in str(status):
+        problems.append("the run returned %s" % (status,))
+    if not copies:
+        problems.append("no material wears the shader afterwards")
+    if not images:
+        problems.append("no texture node in those copies holds an image: it bound nothing")
+    detail = "; ".join(problems) or "%d material(s), image(s) bound: %s" % (
+        len(copies), ", ".join(sorted(set(images))[:3]))
+    return (not problems), detail
 
 
 def judge_cleanup(exists):
@@ -282,9 +314,11 @@ def main():
                 check("%s %s a %s model" % (manifest_id, "allows" if expected else "refuses", label), ok, detail)
                 ok, detail = judge_run_side(refused, not expected)
                 check("%s and the run's own check agree" % manifest_id, ok, detail)
-                if label == "mini":
-                    # Any shipped manifest allowing a mini is the failure, so this is an OR and not the last one's
-                    # answer: with two manifests, one wrong would otherwise be overwritten by the other.
+                if label == "mini" and manifest_id != MINI_CAPABLE:
+                    # Any *other* shipped manifest allowing a mini is the failure, so this is an OR and not the last
+                    # one's answer: with two manifests, one wrong would otherwise be overwritten by the other. The
+                    # diffuse-only example is exempt because it is the one that can serve both classes - the check
+                    # below asks whether it really does.
                     shipped_on_mini = bool(shipped_on_mini or allowed)
             allowed, message, refused = ask(shading, manifests, planted_id)
             planted_allowed = allowed
@@ -304,6 +338,37 @@ def main():
         manifests.available(refresh=True)
     ok, detail = judge_cleanup(os.path.exists(planted_path))
     check("the planted fixture is removed afterwards", ok, detail)
+
+    # 6: the dual claim is not just permitted, it *works*. The example says it can shade a mini, and what that means is
+    # measurable: the run finishes, the slots come out wearing its copies, and the diffuse map a mini does carry is
+    # bound - a shader that binds nothing shades nothing, which is the failure the whole gate exists for.
+    #
+    # The copies are found by the tag the run writes on them (`uma_shader_source`), not by their name: a copy is named
+    # after the *model's* material with a role suffix (`mtl_mbdy1062_00 [bdy]`), so a name search for the shader finds
+    # nothing while the run went perfectly - which is what this check reported before it was corrected.
+    load(minis[0])
+    bpy.context.scene.uma_scene.shader = MINI_CAPABLE
+    status = ""
+    try:
+        status = bpy.ops.uma.apply_shader()
+    except RuntimeError as error:
+        status = "raised: %s" % str(error)[:160]
+    copies, bound = [], []
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH':
+            continue
+        for slot in obj.material_slots:
+            material = slot.material
+            if material is None or material.get("uma_shader_source") != MINI_CAPABLE:
+                continue
+            copies.append(material.name)
+            if not material.use_nodes or material.node_tree is None:
+                continue
+            for node in material.node_tree.nodes:
+                if node.type == 'TEX_IMAGE' and node.image is not None:
+                    bound.append(node.image.name)
+    ok, detail = judge_dual(status, copies, bound)
+    check("the diffuse-only example really shades a mini", ok, detail)
 
     say("")
     say("=" * 100)
@@ -387,6 +452,15 @@ def selftest():
     check("a removed fixture passes", ok)
     ok, _ = judge_cleanup(True)
     check("a fixture left behind fails", not ok)
+
+    ok, _ = judge_dual({"FINISHED"}, ["Example Shader [bdy]"], ["tex_mbdy1062_00_diff"])
+    check("a dual shader that finished and bound its map passes", ok)
+    ok, detail = judge_dual({"FINISHED"}, ["Example Shader [bdy]"], [])
+    check("a run that finished without binding any image fails", not ok, detail)
+    ok, _ = judge_dual({"FINISHED"}, [], [])
+    check("a run that left no material of its own fails", not ok)
+    ok, _ = judge_dual({"CANCELLED"}, ["Example Shader"], ["tex_mbdy1062_00_diff"])
+    check("a run that was refused fails", not ok)
 
     say("")
     say("=" * 100)

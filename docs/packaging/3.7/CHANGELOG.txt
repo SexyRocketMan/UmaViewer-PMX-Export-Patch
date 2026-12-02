@@ -47,9 +47,12 @@ The face-normal step used to act on every mesh in the file. Shading a full-size 
 also held a chibi split the chibi's face, and "Fix mini" then refused it. Now only the model you
 shaded is touched.
 
-The shell is drawn with its own material now (a shell with nothing to cut used to come out white),
-and its instances are realized before the group's output, which is what stops Blender 5.3 crashing
-when Edit Mode is entered with a UV editor open.
+The shell is drawn with its own material now (a shell with nothing to cut used to come out white).
+
+Frame rate: the outline shell is no longer "realized" into real geometry. A previous build inserted that
+step to stop Blender 5.3 crashing when Edit Mode is entered with the UV editor open, and it cost frame
+rate on every redraw for everyone. It is off; if you are on 5.3 and need it, the crash is written up in
+the add-on's docs and `Tools\fix_outline_realize_instances.py` in the viewer repository repairs a file.
 
 
 Shader values belong to the character

@@ -23,7 +23,7 @@ Six questions, each able to say no:
 3. `Fix mini` and `Outlines` build **the same shell**: after `Fix mini`, a press of `Outlines` leaves exactly one shell
    per part and one sealed face copy, not a second of either;
 4. a **full-size model** still gets the library's geometry group, no `Mini Outline`, its shell faces on a real
-   material, and its instances realized before the group output;
+   material, and its instances left alone - realizing them costs more than the Edit Mode crash it prevents;
 5. the sealed face copy's stack stays `Armature -> Mini Outline -> Mini Outline Shell Only` after `Outlines` rebuilt it.
 
 Exit 1 on any failure. `--selftest` proves each judgement can go red, on synthetic numbers, without Blender.
@@ -203,6 +203,40 @@ def chibi_shells(parts):
     return found
 
 
+def realize_state(parts):
+    """`{object name: "realized" or "not realized"}` for every part carrying the library's modifier."""
+    found = {}
+    for obj in parts:
+        for modifier in obj.modifiers:
+            group = getattr(modifier, "node_group", None)
+            if group is None or modifier.name != BIG_MODIFIER:
+                continue
+            output = next((node for node in group.nodes if node.bl_idname == 'NodeGroupOutput'), None)
+            source = output.inputs[0].links[0].from_node if output is not None and output.inputs[0].is_linked else None
+            found[obj.name] = ("realized" if source is not None
+                               and source.bl_idname == 'GeometryNodeRealizeInstances' else "not realized")
+    return found
+
+
+def judge_not_realized(states):
+    """Question 4b: a freshly built shell is left as an instance - the trade this build ships.
+
+    `Realize Instances` in front of the group output is what stops Blender 5.3 crashing when Edit Mode is entered with
+    a UV editor open, and it makes the shell real geometry on every redraw: it costs more than the crash it prevents
+    for anyone not on 5.3. `Umashader.REALIZE_OUTLINE_INSTANCES` is off, so a shell this build made must not carry the
+    node - a file repaired with `Tools/fix_outline_realize_instances.py` does, and that is the user's choice, not this
+    gate's model.
+    """
+    problems = []
+    realized = sorted(name for name, state in states.items() if state == "realized")
+    if realized:
+        problems.append("realized on %s, and the switch is off" % realized)
+    if not states:
+        problems.append("no shelled part to ask")
+    detail = "; ".join(problems) or "%d part(s) left as an instance" % len(states)
+    return (not problems), detail
+
+
 def shell_material_rows(parts, modifier_name):
     """Per part carrying `modifier_name`: which material each of its *faces* wears in the evaluated result.
 
@@ -329,7 +363,7 @@ def verify_mini(path):
 
 
 def verify_big(path):
-    """Question 4: the full-size route is untouched - the library's group, its material and its realize node."""
+    """Question 4: the full-size route is untouched - the library's group, its material and its instances."""
     say("")
     say("== %s (full-size)" % os.path.basename(path))
     import_model(path)
@@ -343,21 +377,8 @@ def verify_big(path):
     ok, detail = judge_shell_material(shell_material_rows(after, BIG_MODIFIER))
     check("every face of the full-size shell wears an outline material", ok, detail)
 
-    # Blender 5.3 derives the Edit Mode cage from the evaluated geometry set, and a set carrying instances with no mesh
-    # component leaves the cage null - which the UV editor dereferences (see the outline crash document). Realizing
-    # before the group output is what hands the cage a mesh, and it has to be on the object's *copy* of the group.
-    unrealized = []
-    for obj in after:
-        for modifier in obj.modifiers:
-            group = getattr(modifier, "node_group", None)
-            if group is None or modifier.name != BIG_MODIFIER:
-                continue
-            output = next((node for node in group.nodes if node.bl_idname == 'NodeGroupOutput'), None)
-            source = output.inputs[0].links[0].from_node if output is not None and output.inputs[0].is_linked else None
-            if source is None or source.bl_idname != 'GeometryNodeRealizeInstances':
-                unrealized.append(obj.name)
-    check("every shelled part realizes its instances before the group output", not unrealized,
-          ", ".join(unrealized) or "all of them")
+    ok, detail = judge_not_realized(realize_state(after))
+    check("the shell is left as an instance, since realizing costs more than the crash it prevents", ok, detail)
 
 
 def main():
@@ -461,6 +482,13 @@ def selftest():
     check("a full-size model with no shell fails", not ok)
     ok, _ = judge_route_big(["a_bdy:Uma Outlines"], {"a_bdy": 1})
     check("the chibi shell on a full-size model fails", not ok)
+
+    ok, _ = judge_not_realized({"a_bdy": "not realized"})
+    check("a shell left as an instance passes", ok)
+    ok, detail = judge_not_realized({"a_bdy": "realized"})
+    check("a realized shell fails, because the switch that makes it is off", not ok, detail)
+    ok, _ = judge_not_realized({})
+    check("no shelled part to ask fails rather than passing vacuously", not ok)
 
     say("")
     say("=" * 100)

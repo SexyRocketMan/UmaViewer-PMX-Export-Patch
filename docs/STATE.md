@@ -4,7 +4,7 @@ The current state of the two repositories, the shipped builds, and what is open.
 document that carries the detail.
 
 Last updated with the 3.7 / add-on 2.42.0 release, which carries everything below. Both working trees hold what landed
-after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on its own shell again, the realized shell —
+after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on its own shell again, the scoped face step —
 and **both artifacts in `BuildDev/` are now built from them and install-tested**.
 
 ## The two repositories
@@ -21,8 +21,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`2A549835…96550FE`), gates, install test. 51,029,999 B. **This is the build that writes an exported surface once** |
-| `uma_addon-2.42.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.42.0.md` in the add-on repository — `198C3462…88510C`, 7,245,337 B. A chibi wears its own `Solidify` shell again and `Fix mini` survives a shaded neighbour; `Uma Outline v2` is the full-size shell, with its instances realized (the 5.3 Edit Mode crash). Staged from commit `969f0bc`, so the owner's uncommitted `.blend` work is **not** in it |
+| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`FCFF468D…AC437E2`), gates, install test. 51,030,181 B. **This is the build that writes an exported surface once** |
+| `uma_addon-2.42.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.42.0.md` in the add-on repository — `16107FE0…045C657`, 7,245,553 B. A chibi wears its own `Solidify` shell again and `Fix mini` survives a shaded neighbour; `Uma Outline v2` is the full-size shell, with its instances realized (the 5.3 Edit Mode crash). Staged from commit `40abc35`, so the owner's uncommitted `.blend` work is **not** in it |
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — the previous build, `D352B9CA…C974`. Superseded by 3.7 |
 | `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` — `9D719EB2…FA75`, the chibi set and the rebuilt outline group |
 
@@ -56,13 +56,24 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | telling a mini from a full-size model | works; three signals that must all fire (no `Spine` bone, a `mchr` material, a `face0` material), **3 of 3 on 10 minis and 0 of 3 on 3 full-size models**, surviving `separate_by_materials`. The Model info panel carries it as a `Type` row (`chibi` / `big uma`) beside the model's name | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_detection.py` (69 checks) |
 | `Outlines` routing on that class | works; a mini gets its own `Solidify` shell per part (4 parts + the sealed face, width 0.00447-0.00474) with a `Weld` in front of each, **no geometry-node modifier anywhere**, and a full-size model keeps `Uma Outline v2`. An unfixed mini is refused with a message naming `Fix mini`, and a second press refreshes rather than stacks. **The unified route is shelved**: on every mini part the library group's "nothing to cut" branch evaluated the shell onto a slot holding no material and the outline drew white (the measurement is in `REGRESSIONS.md`) - so `MINI_OUTLINE_USE_LIBRARY_GROUP = False` in `operators/AddonOperators.py`. **`Fix mini` builds none of it** | add-on `docs/MINI_UMA.md`, gate `Tools/verify_outline_routing.py` (44 checks over 5 minis + 1 full-size, green; red on the unified route) |
 | several minis in one file | works; each run is scoped to the model it was pressed on - the selection before the first operator, and the model's own material slots for the face selector - so a second mini keeps exactly one selector per face material and is not edited by the first one's run | add-on `docs/MINI_UMA.md`, gate `Tools/verify_mini_uma.py`'s two-model section |
-| a mini's outline and shading buttons | `Outlines` builds the chibi shell; `Shading` refuses a mini with a reason | add-on `docs/MINI_UMA.md`, gate `Tools/verify_shader_supports.py` (19 checks) |
+| a mini's outline and shading buttons | `Outlines` builds the chibi shell; `Shading` refuses a mini with a reason for the two shipped shaders, and the diffuse-only example shades one (it is the pattern for a mini shader) | add-on `docs/MINI_UMA.md`, gate `Tools/verify_shader_supports.py` (19 checks) |
 | the Morphs panel's rows | works; a family tab drops the family prefix (`Eye_2_L` reads `2_L`) while the `All` tab keeps it, a search box filters by either spelling, and **Only keyframed** lists the morphs a keyframe or a driver animates. Measured: 81-103 us per redraw for the filter against the 142 us the grouping already cost, and 0.6 us idle / 242 us fully keyed for the switched-on read | add-on `docs/MORPH_NAMES.md`, `Tools/probe_morph_panel_cost.py`, gate `Tools/verify_physics_panel.py` |
 | "Generate controller" on a chibi | works; three fixes in the existing operator (chain snapping, a rigify retry that drops a refused connection, a nearest-`DEF-` fallback) - and a no-op on a full-size rig. **10 minis: 723 bones and 31 copy-transforms each; one full-size model: 777 bones, 54 of 437, all three fixes silent** | add-on `UPSTREAM_FORK_2.40.md`, gate `Tools/verify_controller.py` |
 | the chibi set around it | works; the eyes are split per side and the face selector is appended into each face material and drawn by panels off its own sockets. **The outline is not part of it**: `Outlines` builds that, on every class | add-on `docs/MINI_UMA.md`, `docs/RELEASE_2.41.0.md`, gates `Tools/verify_mini_uma.py` |
-| Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed**; one `Realize Instances` in the group, or one line in Blender | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
+| Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed** - one `Realize Instances` in the group, or one line in Blender. The add-on shipped that node for one build and it is **off again** (`REALIZE_OUTLINE_INSTANCES = False`): realizing the shell every redraw costs more than the crash it prevents, and the crash needs 5.3 with a UV editor open | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
 ## Open
+
+* **`Generate controller` is slow, and it is not the batcher.** Reported as a possible regression of the rigify
+  speed fix; measured, the fix is alive - `RigifyCopyBatch.Batcher().install()` returns `True` with reason
+  `'installed'` against rigify 0.6.10, and the run reports `204 bone copy(ies) batched, 402 mode switch(es) avoided`,
+  worth **1.67x on a first character (14.04 -> 8.26 s) and 2.12x on a second (45.09 -> 21.31 s)**. What remains is the
+  same per-bone mode switching in two places the batcher does not patch: rigify's `super_face.make_constraints` (172
+  calls, 2.20 s) and MMR's `Controller.py` (155 calls, 3.50 s) - 83% of an 8.3 s run is still inside
+  `bpy.ops.object.mode_set`. The cost per switch rises with the file (12.2 ms alone, 34.5 ms once a rig exists), which
+  is why a *second character* is the case that feels endless; a second model merely present costs +9%. The numbers, the
+  scenarios and the instrument are in the add-on's `docs/PERFORMANCE.md` and `Tools/bench_controller.py`. Extending
+  the batcher to those two sites is the next change, and it wants the fingerprint gate the first one had.
 
 * **`verify_face_normal_frame.py` is red, and was before the 3.7 build.** The order it guards is right on every run —
   the normal transfer sits at index 1, below the armature, above the outline shell, on a fresh `Shading` run and on a
@@ -131,12 +142,16 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   was built as `3.6-dev.4` and reports `3.6-dev.3` (its `bundleVersion` was never bumped), so it was renamed rather
   than deleted - it is the build whose exports the mini-uma work compared.
 
-* **A mini has no shading path at all, on purpose.** `Shading` now refuses one: a mini's texture set is `_diff` only
-  (34 files), while the shader asks for `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist - so the run
-  produced nonsense rather than failing, and `supports` (absent meaning `["big"]`) plus a `poll_message_set` refusal
-  stops it. **A mini needs a shader of its own** and one does not exist: it cannot be rescued by a recipe or part rule,
-  because the maps the shader is built around are absent from the export. `Outlines` and `Fix mini` are the two buttons
-  a mini has.
+* **A mini now has exactly one shading path, and it is the worked example.** A mini's texture set is `_diff` only (34
+  files) while `Uma Shader` and Spork are built around `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist in a
+  mini export - so shading one used to produce nonsense rather than failing, and `supports` (absent meaning `["big"]`)
+  plus a `poll_message_set` refusal stopped it. **The example shader claims `["big", "mini"]`**: it reads the diffuse
+  map alone, which is the one map both classes carry, so it shades a chibi correctly and doubles as the pattern for a
+  mini shader of anyone's own. The two shipped shaders still refuse a mini, which the gate pins
+  (`Tools/verify_shader_supports.py` asks the declaration, then *runs* the example on a mini and requires its `_diff`
+  maps to be bound - 18 slots, `tex_mbdy1062_00_diff.png` among them). Two gaps remain: a mini has no *toon* shader,
+  since the maps that look is built from are absent from its export; and under the example its **cheek decal renders
+  as a white patch** - observed, mechanism unmeasured, recorded in the add-on's `docs/MINI_UMA.md`.
 
 ## Earlier handoffs
 

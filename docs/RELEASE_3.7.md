@@ -6,8 +6,8 @@ outline from the shader library now, and it ships the one change in this reposit
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,029,999 B, 48.7 MB) |
-| sha256 | `2A549835D48E5D27960610DC251EED30EEE090FC4517938FAC7D117A296550FE` |
+| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,030,181 B, 48.7 MB) |
+| sha256 | `FCFF468DD6B469B0103F3E68C5530B76C6A3A897B765BC18531B3DC15AC437E2` |
 | reports as | `AgemaViewer 3.7` — the log (`[AgemaViewer] command line mode: … AgemaViewer 3.7`), the CLI's `--about`, `Config.json`, every saved pose, and the model comment of every exported PMX |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.42.0.zip` (7,245,337 B, sha256 `198C34621B19C63A1EB1ABDCDB4E64E81E46F090BD20490CF7A5FBC3CA88510C`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
@@ -33,8 +33,10 @@ of writing them again.
   branch, and that branch evaluated the shell onto a slot holding no material, so the outline drew **white** while the
   material sat in the slot list. The shelved route is one constant (`MINI_OUTLINE_USE_LIBRARY_GROUP`), and
   `verify_outline_routing.py` now asks which material the shell's *faces* wear instead of whether one is in the list.
-  The shell is still drawn with its own material, and the group's instances are still realized before its output -
-  which is what stops Blender 5.3 crashing when Edit Mode is entered with a UV editor open.
+  The shell is still drawn with its own material. Its instances are **no longer realized**: that node stops Blender
+  5.3 crashing when Edit Mode is entered with a UV editor open, and it makes the shell real geometry on every
+  redraw, which costs more than the crash it prevents. Tools/fix_outline_realize_instances.py repairs a file that
+  needs the guard.
 * **`Shading` no longer edits the other models in the file.** The face-normals step resolved its targets from the whole
   scene, so shading a full-size model split a chibi's face and left `Fix mini` refusing a model nobody had touched. The
   step is scoped to the character now, and `Tools/verify_face_step_scope.py` puts both models in one file to measure it.

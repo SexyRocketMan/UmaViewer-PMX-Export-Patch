@@ -42,11 +42,12 @@ On a mini: "Fix mini", then "Outlines". The parts get a "Mini Outline" Solidify 
 Weld" in front of it and the face a sealed copy - and the outline should be a dark line, not a white
 shell over the model. If a previous build drew the whole chibi white, that is the bug this replaces.
 
-Then open Blender's UV editor and enter Edit Mode on a shelled part. That used to crash Blender 5.3
-outright. A file that was shelled by an older build needs "Outlines" pressed again.
+Then open Blender's UV editor and enter Edit Mode on a FULL-SIZE character's shelled part. In Blender
+5.3 that still crashes: the node that used to prevent it cost frame rate for everyone and is off, so
+treat it as a known cost rather than a regression. A chibi is on a different mechanism and is fine.
 
-A full-size character must be unaffected: "Outlines" still builds Uma Outline v2 per part, and its
-outline is dark.
+A full-size character's outline should otherwise be unchanged: "Outlines" builds Uma Outline v2 per
+part, the line is dark, and the viewport is faster than the build that realized the shell.
 
 4. Two models in one file
 -------------------------
