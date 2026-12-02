@@ -1,0 +1,75 @@
+AgemaViewer 3.7 - release, 2 December 2026
+==========================================
+
+This is a release. It pairs with the Blender add-on 2.42.0: a chibi now wears the same outline
+group as a full-size model, which is what that add-on's "Outlines" button builds.
+
+The build calls itself "3.7" - in Settings, in the log, in the model comment of every exported
+PMX and in every pose file it saves. Please quote that number in a report.
+
+
+The body is no longer written twice
+-----------------------------------
+Every PMX this viewer has ever exported carried the body's triangles twice. Unity's mesh holds
+two submeshes for one material, the exporter wrote one material per submesh, and both got the
+same material record - so 38.7% of a model's index data was a second copy of a surface that was
+already in the file. The vertices were stored once; what doubled was the index buffer, the
+triangle count and the draw work.
+
+3.7 writes that surface once. On Special Week costume 00: 27 materials become 26, 82,074 indices
+become 50,283, the file is 65 KB smaller, and the vertex, bone and morph counts are unchanged.
+Curren Chan costume 26 loses all three of its duplicate pairs - the body and both of its
+alpha-blended sheets - for 37.8% of its index data.
+
+The export log names every submesh it left out. If you need the old file - for a comparison, or
+because a tool of yours depended on the extra material - the switch is
+Tools > Uma PMX Export > Drop duplicate submeshes in the editor, --no-drop-duplicate-submeshes on
+the command line, or -NoDropDuplicates through Tools/headless_export.ps1. Turning it off
+reproduces the previous build's file byte for byte.
+
+What it looks like in Blender: nothing, once the importer is accounted for. Blender's mmd_tools
+gives the second copy a different render method from the first, and that is the whole of the
+visible difference - measured at 0.17% of a rendered frame, and 0 pixels once the two render
+methods are equalised. The measurement and its instruments are in docs/BODY_MESH_DUPLICATION.md.
+
+
+A chibi's outline is the library's
+----------------------------------
+"Outlines" on a mini used to build a Solidify shell per part, from a different mechanism to the
+one a full-size model gets. It now builds the shader library's own Uma Outline v2 for both
+classes, with only the mini's sealed face still on Solidify. This needs add-on 2.42.0 or newer.
+
+The shell is drawn with its own material now (a shell with nothing to cut used to come out white),
+and its instances are realized before the group's output, which is what stops Blender 5.3 crashing
+when Edit Mode is entered with a UV editor open.
+
+
+Shader values belong to the character
+------------------------------------
+A shaded character's settings are her own. They used to be readable and writable on the scene's
+sun as well, through 37 properties that nothing read - a row that moved and changed nothing. The
+sun now carries none of them, and no driver points at it. The eye panel shows the selected
+character's rows only; with nothing selected it shows a hint instead of a block of global sliders.
+The two copy buttons are the way values move between characters.
+
+
+Everything else in the round
+----------------------------
+* Morphs panel: "Only keyframed" lists the morphs a keyframe or driver animates.
+* Face rigs: the face's normal transfer sits below the armature, where it has to be for a posed head's
+  shading to follow its geometry. Its end-to-end measurement is currently outside its own tolerance
+  (see TESTING.txt, item 5) - the order is fixed, the number is not where it used to be.
+* "Fix mini" finds the eyes by their place in the face atlas rather than by vertex index, so a
+  re-ordered export is no longer edited wrongly.
+* "Generate controller" finishes on a chibi: the chain snapping, the rigify retry and the DEF-
+  fallback all reported themselves on 10 minis, and it stays a no-op on a full-size rig.
+* The recorders: "Record PNG sequence" asks for a folder and remembers it, and neither recorder
+  dies when the UI is hidden mid-take.
+
+
+Where to read more
+------------------
+docs/STATE.md          what works, and what is still open
+docs/BODY_MESH_DUPLICATION.md   the duplicate surface, its measurement and its instruments
+docs/CLI.md            every command line flag
+TESTING.txt            what to look at first

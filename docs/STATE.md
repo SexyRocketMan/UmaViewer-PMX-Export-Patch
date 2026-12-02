@@ -3,16 +3,16 @@
 The current state of the two repositories, the shipped builds, and what is open. One page; each entry points at the
 document that carries the detail.
 
-Last updated with the 3.6-dev.4 build, which carries everything below. Both working trees hold what landed
-after 3.6-dev.3 - pose mode, the recorders, the race bib, `Fix mini` and the Blender 5.3 crash instruments -
-and **both artifacts in `BuildDev/` are now built from them**.
+Last updated with the 3.7 / add-on 2.42.0 release, which carries everything below. Both working trees hold what landed
+after 3.6-dev.4 — the shader scope rework, the eye panel, the unified chibi outline, the realized shell — and **both
+artifacts in `BuildDev/` are now built from them and install-tested**.
 
 ## The two repositories
 
 | repository | branch | state |
 |---|---|---|
-| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.6-dev.4**, built and install-tested |
-| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.40.2**, built and install-tested |
+| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.7**, built and install-tested (`docs/RELEASE_3.7.md`) |
+| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.42.0** in both manifests, built and install-tested (`docs/RELEASE_2.42.0.md`) |
 
 The add-on is symlinked into Blender (`extensions/user_default/uma_addon` -> the repository), so Blender runs the
 working tree. Several `Tools/verify_*` in this repository test that repository rather than this one.
@@ -21,13 +21,17 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — command, sha256 (`D352B9CA…C974`), gates, install test. **Older than the add-on it pairs with**: built before the chibi set landed, so a mini still has to be fixed by hand |
-| `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` in the add-on repository — `9D719EB2…FA75`, install-tested from the archive on a model the port was not developed against. Carries the chibi set, `Uma Outline v2`, Spork on it, and the arranged trees. **2.41.0 rather than 2.40.x** because the author's fork shipped its own 2.40.1/2.40.2 with different code |
+| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`8E963D2E…1F2D06`), gates, install test. 51,029,647 B. **This is the build that writes an exported surface once** |
+| `uma_addon-2.42.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.42.0.md` in the add-on repository — `BA09E1E2…C2F9DD`, 7,245,070 B. A chibi wears `Uma Outline v2`, and the shell's instances are realized (the 5.3 Edit Mode crash). Staged from commit `a5159a5`, so the owner's uncommitted `.blend` work is **not** in it |
+| `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — the previous build, `D352B9CA…C974`. Superseded by 3.7 |
+| `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` — `9D719EB2…FA75`, the chibi set and the rebuilt outline group |
+
 
 ## What works, and where it is written down
 
 | area | state | document |
 |---|---|---|
+| **a surface the mesh carries twice** | **trimmed since 3.7**; 1001/00 27 -> 26 materials and 82,074 -> 50,283 indices, 1038/26 33 -> 30 and 91,845 -> 57,159, vertices/bones/morphs unchanged, and `-NoDropDuplicates` reproduces the old file byte for byte. The Blender picture changes by 0.17% / 0.08% of a frame, all of it the importer's `BLENDED` promotion of the second copy, and 0 pixels once that is equalised | `docs/BODY_MESH_DUPLICATION.md`, gate `Tools/verify_body_duplication.py` |
 | outline shell cut per material, no shell over a blended part | works; 24,203 faces cut on 1038/26 | add-on `docs/OUTLINES.md` |
 | the shell and its material out of one append | works; 47 -> 46 materials | add-on `docs/OUTLINES.md` |
 | the shell on the face piece as well as the body | works; 2,224 faces, the jaw line | add-on `docs/OUTLINES.md` |
@@ -60,6 +64,15 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 ## Open
 
+* **`verify_face_normal_frame.py` is red, and was before the 3.7 build.** The order it guards is right on every run —
+  the normal transfer sits at index 1, below the armature, above the outline shell, on a fresh `Shading` run and on a
+  re-run that migrates an old stack — and forcing the transfer back to the top still measures **55.19 deg at 90 and
+  142.05 at 180**, so the defect the gate was written for is gone. What no longer holds is the tolerance: the turn
+  measures **5.55 deg at 90 and 26.55 at 180** against a 5-degree bar, where the row in `REGRESSIONS.md` records 0.17 /
+  0.56. It fails the same way on `1001_nostream.pmx` and on a 3.7 export (6.38 / 34.15), so it is not the exporter and
+  not this build's subject; the likeliest cause is drift in `mmd_tools`' bone handling between the run that produced
+  those numbers and today's Blender 5.2. Either the bar is now too tight for the current pairing or the fix has lost
+  its margin — that is a measurement to take, not a code change to guess.
 * **The face reads lighter in Blender than in the viewer** on the `Alpha*` parts (the lace veil). The game's `Alpha*`
   shader family against `Uma Shader`; the outline no longer fills it.
 * **Rice Shower (1030) exports a thin outline**: her file carries no `UV4`, so the shell falls back to the mesh's own
