@@ -15,7 +15,10 @@ into a welded copy whose `Mask` draws its line at the silhouette instead of insi
 Six questions, each able to say no:
 
 1. a **mini whose parts are separate** gets the chibi's own shell on every part that should carry one, none on the
-   flat cards laid over the face, its face sealed with `Mini Outline`, and **no geometry-node modifier anywhere**;
+   flat cards laid over the face, its face sealed with `Mini Outline`, and **no shader library's group anywhere** - the
+   chibi's own direction group is a geometry-nodes modifier too, and it is told from the library's by the group's name;
+1c. **each shell has what its route needs** - a `Solidify` shell its weld, with no weld merging a thin sheet's two
+   sides, and a direction shell both of its attributes;
 1b. **every face of a shell wears a material**, and an outline material is among them - asked of the evaluated faces
    rather than of the slot list, which is the difference between a drawn outline and a white one;
 2. a **mini that has not been fixed** is refused - its parts are one object, so a shell would be drawn inside its own
@@ -86,23 +89,38 @@ MINI_WELD_TINY = 2e-5
 MINI_WELD_DISTANCE = 5e-4
 
 
-def judge_weld_partition(rows):
-    """Question 1c: no weld group merges a sheet's two sides.
+#: The two attributes the direction shell reads, which a `NODES` shell needs and a `Solidify` one does not.
+MINI_DIRECTION_ATTRIBUTE = "mini_outline_dir"
+MINI_WIDTH_ATTRIBUTE = "mini_outline_width"
 
-    `rows` is `[(object name, opposed pair count, merged count, groups present)]`, where `merged` counts the opposed
-    pairs that sit within *their own group's* threshold - the merges that actually happen. One is the ribbon defect:
-    the join collapses the sheet's two sides into one surface and the shell bridges across the ribbon.
+
+def judge_weld_partition(rows):
+    """Question 1c: each shell has what its own route needs, and no weld merges a sheet's two sides.
+
+    `rows` is `[(object name, route, opposed pairs, merged pairs, groups present, attributes present)]`.
+
+    A `Solidify` shell offsets every vertex along its own normal, so it needs the weld - and the weld must not merge two
+    opposed vertices that still have a gap between them, because that collapses a thin sheet into one surface and the
+    shell bridges across the ribbon. A `NODES` shell pushes along a **solved direction** instead, where a cancelled sum
+    falls back to "outward from my cluster": it needs no weld, and what it needs is both attributes written.
     """
     problems = []
-    for name, paired, merged, groups in rows:
+    for name, route, paired, merged, groups, attributes in rows:
         if merged:
             problems.append("%s: %d of %d opposed pair(s) merged into one weld" % (name, merged, paired))
-        if not groups:
-            problems.append("%s: no chibi weld at all, so the shell forks at every split vertex" % name)
+        if route == "solidify" and not groups:
+            problems.append("%s: a Solidify shell with no chibi weld, so it forks at every split vertex" % name)
+        if route == "nodes":
+            missing = [attribute for attribute in (MINI_DIRECTION_ATTRIBUTE, MINI_WIDTH_ATTRIBUTE)
+                       if attribute not in attributes]
+            if missing:
+                problems.append("%s: a direction shell without %s, so it offsets by nothing"
+                                % (name, " and ".join(missing)))
     if not rows:
         problems.append("no shelled part to ask")
-    detail = "; ".join(problems) or "%d part(s), %d opposed pair(s), none merged into its own opposite" % (
-        len(rows), sum(paired for _name, paired, _merged, _groups in rows))
+    detail = "; ".join(problems) or "%d part(s) (%s), %d opposed pair(s), none merged into its own opposite" % (
+        len(rows), ", ".join(sorted({route for _name, route, _p, _m, _g, _a in rows})),
+        sum(paired for _name, _route, paired, _m, _g, _a in rows))
     return (not problems), detail
 
 
@@ -267,6 +285,11 @@ def judge_not_realized(states):
     return (not problems), detail
 
 
+def mesh_attribute(obj, name):
+    """The mesh attribute `name`, or None - `obj.data.attributes.get` is enough, wrapped so the call site reads."""
+    return obj.data.attributes.get(name)
+
+
 def weld_rows(parts):
     """Per shelled part: for its **thin** islands, how many opposed vertex pairs the welds still merge.
 
@@ -278,8 +301,14 @@ def weld_rows(parts):
     """
     rows = []
     for obj in parts:
-        if not any(modifier.name == MINI_SHELL for modifier in obj.modifiers):
+        shell = next((modifier for modifier in obj.modifiers if modifier.name == MINI_SHELL), None)
+        if shell is None:
             continue
+        route = { 'NODES': "nodes", 'SOLIDIFY': "solidify" }.get(shell.type, shell.type.lower())
+        attributes = set()
+        for attribute in (MINI_DIRECTION_ATTRIBUTE, MINI_WIDTH_ATTRIBUTE):
+            if mesh_attribute(obj, attribute) is not None:
+                attributes.add(attribute)
         groups, thresholds = {}, {}
         for name, distance in MINI_WELD_GROUPS:
             group = obj.vertex_groups.get(name)
@@ -343,7 +372,7 @@ def weld_rows(parts):
                 continue
             if gap <= thresholds.get(mine, 0.0) and find(first) in thin:
                 merged += 1
-        rows.append((obj.name, paired, merged, sorted(groups.values())))
+        rows.append((obj.name, route, paired, merged, sorted(groups.values()), sorted(attributes)))
     return rows
 
 
@@ -374,9 +403,19 @@ def shell_material_rows(parts, modifier_name):
 
 
 def library_modifiers(parts):
-    """Every modifier whose type is a geometry node tree - the full-size mechanism, by its nature rather than its name."""
-    return ["%s:%s" % (obj.name, modifier.name)
-            for obj in parts for modifier in obj.modifiers if modifier.type == 'NODES']
+    """Every modifier drawn from a **shader library** - the full-size mechanism, told from the chibi's own by the group.
+
+    A geometry-nodes modifier is no longer library-only: a chibi's shell is a `NODES` modifier too, named `Mini Outline`
+    and pointing at `Mini Outline Shell Dir`. The library's groups are the ones named after its own shells, so the test
+    is the group's name and not the modifier's type.
+    """
+    found = []
+    for obj in parts:
+        for modifier in obj.modifiers:
+            group = getattr(modifier, "node_group", None)
+            if modifier.type == 'NODES' and group is not None and group.name.startswith("Uma Outline"):
+                found.append("%s:%s" % (obj.name, modifier.name))
+    return found
 
 
 def sealed_stack():
@@ -562,12 +601,16 @@ def selftest():
     ok, _ = judge_route_mini(["a_bdy"], [], [], ["Mini Outline", "Armature", "Mini Outline Shell Only"])
     check("a sealed copy whose stack is in another order fails", not ok)
 
-    ok, _ = judge_weld_partition([("a_bdy", 40, 0, ["Mini Outline Weld", "Mini Outline Weld B"])])
-    check("a weld that keeps the two sides apart passes", ok)
-    ok, detail = judge_weld_partition([("a_bdy", 40, 3, ["Mini Outline Weld"])])
+    ok, _ = judge_weld_partition([("a_bdy", "solidify", 40, 0, ["Mini Outline Weld", "Mini Outline Weld B"], [])])
+    check("a solidify shell whose weld keeps the two sides apart passes", ok)
+    ok, detail = judge_weld_partition([("a_bdy", "solidify", 40, 3, ["Mini Outline Weld"], [])])
     check("a sheet merged into one surface fails - the ribbon defect", not ok, detail)
-    ok, _ = judge_weld_partition([("a_bdy", 0, 0, [])])
-    check("a shelled part with no weld at all fails", not ok)
+    ok, _ = judge_weld_partition([("a_bdy", "solidify", 0, 0, [], [])])
+    check("a solidify shell with no weld at all fails", not ok)
+    ok, _ = judge_weld_partition([("a_bdy", "nodes", 40, 0, [], ["mini_outline_dir", "mini_outline_width"])])
+    check("a direction shell with both attributes and no weld passes", ok)
+    ok, detail = judge_weld_partition([("a_bdy", "nodes", 0, 0, [], ["mini_outline_dir"])])
+    check("a direction shell missing its width attribute fails", not ok, detail)
     ok, _ = judge_weld_partition([])
     check("no shelled part to ask fails rather than passing vacuously", not ok)
 
