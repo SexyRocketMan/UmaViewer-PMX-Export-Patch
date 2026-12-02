@@ -259,6 +259,25 @@ def verify_mini(path):
     check("the operator reported rather than refusing", "FINISHED" in status,
           "returned %s%s" % (sorted(status), (": " + message[:120]) if message else ""))
 
+    # The shell must be drawn with its own material. The group's `Set Material` does not resolve one in the evaluated
+    # result, so a part that never had the shell material appended evaluates to `None` and the outline draws white -
+    # which is what every chibi did once the unified route started skipping the cutout's material wiring, and nothing
+    # above reports it: the modifier is there, the parts are right, and only the picture is wrong.
+    bare = []
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for obj in after:
+        if not any(modifier.name == BIG_MODIFIER for modifier in obj.modifiers):
+            continue
+        evaluated = obj.evaluated_get(depsgraph)
+        shell = evaluated.to_mesh()
+        try:
+            names = [material.name for material in shell.materials if material is not None]
+        finally:
+            evaluated.to_mesh_clear()
+        if not any("Outline" in name for name in names):
+            bare.append("%s: %s" % (obj.name, names))
+    check("every shelled part's evaluated shell carries an outline material", not bare, "; ".join(bare) or "all of them")
+
     # 5: the sealed copy's stack, which the routing must have left in the order the mask depends on.
     stack = sealed_stack()
     check("the sealed face copy's stack is Armature -> Mini Outline -> Shell Only",
