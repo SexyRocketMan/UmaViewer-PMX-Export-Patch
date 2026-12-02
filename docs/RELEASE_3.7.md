@@ -1,4 +1,10 @@
-# AgemaViewer 3.7 — a release
+# AgemaViewer 3.7 — a release, **HELD**
+
+> **Not to be published yet.** Four defects found in testing are open, and three of them are visible: a mini's cheek and
+> mouth keep mmd's own shader through a Shading pass, a Shading pass drops the MiniUma Face Selector that
+> Fix mini appended, and a chibi's outline can bridge across a ribbon. The archive and the numbers below are
+> current for the tree they were built from; they are not the numbers to publish. The findings and what is left are in
+> `docs/STATE.md` under Open.
 
 The first full release since 3.5. It pairs with Blender add-on **2.42.0**, which is the half that builds a chibi's
 outline from the shader library now, and it ships the one change in this repository that alters what an exported file

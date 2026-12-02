@@ -38,6 +38,7 @@ OPERATORS = "uma_addon.addons.uma_addon.operators"
 
 try:
     import bpy
+    from mathutils import kdtree as mathutils_kdtree
     IN_BLENDER = True
 except ImportError:
     IN_BLENDER = False
@@ -74,6 +75,35 @@ BIG_MODIFIER = "Uma Outlines"
 #: Parts that must carry a shell of their own, and the flat cards that must not: the eyes, brows and blush are laid
 #: over the face, so a shell behind them draws a line inside it.
 MINI_SKIPPED = ("_eye", "_mayu", "_cheek")
+
+#: The weld groups the chibi shell uses and the threshold each merges at. A vertex and its opposite sharing a group is
+#: only a defect when they are close enough for *that* group to merge them: `A`/`B` carry the two sides of a thin sheet
+#: at the full distance, and `C` is the small threshold the unsplittable pieces get, so a pair 3e-4 apart in `C` is
+#: never welded at all. A thick island's opposed pair sharing a group is the original purpose of the weld, not a fault.
+MINI_WELD_GROUPS = (("Mini Outline Weld", 5e-4), ("Mini Outline Weld B", 5e-4), ("Mini Outline Weld C", 2e-5))
+#: The threshold below which two vertices are the same point rather than two sides of a sheet.
+MINI_WELD_TINY = 2e-5
+MINI_WELD_DISTANCE = 5e-4
+
+
+def judge_weld_partition(rows):
+    """Question 1c: no weld group merges a sheet's two sides.
+
+    `rows` is `[(object name, opposed pair count, merged count, groups present)]`, where `merged` counts the opposed
+    pairs that sit within *their own group's* threshold - the merges that actually happen. One is the ribbon defect:
+    the join collapses the sheet's two sides into one surface and the shell bridges across the ribbon.
+    """
+    problems = []
+    for name, paired, merged, groups in rows:
+        if merged:
+            problems.append("%s: %d of %d opposed pair(s) merged into one weld" % (name, merged, paired))
+        if not groups:
+            problems.append("%s: no chibi weld at all, so the shell forks at every split vertex" % name)
+    if not rows:
+        problems.append("no shelled part to ask")
+    detail = "; ".join(problems) or "%d part(s), %d opposed pair(s), none merged into its own opposite" % (
+        len(rows), sum(paired for _name, paired, _merged, _groups in rows))
+    return (not problems), detail
 
 
 def judge_route_mini(chibi_shelled, skipped_shelled, library_modifiers, sealed_stack):
@@ -237,6 +267,86 @@ def judge_not_realized(states):
     return (not problems), detail
 
 
+def weld_rows(parts):
+    """Per shelled part: for its **thin** islands, how many opposed vertex pairs the welds still merge.
+
+    An island is thin when half or more of its vertices have an opposed twin within the weld distance - a sheet with two
+    sides rather than a solid. A *thick* island's opposed pairs (a hair tip, the two prongs of one point) are what the
+    weld is for and are not counted. So the number here is precisely "the sheet's two sides were welded into one
+    surface", which is the ribbon defect; and the groups and thresholds are read off the object, so a weld wired to the
+    wrong group fails even if the classes were computed perfectly.
+    """
+    rows = []
+    for obj in parts:
+        if not any(modifier.name == MINI_SHELL for modifier in obj.modifiers):
+            continue
+        groups, thresholds = {}, {}
+        for name, distance in MINI_WELD_GROUPS:
+            group = obj.vertex_groups.get(name)
+            if group is not None:
+                groups[group.index] = name
+                thresholds[name] = distance
+        mesh = obj.data
+        vertices = mesh.vertices
+        tree = mathutils_kdtree.KDTree(len(vertices))
+        for vertex in vertices:
+            tree.insert(vertex.co, vertex.index)
+        tree.balance()
+
+        parent = list(range(len(vertices)))
+
+        def find(index):
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        for edge in mesh.edges:
+            a, b = find(edge.vertices[0]), find(edge.vertices[1])
+            if a != b:
+                parent[a] = b
+
+        def group_of(index):
+            for element in vertices[index].groups:
+                if element.group in groups:
+                    return groups[element.group]
+            return None
+
+        total, hits, pairs = {}, {}, []
+        for vertex in vertices:
+            root = find(vertex.index)
+            total[root] = total.get(root, 0) + 1
+            opposed = False
+            for _, other, _ in tree.find_range(vertex.co, MINI_WELD_DISTANCE):
+                if other == vertex.index:
+                    continue
+                if vertices[other].normal.dot(vertex.normal) >= 0.0:
+                    continue
+                opposed = True
+                if other > vertex.index:
+                    pairs.append((vertex.index, other))
+            if opposed:
+                hits[root] = hits.get(root, 0) + 1
+        thin = {root for root in total if hits.get(root, 0) / total[root] >= 0.5}
+
+        paired = merged = 0
+        for first, second in pairs:
+            paired += 1
+            gap = (vertices[first].co - vertices[second].co).length
+            mine = group_of(first)
+            if mine is None or mine != group_of(second):
+                continue
+            # Two vertices at the *same* point with opposed normals are exact duplicates, and merging those is what the
+            # `C` weld is for. What must not merge is a pair with a real gap left between it - that is the sheet's
+            # thickness, and closing it collapses the two sides into one surface.
+            if gap <= MINI_WELD_TINY:
+                continue
+            if gap <= thresholds.get(mine, 0.0) and find(first) in thin:
+                merged += 1
+        rows.append((obj.name, paired, merged, sorted(groups.values())))
+    return rows
+
+
 def shell_material_rows(parts, modifier_name):
     """Per part carrying `modifier_name`: which material each of its *faces* wears in the evaluated result.
 
@@ -330,6 +440,11 @@ def verify_mini(path):
     # faces on a slot holding no material, and a check of the slot list called that green while the outline drew white.
     ok, detail = judge_shell_material(shell_material_rows(after, MINI_SHELL))
     check("every face of the chibi's shell wears an outline material", ok, detail)
+
+    # 1c: the weld must not join a sheet's two sides. One weld over everything did, and the shell bridged across
+    # ribbons - the reported artifacts.
+    ok, detail = judge_weld_partition(weld_rows(parts_now()))
+    check("no weld group holds both sides of one sheet", ok, detail)
     # 5: the sealed copy's stack, which the routing must have left in the order the mask depends on.
     stack = sealed_stack()
     check("the sealed face copy's stack is Armature -> Mini Outline -> Shell Only",
@@ -446,6 +561,15 @@ def selftest():
     check("no sealed face copy fails", not ok)
     ok, _ = judge_route_mini(["a_bdy"], [], [], ["Mini Outline", "Armature", "Mini Outline Shell Only"])
     check("a sealed copy whose stack is in another order fails", not ok)
+
+    ok, _ = judge_weld_partition([("a_bdy", 40, 0, ["Mini Outline Weld", "Mini Outline Weld B"])])
+    check("a weld that keeps the two sides apart passes", ok)
+    ok, detail = judge_weld_partition([("a_bdy", 40, 3, ["Mini Outline Weld"])])
+    check("a sheet merged into one surface fails - the ribbon defect", not ok, detail)
+    ok, _ = judge_weld_partition([("a_bdy", 0, 0, [])])
+    check("a shelled part with no weld at all fails", not ok)
+    ok, _ = judge_weld_partition([])
+    check("no shelled part to ask fails rather than passing vacuously", not ok)
 
     # The check a slot list cannot make: the material is in the list and the faces are somewhere else.
     ok, _ = judge_shell_material([("a_bdy", {"mtl_bdy": 500, "Mini Outline Material": 500})])

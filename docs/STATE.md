@@ -64,16 +64,29 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 ## Open
 
-* **`Generate controller` is slow, and it is not the batcher.** Reported as a possible regression of the rigify
-  speed fix; measured, the fix is alive - `RigifyCopyBatch.Batcher().install()` returns `True` with reason
-  `'installed'` against rigify 0.6.10, and the run reports `204 bone copy(ies) batched, 402 mode switch(es) avoided`,
-  worth **1.67x on a first character (14.04 -> 8.26 s) and 2.12x on a second (45.09 -> 21.31 s)**. What remains is the
-  same per-bone mode switching in two places the batcher does not patch: rigify's `super_face.make_constraints` (172
-  calls, 2.20 s) and MMR's `Controller.py` (155 calls, 3.50 s) - 83% of an 8.3 s run is still inside
-  `bpy.ops.object.mode_set`. The cost per switch rises with the file (12.2 ms alone, 34.5 ms once a rig exists), which
-  is why a *second character* is the case that feels endless; a second model merely present costs +9%. The numbers, the
-  scenarios and the instrument are in the add-on's `docs/PERFORMANCE.md` and `Tools/bench_controller.py`. Extending
-  the batcher to those two sites is the next change, and it wants the fingerprint gate the first one had.
+* **The 3.7 / 2.42.0 release is HELD** on four findings from testing. What each one is now:
+
+  | finding | state |
+  |---|---|
+  | a chibi's outline draws artifacts across ribbons | **mechanism found and ported**: the shell's weld was one merge at `5e-4` over a whole part, which cannot tell a hair tip (the reason the weld exists) from a **thin sheet** whose two sides are a fraction of a millimetre apart with opposed normals - so it joined a ribbon's two sides and the shell bridged. The user's patched add-on sorts the vertices into three classes first and welds each separately; that is now in our tree (`mini_weld_classes`, welds A/B at `5e-4` and C at `2e-5`), with their stricter `thickness_clamp` of `0.35` instead of `1.0`. Gated by question 1c of `Tools/verify_outline_routing.py`: **12,287 opposed pairs over the five chibi fixtures, none merged**. **Not yet confirmed on the model the report came from** - that picture is the tester's to give |
+  | a mini's cheek and mouth keep mmd's own shader through a `Shading` pass | **diagnosed, not fixed**: those slots match no part rule, so the run tags them `[stock]` and leaves the material alone (a big uma's equivalents are *decals* from the exporter's tokens and get an unlit copy; a mini's export carries no such token). The fix is a part rule plus whatever those overlay sheets need, and it is not one line: see the next row |
+  | a `Shading` pass drops the `MiniUma Face Selector` | **diagnosed, not fixed**: `Fix mini` appends the 37-node classifier *inside* each face material, and a `Shading` pass replaces those materials with copies of the library master (`uma_shader.copy()`), so the group goes with the original. Measured: after a pass the `_eye`/`_face` copies carry only `Example Shader` and no selector, while the untouched `[stock]` mouth/`_mayu` materials keep theirs. A shaded copy's map nodes have **unlinked** `Vector` inputs (they use the default UV), so re-adding the selector needs a UV source wired into it - a Shading step for minis, which is also where the cheek/mouth row lands |
+  | `Generate controller` is slow | **answered**: not a regression, and the batcher is alive (below) |
+
+* **`Generate controller` is slow, and it is not the batcher — nor Blender 5.3, nor a regression.**
+  `RigifyCopyBatch.Batcher().install()` returns `True` with reason `'installed'` against rigify 0.6.10, and the run
+  reports `204 bone copy(ies) batched, 402 mode switch(es) avoided`, worth **1.67x on a first character (14.04 -> 8.26 s)
+  and 2.12x on a second (45.09 -> 21.31 s)**. Measured on **5.3** the same chibi takes **8.54 s** against 8.26-8.40 on
+  5.2, so the version is not it; and the same full-size model on 5.3 took **13.38 s on this tree, 13.81 s on 2.41.0 and
+  14.90 s on the tester's 2.40.3** - the current build is the fastest of the three, all three doing the same 732 switches
+  with the batcher installed. (2.41.0 and 2.40.3 cannot rig a *chibi* at all: `RIGIFY ERROR: Bone 'spine.004': Cannot
+  connect chain`, which is the chibi fix this line landed.) What the time is: the same per-bone mode switching in two
+  places the batcher does not patch - rigify's `super_face.make_constraints` (172 calls, 2.20 s) and MMR's
+  `Controller.py` (155 calls, 3.50 s) - 83% of an 8.3 s run inside `bpy.ops.object.mode_set`, and the cost per switch
+  rises with the file (12.2 ms alone, 34.5 ms once a rig exists), which is why a *second character* is the case that
+  feels endless. The numbers, the scenarios and the instrument are in the add-on's `docs/PERFORMANCE.md` and
+  `Tools/bench_controller.py`. Extending the batcher to those two sites is the next change, and it wants the fingerprint
+  gate the first one had.
 
 * ~~**`verify_face_normal_frame.py` is red**~~ — **answered, and it was ours.** The gate measured 5.55 deg of lag at a
   quarter turn and 26.55 at a half against its 5-degree bar, where the fix's record claims 0.17 / 0.56, and the first
