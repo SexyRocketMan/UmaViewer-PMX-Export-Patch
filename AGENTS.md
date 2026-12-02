@@ -110,4 +110,7 @@ The order that has worked, and each step is a thing that has caught a real defec
 3. Build the archive, then **install-test** it in an empty folder (`--about`, one export, one screenshot).
 4. Write `docs/RELEASE_<version>.md`: the command, the SHA256, the gate counts, and what a tester should
    look at — by name, not "check the visuals".
+5. Run `Tools/release.py --check` — and `--repo addon --check` — which reads that document back and compares the hash
+   it records against the archive on disk. Publishing is `--publish --confirm <tag>`, done only when a person says go.
+   The procedure, and the defects each check has caught, are in [`docs/RELEASING.md`](docs/RELEASING.md).
 
