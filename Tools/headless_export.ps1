@@ -107,6 +107,10 @@ param(
     [switch]$OutlineNormals,
     # the flag is on by default since 3.6-dev.3, so this is how a script asks for three spare UVs instead of four
     [switch]$NoOutlineNormals,
+    # write a surface once when Unity's mesh carries it twice - on by default since 3.7
+    [switch]$DropDuplicates,
+    # the pair to it, so an A/B export can ask for the duplicate back instead of inheriting the saved setting
+    [switch]$NoDropDuplicates,
     [int]$BibColour = -1,
     [int]$BibNumber = -1,
     [ValidateSet("on", "off", "config")][string]$Refine = "config",
@@ -280,6 +284,8 @@ if ($TextureVariants) { $arguments += "-umaTextureVariants" }
 if ($NoTextureVariants) { $arguments += "-umaNoTextureVariants" }
 if ($OutlineNormals) { $arguments += "-umaOutlineNormals" }
 if ($NoOutlineNormals) { $arguments += "-umaNoOutlineNormals" }
+if ($DropDuplicates) { $arguments += "-umaDropDuplicates" }
+if ($NoDropDuplicates) { $arguments += "-umaNoDropDuplicates" }
   if ($BibColour -ge 0) { $arguments += @("-umaBibColour", $BibColour) }
   if ($BibNumber -ge 0) { $arguments += @("-umaBibNumber", $BibNumber) }
 if ($Refine -ne "config") { $arguments += @("-umaRefine", ($Refine -eq "on")) }

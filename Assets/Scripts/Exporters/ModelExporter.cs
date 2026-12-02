@@ -1584,11 +1584,133 @@ public class ModelExporter
         return found;
     }
 
+    /// <summary>What one mesh contributes: the submeshes written, each one's index slice, and where it starts.</summary>
+    private sealed class SubmeshPlan
+    {
+        /// <summary>Submesh indices to write, in mesh order.</summary>
+        public readonly List<int> Kept = new List<int>();
+        /// <summary>Per entry of <see cref="Kept"/>: that submesh's own index array, as read from the mesh.</summary>
+        public readonly List<int[]> Slices = new List<int[]>();
+        /// <summary>Per entry of <see cref="Kept"/>: its offset in the index list the parts tile.</summary>
+        public readonly List<int> Start = new List<int>();
+        /// <summary>Left out because they repeat an earlier submesh - <see cref="Repeats"/> says which one.</summary>
+        public readonly List<int> Dropped = new List<int>();
+        public readonly List<int> Repeats = new List<int>();
+        /// <summary>The length of the index list these kept submeshes fill, i.e. what the parts must tile.</summary>
+        public int Indices;
+        /// <summary>How many indices the mesh's submeshes hold in total, dropped ones included.</summary>
+        public int AllIndices;
+    }
+
+    /// <summary>
+    /// Which submeshes a mesh contributes: one whose material and index slice both repeat an earlier submesh of the
+    /// same renderer is left out, and the kept ones are re-based onto the continuous index list a pmx part list implies.
+    /// </summary>
+    /// <remarks>
+    /// `PMXWriter` writes a part's index *count* and nothing else - parts tile the index list in order - so a dropped
+    /// submesh has to leave the triangles as well as the parts, and a kept one has to stay exactly its own length.
+    /// Both passes over the renderers call this on the same mesh, which is what keeps them agreeing; `ReadPartMaterials`
+    /// also cross-checks its total against the list `ReadVerticesAndTriangles` wrote.
+    /// </remarks>
+    private static SubmeshPlan PlanSubmeshes(Mesh mesh, IList<Material> materials)
+    {
+        var plan = new SubmeshPlan();
+        int submeshes = mesh.subMeshCount;
+        if (submeshes <= 0) return plan;
+
+        bool trim = Config.Instance == null || Config.Instance.PmxDropDuplicateSubmeshes;
+        var slices = new int[submeshes][];
+        int acrossSubmeshes = 0;
+        for (int i = 0; i < submeshes; i++)
+        {
+            slices[i] = mesh.GetIndices(i);
+            acrossSubmeshes += slices[i].Length;
+        }
+        // The trim rests on submeshes tiling the index buffer: that is what makes "leave a submesh out" the same as
+        // "leave its range out". Only a mesh that breaks it would lose real triangles, so say so rather than assume it.
+        plan.AllIndices = acrossSubmeshes;
+        int inBuffer = mesh.triangles.Length;
+        if (acrossSubmeshes != inBuffer)
+        {
+            Debug.LogWarning($"{Tag} mesh '{mesh.name}' has {submeshes} submesh(es) holding {acrossSubmeshes} indices "
+                             + $"but {inBuffer} in its index buffer: they do not tile it, so leaving a "
+                             + "repeated submesh out would move triangles between parts");
+        }
+
+        for (int i = 0; i < submeshes; i++)
+        {
+            int material = MaterialIndexFor(materials, i);
+            int repeats = -1;
+            if (trim)
+            {
+                for (int k = 0; k < plan.Kept.Count; k++)
+                {
+                    int earlier = plan.Kept[k];
+                    if (MaterialIndexFor(materials, earlier) != material) continue;
+                    if (plan.Slices[k].Length != slices[i].Length) continue;
+                    if (!SameIndices(plan.Slices[k], slices[i])) continue;
+                    repeats = earlier;
+                    break;
+                }
+            }
+            if (repeats >= 0)
+            {
+                plan.Dropped.Add(i);
+                plan.Repeats.Add(repeats);
+                continue;
+            }
+            plan.Kept.Add(i);
+            plan.Slices.Add(slices[i]);
+            plan.Start.Add(plan.Indices);
+            plan.Indices += slices[i].Length;
+        }
+        return plan;
+    }
+
+    /// <summary>
+    /// The material slot a submesh draws with - and so the material record it writes. A renderer carrying fewer
+    /// materials than submeshes lends its last one to the rest, which is what makes two of them write one record.
+    /// </summary>
+    private static int MaterialIndexFor(IList<Material> materials, int submesh)
+    {
+        if (materials == null || materials.Count == 0) return -1;
+        return submesh < materials.Count ? submesh : materials.Count - 1;
+    }
+
+    /// <summary>
+    /// Element-wise equality of two index slices: the same vertex indices in the same order. This is the whole of what
+    /// makes a second copy recognisable - a name or a bounding box repeating is not it - so the probe asks this one too.
+    /// </summary>
+    internal static bool SameIndices(int[] earlier, int[] later)
+    {
+        if (earlier.Length != later.Length) return false;
+        for (int i = 0; i < earlier.Length; i++)
+        {
+            if (earlier[i] != later[i]) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Appends a plan's kept index slices, rebased onto the vertex block its renderer just wrote.</summary>
+    private static void WriteSubmeshIndices(List<int> triangleList, SubmeshPlan plan, int vertexOffset)
+    {
+        for (int k = 0; k < plan.Kept.Count; k++)
+        {
+            int[] slice = plan.Slices[k];
+            for (int i = 0; i < slice.Length; i++)
+            {
+                triangleList.Add(slice[i] + vertexOffset);
+            }
+        }
+    }
+
     private static Part[] ReadPartMaterials(List<Renderer> renderers, RawMMDModel model,
                                             UmaContainerCharacter character, HashSet<Renderer> restInvisible)
     {
         List<Part> parts = new List<Part>();
         int baseShift = 0;
+        int droppedSubmeshes = 0;
+        int droppedIndices = 0;
 
         foreach (Renderer renderer in renderers)
         {
@@ -1622,13 +1744,14 @@ public class ModelExporter
                 }
             }
             var materials = new List<Material>(renderer.sharedMaterials);
-            for (int i = 0; i < mesh.subMeshCount; i++)
+            var plan = PlanSubmeshes(mesh, materials);
+            for (int k = 0; k < plan.Kept.Count; k++)
             {
+                int i = plan.Kept[k];
                 // a renderer can carry no material at all - a scene mesh whose slot was never filled - so index with a guard. The
                 // submesh still becomes a part, since it does have geometry, named after its object and carrying no texture.
-                var material = materials.Count == 0
-                    ? null
-                    : (i < materials.Count ? materials[i] : materials[materials.Count - 1]);
+                int materialIndex = MaterialIndexFor(materials, i);
+                var material = materialIndex < 0 ? null : materials[materialIndex];
                 var part = new Part();
                 var mat = new MMDMaterial();
                 part.Material = mat;
@@ -1731,11 +1854,37 @@ public class ModelExporter
                     // plain MMD materials but the advanced morphs still on: the tokens that explain them survive, the shader values do not
                     mat.MetaInfo = morphTokens + variantTokens;
                 }
-                part.BaseShift = baseShift + mesh.GetSubMesh(i).indexStart;
-                part.TriangleIndexNum = mesh.GetSubMesh(i).indexCount;
+                part.BaseShift = baseShift + plan.Start[k];
+                part.TriangleIndexNum = plan.Slices[k].Length;
                 parts.Add(part);
             }
-            baseShift += mesh.triangles.Length;
+            for (int d = 0; d < plan.Dropped.Count; d++)
+            {
+                int dropped = plan.Dropped[d];
+                int repeats = plan.Repeats[d];
+                Debug.Log($"{Tag} '{renderer.name}' submesh {dropped} repeats submesh {repeats} index for index over "
+                          + $"{mesh.GetSubMesh(dropped).indexCount} index/indices - the surface is written once");
+            }
+            droppedSubmeshes += plan.Dropped.Count;
+            droppedIndices += plan.AllIndices - plan.Indices;
+            baseShift += plan.Indices;
+        }
+        if (droppedSubmeshes > 0)
+        {
+            int written = 0;
+            foreach (Part part in parts) written += part.TriangleIndexNum;
+            int wouldHaveBeen = written + droppedIndices;
+            Debug.Log($"{Tag} {droppedSubmeshes} duplicate submesh(es) left out: {droppedIndices} of {wouldHaveBeen} "
+                      + $"index/indices ({100f * droppedIndices / Mathf.Max(1, wouldHaveBeen):F1}%) were a surface "
+                      + "the mesh carries twice. Turn off Config.PmxDropDuplicateSubmeshes to write them again");
+        }
+        // The parts tile the index list the other pass wrote: if these two disagree the file is corrupt, and nothing else
+        // in the pipeline would say so. Both passes plan the same meshes, so this is a check of that agreement, not of luck.
+        if (model.TriangleIndexes != null && model.TriangleIndexes.Length != baseShift)
+        {
+            Debug.LogError($"{Tag} the parts cover {baseShift} index/indices but {model.TriangleIndexes.Length} were "
+                           + "written - a submesh was planned in one pass and not the other, so every part after it "
+                           + "draws the wrong triangles");
         }
         return parts.ToArray();
     }
@@ -1877,10 +2026,7 @@ public class ModelExporter
 
 
                 if (ranges != null) ranges.Add((renderer, vertexOffset, vertices.Length));
-                foreach (var triangle in mesh.triangles)
-                {
-                    triangleList.Add(triangle + vertexOffset);
-                }
+                WriteSubmeshIndices(triangleList, PlanSubmeshes(mesh, renderer.sharedMaterials), vertexOffset);
                 vertexOffset += vertices.Length;
             }
             else if (renderer is SkinnedMeshRenderer smr)
@@ -2018,10 +2164,7 @@ public class ModelExporter
                 }
 
                 if (ranges != null) ranges.Add((renderer, vertexOffset, vertices.Length));
-                foreach (var triangle in mesh.triangles)
-                {
-                    triangleList.Add(triangle + vertexOffset);
-                }
+                WriteSubmeshIndices(triangleList, PlanSubmeshes(mesh, renderer.sharedMaterials), vertexOffset);
                 vertexOffset += vertices.Length;
             }
         }

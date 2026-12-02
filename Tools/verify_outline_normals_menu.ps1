@@ -106,6 +106,38 @@ function Test-ExporterSource {
     return $problems
 }
 
+# The second item in the same menu, for `Config.PmxDropDuplicateSubmeshes`: the same three things have to hold, or
+# the switch is a menu entry that writes a flag nothing reads.
+function Test-DropMenuSource {
+    param([string]$Text)
+    $problems = New-Object System.Collections.Generic.List[string]
+    $path = [regex]::Match($Text, 'const\s+string\s+DropPath\s*=\s*"(?<path>[^"]+)"')
+    if (-not $path.Success) { $problems.Add("no const string DropPath") }
+    elseif (-not $path.Groups['path'].Value.StartsWith("Tools/")) {
+        $problems.Add("DropPath is '$($path.Groups['path'].Value)', not under Tools/")
+    }
+    if ($Text -notmatch '\[MenuItem\(DropPath\)\]') { $problems.Add("no [MenuItem(DropPath)]") }
+    if ($Text -notmatch '\[MenuItem\(DropPath,\s*true\)\]') { $problems.Add("no validate function, so the state cannot be shown") }
+    if ($Text -notmatch 'Menu\.SetChecked\(DropPath,') { $problems.Add("the validate function never calls Menu.SetChecked") }
+    if ($Text -notmatch 'PmxDropDuplicateSubmeshes\s*=\s*on') { $problems.Add("the setter never assigns PmxDropDuplicateSubmeshes") }
+    if ($Text -notmatch 'UpdateConfig\(') { $problems.Add("the setter never persists the config") }
+    return $problems
+}
+
+# The trim itself: the exporter has to ask the config, and one predicate has to answer for both passes.
+function Test-DropExporterSource {
+    param([string]$Text)
+    $problems = New-Object System.Collections.Generic.List[string]
+    if ($Text -notmatch 'Config\.Instance\.PmxDropDuplicateSubmeshes') {
+        $problems.Add("nothing reads Config.PmxDropDuplicateSubmeshes at export time")
+    }
+    if ($Text -notmatch 'PlanSubmeshes\(') { $problems.Add("no PlanSubmeshes: the submeshes are not planned anywhere") }
+    # the declaration takes `Mesh mesh`; a call site passes a variable, so the capitalisation separates them
+    $calls = ([regex]::Matches($Text, 'PlanSubmeshes\(mesh,')).Count
+    if ($calls -lt 3) { $problems.Add("PlanSubmeshes is called $calls time(s); the part list and both triangle paths each need it") }
+    return $problems
+}
+
 Write-Host "Unity outline-normals switch" -ForegroundColor Cyan
 Write-Host "  menu   : $MenuSource"
 Write-Host "  export : $ExporterSource"
@@ -125,17 +157,33 @@ $problems = Test-ExporterSource -Text $exporterText
 Add-Check "the exporter still derives the fourth UV from the flag" ($problems.Count -eq 0) `
     ($(if ($problems.Count) { $problems -join "; " } else { "ExtraUvNumber = Config.PmxOutlineNormals ? 4 : 3, and the comment records outline_normals=" }))
 
+$problems = Test-DropMenuSource -Text $menuText
+Add-Check "the duplicate-trim menu item exists and is a working toggle" ($problems.Count -eq 0) `
+    ($(if ($problems.Count) { $problems -join "; " } else { "DropPath is '$([regex]::Match($menuText, 'const\s+string\s+DropPath\s*=\s*"(?<path>[^"]+)"').Groups['path'].Value)', with a validate that calls Menu.SetChecked and a setter that assigns the flag and persists the config" }))
+
+$problems = Test-DropExporterSource -Text $exporterText
+Add-Check "the exporter asks one predicate about the trim, in all three places" ($problems.Count -eq 0) `
+    ($(if ($problems.Count) { $problems -join "; " } else { ("PlanSubmeshes is called {0} times: the part list and both triangle paths, off Config.PmxDropDuplicateSubmeshes" -f ([regex]::Matches($exporterText, 'PlanSubmeshes\(mesh,')).Count) }))
+
 if ($SelfTest) {
-    # The two checks above must go red on the sources they were written to catch: the menu as it did not exist
-    # before (a bare comment), and an exporter that hard-codes three spare UVs.
+    # The checks above must go red on the sources they were written to catch: the menu as it did not exist
+    # before (a bare comment), an exporter that hard-codes three spare UVs, and a trim that is planned in one
+    # place only - the shape of the defect the trim is, since a part list and a triangle list that disagree
+    # write every part after the divergence onto the wrong triangles.
     Write-Host ""
     Write-Host "Self test: feeding the checks sources that must fail" -ForegroundColor Cyan
     $brokenMenu = "// nothing here yet`npublic static class UmaPmxExportMenu { }`n"
     $brokenExporter = $exporterText -replace 'ExtraUvNumber\s*=\s*\(Config\.Instance[^;]*PmxOutlineNormals[^;]*\)\s*\?\s*4\s*:\s*3', 'ExtraUvNumber = 3'
+    $noDropItem = $menuText -replace '\[MenuItem\(DropPath\)\]', ''
+    $onePass = $exporterText -replace 'WriteSubmeshIndices\(triangleList, PlanSubmeshes\(mesh, renderer\.sharedMaterials\), vertexOffset\);', 'triangleList.Add(0);'
     $redMenu = Test-MenuSource -Text $brokenMenu
     $redExporter = Test-ExporterSource -Text $brokenExporter
     Add-Check "the menu check fails without a menu item" ($redMenu.Count -gt 0) ("a class with no [MenuItem] gives " + ($redMenu -join "; "))
     Add-Check "the exporter check fails when the flag is ignored" ($redExporter.Count -gt 0) ("ExtraUvNumber = 3 gives " + ($redExporter -join "; "))
+    $redDropMenu = Test-DropMenuSource -Text $noDropItem
+    Add-Check "the trim's menu check fails without its [MenuItem]" ($redDropMenu.Count -gt 0) ("the item removed gives " + ($redDropMenu -join "; "))
+    $redDropExporter = Test-DropExporterSource -Text $onePass
+    Add-Check "the trim's exporter check fails when one pass stops planning" ($redDropExporter.Count -gt 0) ("a triangle path without PlanSubmeshes gives " + ($redDropExporter -join "; "))
     Write-Host ""
     $failed = @($checks | Where-Object { -not $_.Ok })
     Write-Host ("Self test: {0} of {1} checks pass" -f ($checks.Count - $failed.Count), $checks.Count) `
@@ -173,8 +221,9 @@ if ($SkipUnity) {
     }
 
     function Get-StoredFlag {
+        param([string]$Name = "PmxOutlineNormals")
         if (-not (Test-Path $ConfigJson)) { return $null }
-        $match = Select-String -Path $ConfigJson -Pattern '"PmxOutlineNormals":\s*(true|false)' | Select-Object -First 1
+        $match = Select-String -Path $ConfigJson -Pattern ('"{0}":\s*(true|false)' -f $Name) | Select-Object -First 1
         if (-not $match) { return $null }
         return $match.Matches[0].Groups[1].Value -eq 'true'
     }
@@ -189,6 +238,18 @@ if ($SkipUnity) {
         $stored = Get-StoredFlag
         Add-Check "turning it off puts it back" ($stored -eq $false) `
             ("Config.json PmxOutlineNormals = {0}; the editor said: {1}" -f $stored, $said)
+
+        # the trim defaults to on, so the direction that matters is that the menu can turn it *off* and have the
+        # exporter see it - a switch that writes a flag the trim never reads is the failure this whole file is about
+        $said = Invoke-Method -Method "UmaPmxExportMenu.SetDropDuplicatesOff"
+        $stored = Get-StoredFlag -Name "PmxDropDuplicateSubmeshes"
+        Add-Check "turning the duplicate trim off writes the flag the exporter reads" ($stored -eq $false) `
+            ("Config.json PmxDropDuplicateSubmeshes = {0}; the editor said: {1}" -f $stored, $said)
+
+        $said = Invoke-Method -Method "UmaPmxExportMenu.SetDropDuplicatesOn"
+        $stored = Get-StoredFlag -Name "PmxDropDuplicateSubmeshes"
+        Add-Check "and turning it back on writes it too" ($stored -eq $true) `
+            ("Config.json PmxDropDuplicateSubmeshes = {0}; the editor said: {1}" -f $stored, $said)
     }
     finally {
         # the gate must not leave the user's own config on a value it chose

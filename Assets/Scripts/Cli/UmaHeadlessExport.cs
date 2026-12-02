@@ -366,6 +366,13 @@ public static class UmaHeadlessExport
         new Flag { Long = "--no-outline-normals", Internal = "-umaNoOutlineNormals", Kind = FlagKind.Switch, Group = "export",
                    Help = "write only three spare UVs, for a tool that cannot read a fourth; the add-on's shell then "
                         + "falls back to its older view-ray mechanism" },
+        new Flag { Long = "--no-drop-duplicate-submeshes", Internal = "-umaNoDropDuplicates", Kind = FlagKind.Switch,
+                   Group = "export",
+                   Help = "write a surface twice when Unity's mesh carries it twice, as every build before 3.7 did" },
+        new Flag { Long = "--drop-duplicate-submeshes", Internal = "-umaDropDuplicates", Kind = FlagKind.Switch,
+                   Group = "export",
+                   Help = "write each repeated surface once (on by default); the pair lets a script pin the option "
+                        + "instead of inheriting the saved setting" },
 
         // sound and text
         new Flag { Long = "--transcript", Internal = "-umaTranscript", Kind = FlagKind.Value, Group = "sound",
@@ -968,6 +975,10 @@ public static class UmaHeadlessExport
         public bool OutlineNormals;
         // the negative, because the flag is on by default: a script has no other way to say "three spare UVs"
         public bool NoOutlineNormals;
+        /// <summary>Also write a surface once when a mesh carries it twice (Config.PmxDropDuplicateSubmeshes).</summary>
+        public bool DropDuplicates;
+        // the negative, so an A/B export can ask for the duplicate back whatever the saved setting says
+        public bool NoDropDuplicates;
 
         /// <summary>Race bib colour variant and number; -1 keeps the game's random pick. See <see cref="Config.RaceBibTip"/>.</summary>
         public int BibColour = -1;
@@ -1167,6 +1178,8 @@ public static class UmaHeadlessExport
                     case "-umaNoTextureVariants": options.NoTextureVariants = true; break;
                     case "-umaOutlineNormals": options.OutlineNormals = true; break;
                     case "-umaNoOutlineNormals": options.NoOutlineNormals = true; break;
+                    case "-umaDropDuplicates": options.DropDuplicates = true; break;
+                    case "-umaNoDropDuplicates": options.NoDropDuplicates = true; break;
                 case "-umaBibColour": options.BibColour = int.Parse(Next()); break;
                 case "-umaBibNumber": options.BibNumber = int.Parse(Next()); break;
                     case "-umaRecordVmd": options.RecordVmd = Next(); break;
@@ -1322,6 +1335,27 @@ public static class UmaHeadlessExport
                                               + "loses no geometry"
                                               : "nothing - dropping it WOULD lose geometry"));
             }
+
+            // The exporter's own question, asked while the answer is still an index array: do two submeshes of this
+            // mesh repeat one index slice? Bounds cannot see it - a shared box is not shared triangles - so this prints
+            // an order-sensitive hash per submesh and then names the pairs. A pmx can only be asked afterwards, by
+            // comparing material index slices (Tools/verify_body_duplication.py).
+            var slices = new int[probeMesh.subMeshCount][];
+            for (int i = 0; i < slices.Length; i++) slices[i] = probeMesh.GetIndices(i);
+            for (int i = 0; i < slices.Length; i++)
+            {
+                Debug.Log($"{BodyProbeTag}   submesh {i}: {slices[i].Length} indices, slice hash "
+                          + $"{SliceHash(slices[i]):x16}");
+            }
+            for (int i = 0; i < slices.Length; i++)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if (slices[j].Length != slices[i].Length || !ModelExporter.SameIndices(slices[j], slices[i])) continue;
+                    Debug.Log($"{BodyProbeTag}   submesh {i} repeats submesh {j} index for index "
+                              + $"({slices[i].Length} indices) - one surface, so the export writes it once");
+                }
+            }
         }
 
         return false;
@@ -1344,6 +1378,18 @@ public static class UmaHeadlessExport
     }
 
     private const string BodyProbeTag = "[body-probe]";
+
+    /// <summary>FNV-1a over a submesh's indices in order, so two slices that differ anywhere read differently.</summary>
+    private static ulong SliceHash(int[] indices)
+    {
+        ulong hash = 14695981039346656037UL;
+        for (int i = 0; i < indices.Length; i++)
+        {
+            hash ^= (uint)indices[i];
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
 
     private static int _settleFramesLeft;
     private static bool _attachmentsApplied;
@@ -1860,6 +1906,19 @@ public static class UmaHeadlessExport
                         Config.Instance.PmxOutlineNormals = false;
                         Debug.Log($"{Tag} writing three spare UVs: no outline normal set, so the add-on's shell can "
                                   + "only use the older view-ray mechanism on this model");
+                    }
+
+                    if (options.DropDuplicates)
+                    {
+                        Config.Instance.PmxDropDuplicateSubmeshes = true;
+                        Debug.Log($"{Tag} writing each repeated surface once: a submesh whose material and index slice "
+                                  + "both repeat an earlier one of the same renderer is left out");
+                    }
+                    else if (options.NoDropDuplicates)
+                    {
+                        Config.Instance.PmxDropDuplicateSubmeshes = false;
+                        Debug.Log($"{Tag} keeping the repeated submeshes: a surface a mesh carries twice is written "
+                                  + "twice, as every build before 3.7 did");
                     }
 
                     if (options.TextureVariants)
