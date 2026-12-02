@@ -118,6 +118,17 @@ Every `Tools/verify_*` was run: `python … --selftest` for the plain ones, `ble
 --python … -- --selftest` for the ones that import `bpy`. **46 gates ran, 41 passed, 3 did not, 2 skipped** — the
 transcript is `BuildDev/gates_3.7_round2.txt`, which is git-ignored, so the three are named here with their numbers.
 
+A second, narrower sweep was run for this build, on the 44 gates in `Tools/` as they stand: each one was started the way
+its own header says (plain `python` first, Blender only when it turns out to import `bpy`), and **40 exited 0**. The
+four that did not are not regressions - they cannot run without a fixture and say so rather than reporting a verdict:
+`verify_review_scene.py` (`error: the following arguments are required: blend`), `verify_outline_passes.py` (`CHECK the
+compositor's switch is found FAIL no mix feeding the group output was found`, because a factory-startup scene has no
+compositor to find it in), `verify_static_outline_group.py` and `verify_shot_camera.py` (the same, a blend). Their real
+runs, on the blends they name, are the rows below. Two mistakes the sweep itself made and this line exists to keep from
+recurring: matching the word `FAIL` treats a selftest's own *rejected* case as a failure, and one gate takes a
+positional output path, so passing it `--selftest` writes a file named that - the exit code is the verdict, and the
+stray file was removed.
+
 | gate | result |
 |---|---|
 | 41 of 46 `Tools/verify_*` self-tests | `PASS` — the sweep was re-run after this round's changes, so the gates that read a manifest or a shell (`verify_shader_library` 7 checks, `verify_shader_manifest_expansion` 29, `verify_shader_scope`, `verify_shader_supports`, `verify_outline_routing`, `verify_face_step_scope`) are green against the final tree |
