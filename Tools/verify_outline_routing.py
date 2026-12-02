@@ -4,21 +4,23 @@
         [--big <full-size.pmx>] [--out report.txt]
     python Tools/verify_outline_routing.py --selftest
 
-A mini's export carries no `UMA_OutlineWidth` and no `UV4` normal set, so the shader library's geometry group has
-nothing to read on one - and it is a `Solidify` shell per part that a chibi gets instead (the add-on's
-`outline_mini`). Both mechanisms produce something that *looks* like an outline on either class, so "an outline
-appeared" is not the question: the shell has to be the one that class can be drawn with, built by the builder both
-buttons share.
+A mini's export carries no `UMA_OutlineWidth` and no `UV4` normal set, and the shader library's geometry group
+answers both: with no normal set it falls back to the mesh's own normals, and with no width attribute it takes the
+thickener's own value. So **a chibi wears the same group a full-size model does** - one mechanism, and the switches
+that differ are derived from the model rather than from its class. Two things stay a chibi's own: the flat cards
+over the face are skipped, and the face is *sealed* into a welded copy whose `Mask` draws its line at the silhouette
+instead of inside the face, which is the one thing the group has no equivalent of.
 
 Five questions, each able to say no:
 
-1. a **mini whose parts are separate** gets `Mini Outline` on every part that should carry one, none on the flat cards
-   laid over the face, its face sealed, and **no** modifier drawn from a shader library;
+1. a **mini whose parts are separate** gets the library's own shell on every part that should carry one, none on the
+   flat cards laid over the face, and its face sealed with `Mini Outline`;
 2. a **mini that has not been fixed** is refused - its parts are one object, so a shell would be drawn inside its own
    face - and the model is left with no modifier at all;
 3. `Fix mini` and `Outlines` build **the same shell**: after `Fix mini`, a press of `Outlines` leaves exactly one shell
    per part and one sealed face copy, not a second of either;
-4. a **full-size model** still gets the library's geometry group, and no `Mini Outline`;
+4. a **full-size model** still gets the library's geometry group, and no `Mini Outline`; nothing about the unified
+   chibi route may change what a big uma is built with;
 5. the sealed face copy's stack stays `Armature -> Mini Outline -> Mini Outline Shell Only` after `Outlines` rebuilt it.
 
 Exit 1 on any failure. `--selftest` proves each judgement can go red, on synthetic numbers, without Blender.
@@ -72,12 +74,16 @@ MINI_SKIPPED = ("_eye", "_mayu", "_cheek")
 
 
 def judge_route_mini(shelled, skipped_shelled, library_modifiers, sealed_stack):
-    """Question 1: the chibi mechanism ran, on every part that wants it and on none that must not have it."""
+    """Question 1: the library's shell landed on every part that wants one, and on none that must not have it.
+
+    The parts and the library are both expected now: a chibi wearing the group a full-size model wears is the point,
+    so a part that took no library modifier is the failure, not the passing case it used to be.
+    """
     problems = []
-    if library_modifiers:
-        problems.append("the shell was drawn from a shader library: %s" % sorted(library_modifiers))
+    if not library_modifiers:
+        problems.append("no part was drawn from a shader library, so nothing built these shells")
     if not shelled:
-        problems.append("no part carries a %r" % MINI_SHELL)
+        problems.append("no part carries the library's %r" % BIG_MODIFIER)
     if skipped_shelled:
         problems.append("a shell on a flat card: %s" % sorted(skipped_shelled))
     if not sealed_stack:
@@ -163,7 +169,25 @@ def split_by_materials():
 
 
 def shells(parts):
-    """`{object name: how many Mini Outline modifiers}` over the given parts."""
+    """`{object name: how many of the library's outline modifiers}` over the given parts.
+
+    The sealed face copy is not one of these: it carries `Mini Outline`, which is the chibi's own mechanism and is
+    checked on its own as a stack.
+    """
+    found = {}
+    for obj in parts:
+        count = sum(1 for modifier in obj.modifiers if modifier.name == BIG_MODIFIER)
+        if count:
+            found[obj.name] = count
+    return found
+
+
+def chibi_shells(parts):
+    """`{object name: how many Mini Outline modifiers}` - the chibi mechanism, which a full-size model must not have.
+
+    Separate from `shells`, which counts the library's modifier: since the chibi route wears that one too, counting it
+    here would report a full-size model's own shell as a chibi shell.
+    """
     found = {}
     for obj in parts:
         count = sum(1 for modifier in obj.modifiers if modifier.name == MINI_SHELL)
@@ -231,7 +255,7 @@ def verify_mini(path):
     shelled = shells(after)
     skipped = [name for name in shelled if any(key in name.lower() for key in MINI_SKIPPED)]
     ok, detail = judge_route_mini(shelled, skipped, library_modifiers(after), sealed_stack())
-    check("the chibi shell went on the parts and not on the cards", ok, detail)
+    check("the library's shell went on the parts and not on the cards", ok, detail)
     check("the operator reported rather than refusing", "FINISHED" in status,
           "returned %s%s" % (sorted(status), (": " + message[:120]) if message else ""))
 
@@ -274,7 +298,7 @@ def verify_big(path):
     import_model(path)
     status, message = run_outlines()
     after = parts_now()
-    ok, detail = judge_route_big(library_modifiers(after), shells(after))
+    ok, detail = judge_route_big(library_modifiers(after), chibi_shells(after))
     check("%s keeps the library's geometry group" % os.path.basename(path), ok, detail)
     check("the full-size run finished", "FINISHED" in status,
           "returned %s%s" % (sorted(status), (": " + message[:120]) if message else ""))
@@ -333,14 +357,16 @@ def selftest():
     say("selftest: the judgements on synthetic shells")
     stack = list(SEALED_STACK)
 
-    ok, _ = judge_route_mini(["a_bdy"], [], [], stack)
+    ok, _ = judge_route_mini(["a_bdy"], [], ["a_bdy:Uma Outlines"], stack)
     check("a body shelled, no card, face sealed passes", ok)
     ok, _ = judge_route_mini([], [], [], stack)
     check("nothing shelled fails", not ok)
     ok, _ = judge_route_mini(["a_bdy"], ["a_eye"], [], stack)
     check("a shell on a flat card fails", not ok)
     ok, _ = judge_route_mini(["a_bdy"], [], ["a_bdy:Uma Outlines"], stack)
-    check("a mini shelled from a shader library fails", not ok)
+    check("a mini wearing the library's shell passes", ok)
+    ok, _ = judge_route_mini(["a_bdy"], [], [], stack)
+    check("a shell that no library built fails", not ok)
     ok, _ = judge_route_mini(["a_bdy"], [], [], None)
     check("no sealed face copy fails", not ok)
     ok, _ = judge_route_mini(["a_bdy"], [], [], ["Mini Outline", "Armature", "Mini Outline Shell Only"])
