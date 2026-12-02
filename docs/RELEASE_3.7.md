@@ -105,12 +105,12 @@ the duplicate submeshes gone, and the material slots it counts are three fewer t
 ## Gates
 
 Every `Tools/verify_*` was run: `python … --selftest` for the plain ones, `blender --background --factory-startup
---python … -- --selftest` for the ones that import `bpy`. **46 gates ran, 42 passed, 4 did not, 1 skipped** — the full
+--python … -- --selftest` for the ones that import `bpy`. **47 gates ran, 43 passed, 4 did not, 1 skipped** — the full
 transcript is `BuildDev/gates_3.7.txt`, which is git-ignored, so the four are named here with their numbers.
 
 | gate | result |
 |---|---|
-| 42 of 46 `Tools/verify_*` self-tests | `PASS` |
+| 43 of 47 `Tools/verify_*` self-tests | `PASS` — the sweep was re-run after the two chibi fixes landed, so the shading-path gates (`verify_face_donor`, `verify_eye_panel`, `verify_shader_scope`, `verify_spork_library`, `verify_two_copies`, `verify_brows`, `verify_export_matrix`) are green with the face step scoped to one model |
 | `verify_body_duplication.py` on the two fresh exports **and** a prop export | `PASS - no material in 1 file(s) repeats another's index slice`; **red** on the pre-trim baselines (`material 1 repeats material 0 … 38.7%`) |
 | `verify_body_duplication.py --selftest` | 9 judgements, each rejecting the case it was given |
 | `compare_duplicate_body_render.py --selftest` | 5 checks: identical pictures differ nowhere, a moved block differs, a sub-threshold tint is not a difference, a saved picture round-trips, and the three rows agree |
