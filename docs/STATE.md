@@ -21,7 +21,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`FCFF468D…AC437E2`), gates, install test. 51,030,181 B. **This is the build that writes an exported surface once** |
+| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`8904AF9D…B7E8EDD`), gates, install test. 51,030,189 B. **This is the build that writes an exported surface once** |
 | `uma_addon-2.42.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.42.0.md` in the add-on repository — `16107FE0…045C657`, 7,245,553 B. A chibi wears its own `Solidify` shell again and `Fix mini` survives a shaded neighbour; `Uma Outline v2` is the full-size shell, with its instances realized (the 5.3 Edit Mode crash). Staged from commit `40abc35`, so the owner's uncommitted `.blend` work is **not** in it |
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — the previous build, `D352B9CA…C974`. Superseded by 3.7 |
 | `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` — `9D719EB2…FA75`, the chibi set and the rebuilt outline group |
@@ -75,15 +75,13 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   scenarios and the instrument are in the add-on's `docs/PERFORMANCE.md` and `Tools/bench_controller.py`. Extending
   the batcher to those two sites is the next change, and it wants the fingerprint gate the first one had.
 
-* **`verify_face_normal_frame.py` is red, and was before the 3.7 build.** The order it guards is right on every run —
-  the normal transfer sits at index 1, below the armature, above the outline shell, on a fresh `Shading` run and on a
-  re-run that migrates an old stack — and forcing the transfer back to the top still measures **55.19 deg at 90 and
-  142.05 at 180**, so the defect the gate was written for is gone. What no longer holds is the tolerance: the turn
-  measures **5.55 deg at 90 and 26.55 at 180** against a 5-degree bar, where the row in `REGRESSIONS.md` records 0.17 /
-  0.56. It fails the same way on `1001_nostream.pmx` and on a 3.7 export (6.38 / 34.15), so it is not the exporter and
-  not this build's subject; the likeliest cause is drift in `mmd_tools`' bone handling between the run that produced
-  those numbers and today's Blender 5.2. Either the bar is now too tight for the current pairing or the fix has lost
-  its margin — that is a measurement to take, not a code change to guess.
+* ~~**`verify_face_normal_frame.py` is red**~~ — **answered, and it was ours.** The gate measured 5.55 deg of lag at a
+  quarter turn and 26.55 at a half against its 5-degree bar, where the fix's record claims 0.17 / 0.56, and the first
+  reading of that was "`mmd_tools` drift, not this build". It was this build: setting `REALIZE_OUTLINE_INSTANCES` back
+  to True reproduces 5.55 / 26.55 exactly, and with it off the gate reads **0.38 / 1.22 — `RESULT: all checks
+  passed`**. The `Realize Instances` node in the outline shell was corrupting the face's custom split normals, so
+  turning it off bought the frame rate *and* the face. That is the third cost the node had, after the redraw itself
+  and the edit cage it was meant to fix.
 * **The face reads lighter in Blender than in the viewer** on the `Alpha*` parts (the lace veil). The game's `Alpha*`
   shader family against `Uma Shader`; the outline no longer fills it.
 * **Rice Shower (1030) exports a thin outline**: her file carries no `UV4`, so the shell falls back to the mesh's own

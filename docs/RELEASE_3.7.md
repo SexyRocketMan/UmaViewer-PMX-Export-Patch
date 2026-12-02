@@ -6,8 +6,8 @@ outline from the shader library now, and it ships the one change in this reposit
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,030,181 B, 48.7 MB) |
-| sha256 | `FCFF468DD6B469B0103F3E68C5530B76C6A3A897B765BC18531B3DC15AC437E2` |
+| file | `BuildDev/AgemaViewer-3.7-win64.zip` (51,030,189 B, 48.7 MB) |
+| sha256 | `8904AF9D6AF9B3B07EC9C4F6A250CA29412F0D9036FBB1E138211B05FB7E8EDD` |
 | reports as | `AgemaViewer 3.7` — the log (`[AgemaViewer] command line mode: … AgemaViewer 3.7`), the CLI's `--about`, `Config.json`, every saved pose, and the model comment of every exported PMX |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.42.0.zip` (7,245,337 B, sha256 `198C34621B19C63A1EB1ABDCDB4E64E81E46F090BD20490CF7A5FBC3CA88510C`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
@@ -40,11 +40,11 @@ of writing them again.
 * **`Shading` no longer edits the other models in the file.** The face-normals step resolved its targets from the whole
   scene, so shading a full-size model split a chibi's face and left `Fix mini` refusing a model nobody had touched. The
   step is scoped to the character now, and `Tools/verify_face_step_scope.py` puts both models in one file to measure it.
-* **The face's normal transfer sits below the armature**, which is the order the 2.35.38 fix established; its
-  end-to-end turn measurement is **currently outside its own tolerance** — see the red in [Gates](#gates) and Open in
-  [`STATE.md`](STATE.md). The order is right and the old defect (97 deg of lag at a half turn) is gone, but a posed
-  head's shading still trails its geometry by 26.55 deg at 180 where it used to trail by 0.56. Worth a look on a real
-  character before trusting either number.
+* **The face's shading tracks the geometry again.** The transfer sits below the armature, which is the order the
+  2.35.38 fix established — and the `Realize Instances` node the outline shell carried was corrupting the face's custom
+  split normals, so the gate that measures a posed head read **5.55 deg** of lag at a quarter turn and **26.55** at a
+  half with that node in, and **0.38 / 1.22** with it out. Turning the node off fixed the face as well as the frame
+  rate; the numbers are in [Gates](#gates).
 * **`Fix mini` finds the eyes by atlas place**, not by vertex index, so a re-ordered export is no longer edited wrongly.
 * **`Generate controller` finishes on a chibi**: 10 minis at 723 bones and 31 copy-transforms each, and a no-op on a
   full-size rig (777 bones, 54 of 437).
@@ -107,29 +107,31 @@ the duplicate submeshes gone, and the material slots it counts are three fewer t
 ## Gates
 
 Every `Tools/verify_*` was run: `python … --selftest` for the plain ones, `blender --background --factory-startup
---python … -- --selftest` for the ones that import `bpy`. **47 gates ran, 43 passed, 4 did not, 1 skipped** — the full
-transcript is `BuildDev/gates_3.7.txt`, which is git-ignored, so the four are named here with their numbers.
+--python … -- --selftest` for the ones that import `bpy`. **46 gates ran, 41 passed, 3 did not, 2 skipped** — the
+transcript is `BuildDev/gates_3.7_round2.txt`, which is git-ignored, so the three are named here with their numbers.
 
 | gate | result |
 |---|---|
-| 43 of 47 `Tools/verify_*` self-tests | `PASS` — the sweep was re-run after the two chibi fixes landed, so the shading-path gates (`verify_face_donor`, `verify_eye_panel`, `verify_shader_scope`, `verify_spork_library`, `verify_two_copies`, `verify_brows`, `verify_export_matrix`) are green with the face step scoped to one model |
+| 41 of 46 `Tools/verify_*` self-tests | `PASS` — the sweep was re-run after this round's changes, so the gates that read a manifest or a shell (`verify_shader_library` 7 checks, `verify_shader_manifest_expansion` 29, `verify_shader_scope`, `verify_shader_supports`, `verify_outline_routing`, `verify_face_step_scope`) are green against the final tree |
+| **`verify_face_normal_frame.py`** | **`RESULT: all checks passed`** — `gap 0.38` at 90 degrees and `1.22` at 180, against a 5-degree bar. **This was red earlier in the release** (5.55 / 26.55) and the cause was this add-on, not `mmd_tools`: putting `REALIZE_OUTLINE_INSTANCES` back to True reproduces 5.55 / 26.55 exactly, so the `Realize Instances` the shell carried was corrupting the face's custom split normals. Turning it off fixed the face as well as the frame rate |
 | `verify_body_duplication.py` on the two fresh exports **and** a prop export | `PASS - no material in 1 file(s) repeats another's index slice`; **red** on the pre-trim baselines (`material 1 repeats material 0 … 38.7%`) |
 | `verify_body_duplication.py --selftest` | 9 judgements, each rejecting the case it was given |
 | `compare_duplicate_body_render.py --selftest` | 5 checks: identical pictures differ nowhere, a moved block differs, a sub-threshold tint is not a difference, a saved picture round-trips, and the three rows agree |
-| `verify_outline_routing.py` over 5 minis + **this build's trimmed 1001 export** | `RESULT: PASS - 47 check(s), 0 failure(s)` |
+| `verify_outline_routing.py` over 5 minis + **this build's trimmed 1001 export** | `RESULT: PASS - 44 check(s), 0 failure(s)` — including the chibi's own shell, every shell face on an outline material, and the shell left as an instance |
+| `verify_shader_supports.py` over a mini and this build's export | `RESULT: PASS - 25 check(s), 0 failure(s)` — the diffuse-only example shades a mini for real: 18 slots, its `_diff` maps bound |
 | `verify_outline_normals_menu.ps1` (text + a real editor round trip) | `8 of 8 checks pass`, `RESULT PASS` — including the two new trim checks and the four self-test cases |
 | `check_comment_style.py --selftest` | every sample judged as it should be. The tree-wide run is **12 errors**: the debt `STATE.md` records in tools written before the rule, none of them in a file this release touched |
 
-**Red, with the numbers.**
+**Not a pass, with the reason.**
 
 | gate | what it says | is it this release? |
 |---|---|---|
-| `verify_face_normal_frame.py` | `[FAIL] at 90 degrees the shading turns with the geometry - geometry 83.87 deg, shading 89.41 deg, gap 5.55 (tolerance 5.0)` and `at 180 degrees … gap 26.55`. The order it guards is right (transfer at index 1, below the armature, above the shell, on every run), and forcing the transfer back on top still measures 55.19 / 142.05, so the fault it was written for is gone — but the end-to-end turn no longer lands inside its own 5-degree bar, where the fix's record claims 0.17 / 0.56 | **No.** Same gaps on the old `1001_nostream.pmx` fixture and on this build's export (5.55/26.55 against 6.38/34.15), and the gate and the add-on are untouched by this release. Recorded under Open in `STATE.md`; the likely cause is drift in `mmd_tools`' bone handling rather than a change here |
 | `verify_outline_passes.py` | `CHECK the compositor's switch is found FAIL no mix feeding the group output was found` — it needs an inspection `.blend` and cannot tell a missing input from a broken compositor. Already under Open in `STATE.md` | No |
-| `verify_review_scene.py` | `blender.exe: error: the following arguments are required: blend` — it is a fixture gate with no `--selftest`, so the sweep's invocation was wrong, not the gate | No — **not a verdict**; it needs a `.blend` and was not run |
+| `verify_review_scene.py` | `blender.exe: error: the following arguments are required: blend` — a fixture gate with no `--selftest`, so the sweep's invocation was wrong, not the gate | No — **not a verdict**; it needs a `.blend` and was not run |
 | `verify_static_outline_group.py` | prints its usage and exits 1: same shape, it takes its own arguments | No — **not a verdict**; not run |
 
-Skipped: `verify_keybinds.ps1` has no `-SelfTest` switch (it boots the player against a probe `Config.json` instead).
+Skipped: `verify_keybinds.ps1` has no `-SelfTest` switch (it boots the player against a probe `Config.json` instead),
+and the add-on's `verify_eye_controls.py` is dead in the way `STATE.md` records.
 
 ## What a tester should look at
 

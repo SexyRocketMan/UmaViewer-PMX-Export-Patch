@@ -66,11 +66,10 @@ her values, and the one on the other shader is untouched - including when she is
 
 6. The face, posed
 ------------------
-Turn a character 180 degrees on her root bone. The face's shading should turn with her, and at that
-angle the old build inverted it. This one is worth an opinion rather than a pass/fail: the gate that
-measures it currently reads 26.5 degrees of lag at a half turn against a 5-degree bar, where the
-build that introduced the fix read 0.6. If the face looks wrong when you turn her, say so with the
-angle and the character - that is the measurement we need.
+Turn a character 180 degrees on her root bone. The face's shading should turn with her. The build
+that added the outline "realize" step had bent this - 26.5 degrees of lag at a half turn against a
+5-degree bar - and this build reads 0.4-1.2. If the face still looks wrong when you turn her, say so
+with the angle and the character.
 
 7. Smaller things worth a minute each
 -------------------------------------
