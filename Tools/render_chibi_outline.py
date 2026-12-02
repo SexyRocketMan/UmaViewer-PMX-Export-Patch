@@ -1,13 +1,21 @@
 """Render a fixed chibi with its outlines, so the line is looked at rather than inferred.
 
     blender --background --factory-startup --python Tools/render_chibi_outline.py -- <mini.pmx> <out.png>
+        [--route nodes|solid-abc|solid-one|none] [--frame body|head] [--res N]
 
-Imports a mini, runs `Fix mini` then `Outlines`, frames the model with an orthographic camera sized to its own bounds
-and renders it once with EEVEE. Two runs settle what no number can: the chibi's own `Solidify` shell, which is a
-textured model with a dark line, against the library group forced back on, which is a **white model**. The group is
-forced by setting `AddonOperators.MINI_OUTLINE_USE_LIBRARY_GROUP = True`; the add-on's `docs/MINI_UMA.md` carries the
-measurement behind that choice and `Tools/verify_outline_routing.py` the check that asks the faces rather than the slot
-list.
+Imports a mini, runs `Fix mini`, gives the parts their chibi outline, frames the model with an orthographic camera
+sized to its own bounds and renders once with EEVEE.
+
+`--route` picks the mechanism, because the shell a part receives is the thing under discussion:
+
+- `nodes` - the direction group, which is what `Outlines` builds now;
+- `solid-abc` - `Solidify` behind the three weld classes, reached by making the direction group and the baked shell
+  both decline;
+- `solid-one` - `Solidify` behind a **single** `5e-4` weld, the mechanism the reported ribbon defects were drawn with;
+- `none` - the imported model with no outline at all, so a mark in the picture can be told from a texture.
+
+`--frame head` tightens the camera onto the top of the model, where ribbons and hair strands are: a defect across a
+5 mm ribbon is a couple of pixels in a full-body shot and plain in a close-up.
 """
 import math
 import sys
@@ -19,6 +27,17 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 MINI, OUT = argv[0], argv[1]
 RESOLUTION = 900
+
+
+def option(name, default):
+    if name not in argv:
+        return default
+    return argv[argv.index(name) + 1]
+
+
+ROUTE = option("--route", "nodes")
+FRAME = option("--frame", "body")
+RESOLUTION = int(option("--res", str(RESOLUTION)))
 
 
 def enable():
@@ -44,7 +63,7 @@ def scene_setup():
 
 
 def frame(meshes):
-    """An orthographic camera in front of the model, scaled to its own bounds."""
+    """An orthographic camera in front of the model, scaled to its own bounds (or to the top of them)."""
     lows, highs = [], []
     for obj in meshes:
         for corner in obj.bound_box:
@@ -55,6 +74,10 @@ def frame(meshes):
     high = Vector((max(item.x for item in highs), max(item.y for item in highs), max(item.z for item in highs)))
     centre = (low + high) / 2.0
     size = max(high.x - low.x, high.z - low.z)
+    if FRAME == "head":
+        band = (high.z - low.z) * 0.42
+        centre = Vector((centre.x, centre.y, high.z - band / 2.0))
+        size = max(high.x - low.x, band)
 
     bpy.ops.object.camera_add(location=(centre.x, low.y - 3.0, centre.z),
                               rotation=(math.radians(90.0), 0.0, 0.0))
@@ -66,6 +89,48 @@ def frame(meshes):
     bpy.ops.object.light_add(type='SUN', location=(centre.x + 1.5, low.y - 2.0, high.z + 2.0),
                              rotation=(math.radians(55.0), 0.0, math.radians(30.0)))
     bpy.context.object.data.energy = 4.0
+
+
+def force_solidify(one_weld):
+    """Make the parts take `Solidify`, and pick which weld sits in front of it.
+
+    The direction group and the baked shell both decline, which is the sequence `outline_mini` itself walks when a part
+    cannot take them; `one_weld` then replaces whatever welds `add_mini_weld` built with the single `5e-4` one.
+    """
+    import importlib
+    operators = importlib.import_module("bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators"
+                                        ".AddonOperators")
+    mini_outline = importlib.import_module("bl_ext.user_default.uma_addon.uma_addon.addons.uma_addon.operators"
+                                           ".MiniOutline")
+
+    def decline(*_args, **_kwargs):
+        raise RuntimeError("route solid")
+
+    mini_outline.outline_group = decline
+    mini_outline.bake_shell = lambda *_args, **_kwargs: False
+    return operators, mini_outline
+
+
+def welded_one(meshes, operators):
+    """Replace each part's welds with a single `5e-4` one in front of its `Solidify` - the pre-fix mechanism."""
+    count = 0
+    for obj in meshes:
+        solidify = obj.modifiers.get(operators.FIXMINI_OUTLINE_MODIFIER)
+        if solidify is None or solidify.type != 'SOLIDIFY':
+            continue
+        for modifier in [item for item in obj.modifiers if item.type == 'WELD']:
+            obj.modifiers.remove(modifier)
+        weld = obj.modifiers.new(name="Mini Outline Weld", type='WELD')
+        weld.mode = 'ALL'
+        weld.merge_threshold = 5e-4
+        try:
+            weld.loop_merge_type = 'ALL'
+        except (AttributeError, TypeError):
+            pass
+        # `add_mini_weld` puts the welds first; keep that order so Solidify still sees a closed surface.
+        obj.modifiers.move(obj.modifiers.find(weld.name), 0)
+        count += 1
+    print("ONE WELD on %d part(s)" % count)
 
 
 def main():
@@ -89,10 +154,17 @@ def main():
         if obj.type == 'MESH':
             parts.append(obj)
         stack.extend(obj.children)
-    for obj in bpy.context.view_layer.objects:
-        obj.select_set(obj in parts)
-    bpy.context.view_layer.objects.active = sorted(parts, key=lambda item: item.name)[0]
-    print("OUTLINES %s" % (bpy.ops.uma.apply_outlines(),))
+
+    operators = None
+    if ROUTE in {"solid-abc", "solid-one"}:
+        operators, _outline = force_solidify(ROUTE == "solid-one")
+    if ROUTE != "none":
+        for obj in bpy.context.view_layer.objects:
+            obj.select_set(obj in parts)
+        bpy.context.view_layer.objects.active = sorted(parts, key=lambda item: item.name)[0]
+        print("OUTLINES %s" % (bpy.ops.uma.apply_outlines(),))
+    if ROUTE == "solid-one":
+        welded_one(parts, operators)
 
     frame(parts)
     bpy.context.scene.render.filepath = OUT
