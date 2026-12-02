@@ -278,6 +278,22 @@ def verify_mini(path):
             bare.append("%s: %s" % (obj.name, names))
     check("every shelled part's evaluated shell carries an outline material", not bare, "; ".join(bare) or "all of them")
 
+    # Blender 5.3 derives the Edit Mode cage from the evaluated geometry set, and a set carrying instances with no mesh
+    # component leaves the cage null - which the UV editor dereferences (see the outline crash document). Realizing
+    # before the group output is what hands the cage a mesh, and it has to be on the object's *copy* of the group.
+    unrealized = []
+    for obj in after:
+        for modifier in obj.modifiers:
+            group = getattr(modifier, "node_group", None)
+            if group is None or modifier.name != BIG_MODIFIER:
+                continue
+            output = next((node for node in group.nodes if node.bl_idname == 'NodeGroupOutput'), None)
+            source = output.inputs[0].links[0].from_node if output is not None and output.inputs[0].is_linked else None
+            if source is None or source.bl_idname != 'GeometryNodeRealizeInstances':
+                unrealized.append(obj.name)
+    check("every shelled part realizes its instances before the group output", not unrealized,
+          ", ".join(unrealized) or "all of them")
+
     # 5: the sealed copy's stack, which the routing must have left in the order the mask depends on.
     stack = sealed_stack()
     check("the sealed face copy's stack is Armature -> Mini Outline -> Shell Only",
