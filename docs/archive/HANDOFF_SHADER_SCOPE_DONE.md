@@ -25,6 +25,11 @@ carry the per-character shader values or the reworked panel yet, because no buil
 | the driver a build writes is visible to the build that wrote it | add-on `9d6a934` | signature check 0 of 257 -> **257 of 257**, and `status()` `baked` -> `driven` (49 of 49 on the Spork character) |
 | a copy stays on its shader, and copies its own key list | add-on `9d6a934` | `copy to selected` no longer targets another shader; a stale table copied **2 of 27** values before, 27 after |
 | the panel shows the selected uma's rows and nothing else | add-on `6fb84f0`, viewer `4755fec5` | `Tools/verify_eye_panel.py`: **21 checks**, red on the panel it replaces on 12 of them |
+| the sun stops carrying the settings | add-on `e9ef599`, viewer `38b55377` | `verify_shader_scope.py` question 8: **37 settings on the sun before, 0 now**, and `hook` removes a planted set (27) and says so. A character is seeded from her own copies' sockets instead, and the 33-check run is green |
+
+The last one changes what a character starts from: **the copies `Shading` makes for her**, read off their own
+sockets, not a value accumulated anywhere else. Nothing is shared between characters, so a second Shading run cannot
+redefine the first character's look.
 
 Both earlier gates stay green: `verify_shader_scope.py` 32, and `verify_shader_supports.py` / 
 `verify_shader_manifest_expansion.py` selftests.
@@ -38,6 +43,9 @@ Both earlier gates stay green: `verify_shader_scope.py` 32, and `verify_shader_s
 * **The settings table is module-global** (`use_table`), rebound at each entry point, and a button that reads a value
   without pointing it first reads whatever the last draw left. `_run_copy` does point it now. Anything new that reads
   `SETTING_BY_KEY`/`KEYS` has to be one of the entry points or call `operator_table`.
+* **A control on a datablock nothing reads is the house failure**, and it happened twice here: the panel's global
+  block, and then the sun's copy of every setting. Both looked live - a number you could move - and neither had a
+  reader. A new value store is worth a gate question that names its reader, not just its contents.
 
 ## Open, unchanged or newly found
 
