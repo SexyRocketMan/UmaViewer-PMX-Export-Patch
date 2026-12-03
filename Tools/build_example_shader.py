@@ -4,13 +4,13 @@
 
 A shader of your own is **a `.blend` and a manifest beside it**, in the folder the add-on reads - that is what this
 file demonstrates, end to end and with nothing else in it. The look is deliberately the least interesting one there
-is: the model's diffuse map into a Principled BSDF, and nothing else wired.
+is: the model's diffuse map straight into the group output, and nothing else wired.
 
 What it builds in the `.blend` beside the manifest:
 
 | datablock | why the manifest needs it |
 |---|---|
-| `Example Shader` (node group) | the group `group_hints` names: `Diffuse` into a Principled, the other four inputs unused |
+| `Example Shader` (node group) | the group `group_hints` names: `Diffuse` into the output, the other four inputs unused |
 | `Example Shader` (material) | the `materials` role `default`, and the five **map nodes** a recipe can address |
 | `Uma Decal` | the `decal` role, built with nodes: map into an Emission, mixed over Transparent by the map's alpha |
 | `Uma Brows`, `Uma Outline Material`, `Uma Eyes` | the interface's other roles, present here so a manifest naming them resolves inside this library |
@@ -63,7 +63,15 @@ def say(*parts):
 
 
 def build_group():
-    """`Diffuse` into a Principled BSDF; `Ctrl`, `Shaded`, `Base` and `Emi` arrive and go nowhere."""
+    """`Diffuse` straight into the group output: a flat, unlit sample. `Ctrl`, `Shaded`, `Base` and `Emi` arrive unused.
+
+    A colour linked into a shader socket is how Blender spells "no lighting model" - it renders the map as it is, which
+    is what makes this example legible: one input, one output, nothing to read. It is also what a fragment shader
+    author sees before they build anything, and it keeps the example honest about being diffuse-only.
+
+    A Principled BSDF was here before, and it is the better *model* of a lit surface - but the library the owner works
+    in carries the flat graph, and a builder that emits something else silently reverts them on the next `--write`.
+    """
     old = bpy.data.node_groups.get(GROUP)
     if old is not None:
         bpy.data.node_groups.remove(old)
@@ -74,13 +82,9 @@ def build_group():
     nodes, links = group.nodes, group.links
     inputs = nodes.new('NodeGroupInput')
     inputs.location = (-320.0, 0.0)
-    principled = nodes.new('ShaderNodeBsdfPrincipled')
-    principled.name = "Diffuse Only"
-    principled.location = (0.0, 0.0)
     output = nodes.new('NodeGroupOutput')
     output.location = (300.0, 0.0)
-    links.new(inputs.outputs["Diffuse"], principled.inputs["Base Color"])
-    links.new(principled.outputs["BSDF"], output.inputs["Shader"])
+    links.new(inputs.outputs["Diffuse"], output.inputs["Shader"])
     return group
 
 

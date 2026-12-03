@@ -20,7 +20,7 @@ outline from the shader library now, and it ships the one change in this reposit
 | sha256 | `FCC2BB1728A48E248A89B9957C65B965691778CC47C823BB603A04F1D686C557` |
 | reports as | `AgemaViewer 3.7` — the log (`[AgemaViewer] command line mode: … AgemaViewer 3.7`), the CLI's `--about`, `Config.json`, every saved pose, and the model comment of every exported PMX |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
-| add-on | `BuildDev/uma_addon-2.42.0.zip` (7,259,749 B, sha256 `4187325EF24D12D696E6909E27F116689FB1D72B6F08EE9D86FB088FF1AB6C97`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
+| add-on | `BuildDev/uma_addon-2.42.0.zip` (7,267,090 B, sha256 `D546A5A9330D1C08…9373460B`) — its own release doc is `docs/RELEASE_2.42.0.md` in the add-on repository |
 
 `BuildDev/` is git-ignored, so neither archive is in the repository: the commands below reproduce them. The two notes
 that go inside the viewer archive are kept at [`packaging/3.7/`](packaging/3.7/) so the next build edits them instead
