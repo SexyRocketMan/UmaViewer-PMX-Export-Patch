@@ -117,16 +117,25 @@ def check_manifest_names(pair):
     """Every node a manifest addresses has to exist in the library that manifest ships with.
 
     The role -> material map is the manifest's own `materials` (0.2.6 and Spork name different materials for
-    `default`/`eye`), so nothing here is hardcoded. `source_image_nodes` is an *accept-list of spellings* rather
-    than a list of nodes - it carries upstream's `Image Texture` and Spork's `mmd_base_tex` for files that predate
-    the descriptive names - so it only has to match at least once, which still catches a library renamed out from
-    under it.
+    `default`/`eye`), so nothing here is hardcoded. `source_image_nodes` is deliberately **not** checked here: it is an
+    accept-list of node names on the *model's* materials - `Umashader.py:3106` searches `old_mat.node_tree`, the
+    material being replaced - so a library that has no such node is normal. It passed here for 0.2.6 and Spork by
+    coincidence, because both their libraries happen to contain a material carrying `mmd_base_tex`/`Image Texture`;
+    `example-1.0` has neither and was reported as the library's fault. The accept-list is exercised where it acts, by
+    `verify_shader_supports.py` question 6: shading a mini through the example binds its `_diff` maps.
     """
     problems = []
     for name, (manifest, library) in pair.items():
         materials, groups = library["materials"], library["groups"]
         roles = manifest.get("materials") or {}
+        # Only the recipes a part rule can actually wear. A manifest inherits the base's `textures.brows` and
+        # `textures.decal` whether or not it has a brows or decal part, so checking every inherited recipe reports dead
+        # config as if it were the library's fault - measured on `example-1.0`, whose parts wear `default` and `eye`
+        # while its stub `Uma Brows` has no `Diffuse Map` node, a recipe nothing can reach.
+        worn = {"default"} | {(rule.get("material") or "default") for rule in manifest.get("parts") or []}
         for part, recipes in (manifest.get("textures") or {}).items():
+            if part not in worn:
+                continue
             material = roles.get(part, part)
             if material not in materials:
                 problems.append("%s: textures.%s resolves to material %r, which the library has not got"
@@ -136,10 +145,6 @@ def check_manifest_names(pair):
                 if row["node"] not in materials[material]:
                     problems.append("%s: textures.%s.%s is not a node of %r"
                                     % (name, part, row["node"], material))
-        spellings = manifest.get("source_image_nodes") or []
-        if spellings and not any(key in nodes for key in spellings for nodes in materials.values()):
-            problems.append("%s: none of the source_image_nodes spellings %r matches a node in this library"
-                            % (name, spellings))
         for row in manifest["settings"]:
             target = (row.get("target") or {}).get("node")
             if target and target not in groups and not any(target in nodes for nodes in materials.values()):
@@ -327,20 +332,25 @@ import ShaderManifest  # noqa: E402
 
 ShaderManifest.DIRECTORY = shaders
 manifests = {}
-for name in ("umashader-0.2.6", "spork-1.0"):
+# The ids come from the loader and the libraries from each manifest's own `blend` key. Both used to be written out
+# here as two pairs of literals, which meant the gate restated what it was testing: a shader added to the folder, or one
+# naming a library nobody loaded, left it green.
+for name in ShaderManifest.shader_ids():
     manifest, manifest_problems = ShaderManifest.load(name)
     if manifest is None:
         raise SystemExit("%s does not load: %s" % (name, "; ".join(manifest_problems)))
     manifests[name + ".json"] = manifest
 
 floor = declared_floor(addon)
-libraries = {"Umashaders-0.2.6.blend": load_library(os.path.join(shaders, "Umashaders-0.2.6.blend")),
-             "SporkShaders.blend": load_library(os.path.join(shaders, "SporkShaders.blend"))}
+libraries = {}
+for manifest in manifests.values():
+    blend = manifest.get("blend")
+    if blend and blend not in libraries:
+        libraries[blend] = load_library(os.path.join(shaders, blend))
 for data in libraries.values():
     data["declared_floor"] = floor
-pair = {name: (manifests[name], libraries[{"umashader-0.2.6.json": "Umashaders-0.2.6.blend",
-                                           "spork-1.0.json": "SporkShaders.blend"}[name]])
-        for name in manifests}
+pair = {name: (manifest, libraries[manifest["blend"]])
+        for name, manifest in manifests.items() if manifest.get("blend") in libraries}
 # The shell comes out of its own file, and both manifests name the same one.
 outlines = outline_pairs(manifests, shaders)
 

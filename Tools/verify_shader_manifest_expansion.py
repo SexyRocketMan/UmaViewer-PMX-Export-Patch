@@ -69,7 +69,13 @@ def compare_manifests(expanded, reference, ignore=("notes",)):
     `notes` (prose, moving to `docs/`) and each settings row's `min` (read by nothing: `ensure_properties` writes its
     own) are the two things the split is allowed to drop, and they are dropped here rather than in the checker's head,
     so a *third* difference cannot hide behind them.
+
+    A manifest that did not load is a failure with a reason, not an exception: `strip(None)` used to raise
+    `AttributeError`, and Blender reports an uncaught exception as exit **0**, so a `--against` naming a shader that
+    does not load read as a pass in any exit-code harness.
     """
+    if not isinstance(expanded, dict):
+        return False, "the manifest did not load, so there is nothing to compare (%r)" % (expanded,)
     differences = []
 
     def strip(manifest):
@@ -308,6 +314,31 @@ def parse(argv):
     return parser.parse_known_args(argv)[0]
 
 
+def shipped_shader_ids(module):
+    """Every shader the folder holds, asked of the loader rather than guessed here.
+
+    The gate used to name two ids, so a third shader was invisible to it: `example-1.0` could be dropped from
+    `available()` or stop expanding and every check still passed. The loader owns the layout (it is the only thing that
+    knows what a shader looks like on disk), so the enumeration is asked of it.
+    """
+    return module.shader_ids()
+
+
+def read_raw(module, shader_id):
+    """A shader's own half as a dict, from `<id>/manifest.toml` or `<id>.json` - whichever the folder holds.
+
+    Read here rather than through the loader, because this gate's whole subject is the difference between the file an
+    author wrote and what the loader makes of it.
+    """
+    import tomllib
+    toml_path = os.path.join(module.DIRECTORY, shader_id, "manifest.toml")
+    if os.path.exists(toml_path):
+        with open(toml_path, "rb") as handle:
+            return tomllib.load(handle)
+    with open(os.path.join(module.DIRECTORY, shader_id + ".json"), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def main():
     raw = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     options = parse(raw)
@@ -324,20 +355,24 @@ def main():
     say("")
     say("== the shipped manifests")
     module._LOADED.clear()
-    for name in ("umashader-0.2.6", "spork-1.0"):
-        with open(module.path_for(name), encoding="utf-8") as handle:
-            shipped = json.load(handle)
+    shader_ids = shipped_shader_ids(module)
+    say("   %d shader(s) in %s: %s" % (len(shader_ids), module.DIRECTORY, ", ".join(shader_ids) or "none"))
+    for name in shader_ids:
+        shipped = read_raw(module, name)
         expanded, problems = module.load(name)
         check("%s expands without a problem" % name, expanded is not None and not problems,
               "; ".join(problems))
         if shipped.get("extends"):
+            # The shared half arrives; a shader may still decline every settings row (`settings: null`, which the
+            # loader turns into `[]`), so a row count is not the question - the *key* arriving is.
+            rows = (expanded or {}).get("settings") or []
             check("%s inherits its shared half" % name,
                   (expanded or {}).get("extends") is None
                   and bool((expanded or {}).get("materials"))
-                  and bool((expanded or {}).get("settings")),
-                  "extends %r, %d role(s), %d row(s)" % (
-                      shipped.get("extends"), len((expanded or {}).get("materials") or {}),
-                      len((expanded or {}).get("settings") or [])))
+                  and "settings" in (expanded or {}),
+                  "extends %r, %d role(s), %d row(s)%s" % (
+                      shipped.get("extends"), len((expanded or {}).get("materials") or {}), len(rows),
+                      "" if rows else " (the file declines them)"))
             check("%s carries no prose of its own" % name, "notes" not in shipped,
                   "the file still holds %d character(s) of notes" % len(shipped.get("notes") or ""))
         else:
