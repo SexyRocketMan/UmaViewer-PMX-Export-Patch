@@ -63,12 +63,16 @@ def shader_manifest_module(addon_repo):
 # ------------------------------------------------------------------ judgements
 
 
-def compare_manifests(expanded, reference, ignore=("notes",)):
+def compare_manifests(expanded, reference, ignore=("notes",), blend_by_name=False):
     """`(ok, detail)` - `expanded` equals `reference` outside the keys and row fields that are expected to go.
 
     `notes` (prose, moving to `docs/`) and each settings row's `min` (read by nothing: `ensure_properties` writes its
     own) are the two things the split is allowed to drop, and they are dropped here rather than in the checker's head,
     so a *third* difference cannot hide behind them.
+
+    `blend_by_name` compares the library by its file name alone, for a manifest that has moved into its own directory:
+    the value goes from `ExampleShader.blend` to `example-1.0/ExampleShader.blend` while the library it means does not
+    change. It is opt-in per run, so an ordinary comparison still catches a manifest naming the wrong library.
 
     A manifest that did not load is a failure with a reason, not an exception: `strip(None)` used to raise
     `AttributeError`, and Blender reports an uncaught exception as exit **0**, so a `--against` naming a shader that
@@ -85,6 +89,8 @@ def compare_manifests(expanded, reference, ignore=("notes",)):
         for row in copy.get("settings") or []:
             if isinstance(row, dict):
                 row.pop("min", None)
+        if blend_by_name and isinstance(copy.get("blend"), str):
+            copy["blend"] = copy["blend"].replace("\\", "/").split("/")[-1]
         return copy
 
     left, right = strip(expanded), strip(reference)
@@ -310,6 +316,8 @@ def parse(argv):
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--addon", default=None)
     parser.add_argument("--against", nargs="*", default=[])
+    parser.add_argument("--blend-by-name", action="store_true",
+                        help="compare `blend` by its file name: for a manifest that has moved into its own directory")
     parser.add_argument("--selftest", action="store_true")
     return parser.parse_known_args(argv)[0]
 
@@ -325,18 +333,14 @@ def shipped_shader_ids(module):
 
 
 def read_raw(module, shader_id):
-    """A shader's own half as a dict, from `<id>/manifest.toml` or `<id>.json` - whichever the folder holds.
+    """A shader's own half as a dict, whatever format and layout the folder holds it in.
 
-    Read here rather than through the loader, because this gate's whole subject is the difference between the file an
-    author wrote and what the loader makes of it.
+    Read through the loader's `stated()` rather than here, because the suffix decides the decoder and the loader is the
+    one thing that knows a manifest may be `<id>/manifest.toml` or a flat `<id>.json`. This gate's subject is the
+    difference between the file an author wrote and what the loader makes of it, so it needs the former, undecorated.
     """
-    import tomllib
-    toml_path = os.path.join(module.DIRECTORY, shader_id, "manifest.toml")
-    if os.path.exists(toml_path):
-        with open(toml_path, "rb") as handle:
-            return tomllib.load(handle)
-    with open(os.path.join(module.DIRECTORY, shader_id + ".json"), encoding="utf-8") as handle:
-        return json.load(handle)
+    manifest, _problems = module.stated(shader_id)
+    return manifest
 
 
 def main():
@@ -401,7 +405,7 @@ def main():
             reference = json.load(handle)
         module._LOADED.clear()
         expanded, problems = module.load(manifest_id)
-        ok, detail = compare_manifests(expanded, reference)
+        ok, detail = compare_manifests(expanded, reference, blend_by_name=options.blend_by_name)
         check("%s expands to the file it replaced" % manifest_id, ok and not problems,
               detail if not problems else "; ".join(problems))
 

@@ -34,7 +34,6 @@ exists to pass on. (Absent means `["big"]`, so a manifest that forgets the field
 Run with `--write` to save both. Idempotent: it rewrites the group, the material, the carrier and the manifest.
 """
 import argparse
-import json
 import os
 import sys
 
@@ -189,32 +188,95 @@ def build_carrier(material):
     return carrier
 
 
-MANIFEST = {
-    "extends": "uma-shader.interface",
-    "id": SHADER_ID,
-    "name": "Example (diffuse only)",
-    "supports": ["big", "mini"],
-    "blend": LIBRARY,
-    "key_prefix": "example_",
-    "group_hints": [GROUP],
-    "materials": {"default": MATERIAL, "eye": MATERIAL},
-    # The node names the shading run looks for in the *model's* material to derive a texture path from. Without this
-    # the run skips every slot with "no source image node to derive the texture path from" - which is what happened
-    # the first time this example was tried: it shaded nothing at all.
-    "source_image_nodes": ["mmd_base_tex", "Image Texture"],
-    "parts": [
-        {"id": "bdy", "match": ["bdy", "body"]},
-        {"id": "hair", "match": ["hair"]},
-        {"id": "face", "match": ["face"]},
-        {"id": "tail", "match": ["tail"]},
-        {"id": "eye", "match": ["eye"], "material": "eye"},
-    ],
-    "textures": {
-        "default": [{"node": "Diffuse Map", "replace": ["diff", "diff"], "colorspace": "sRGB"}],
-        "eye": [{"node": "Diffuse Map", "replace": ["diff", "diff"], "colorspace": "sRGB"}],
-    },
-    "settings": None,
-}
+#: The manifest, written the way a user reads it: TOML with the reasoning in comments beside the keys. It is a template
+#: rather than a dict because this file *is* the example - the thing somebody copies to start their own shader - so the
+#: comments are part of the artifact and cannot live only in this script. `manifest_dict()` parses it, so the template
+#: is proved loadable rather than assumed, and there is one copy of the content.
+#:
+#: `%`-substitution is used for the three names that come from this script's own constants; there are no other `%`
+#: characters in the text.
+MANIFEST_TOML = '''# Example shader: one map, straight through.
+#
+# This file is a shader. Its folder is its id (`%(shader)s`) and the single `.blend` beside it is the library it draws
+# from, so neither is written down here. Everything this file does not state comes from `uma-shader.interface.json` -
+# the shared half: the collection to append, the sun the settings live on, the outline, and the roles every library is
+# expected to carry.
+#
+# Note the order: every plain key is above the first table. In TOML a bare `key = value` written *after* `[a_table]`
+# belongs to that table, which is how a manifest ends up with `materials.settings` and no `settings` at all.
+
+extends = "uma-shader.interface"
+
+# What the shader list shows.
+name = "Example (diffuse only)"
+
+# The node group inside the library that a shaded material wears. If it is not found, the shader silently shades nothing
+# - `Tools/verify_shader_supports.py` in the exporter repository is what asks.
+group_hints = ["%(group)s"]
+
+# `big` is the default; this one can also shade a mini, because the only map it reads is the diffuse, which is the one
+# map a mini's export carries.
+supports = ["big", "mini"]
+
+# The namespace this shader's settings properties live in, so two shaders in one scene keep their values apart.
+key_prefix = "example_"
+
+# Where a model's own texture is looked for when a slot is shaded, **in the model's own material**. Without this the run
+# skips every slot with "no source image node to derive the texture path from" and shades nothing at all.
+source_image_nodes = ["mmd_base_tex", "Image Texture"]
+
+# None of the shared half's controls apply: they address nodes this one-map shader has not got. In JSON this was
+# `"settings": null`; TOML has no null, so `false` says the same thing. Leaving the key out would *inherit* them.
+settings = false
+
+# The materials inside the library, by role. `default` is required; `eye` is what the eye parts copy. Written inline so
+# it cannot swallow the keys that follow it.
+materials = { default = "%(material)s", eye = "%(material)s" }
+
+# Which part of a model is which, in first-match order. A rule with no `material` wears `default`.
+[[parts]]
+id = "bdy"
+match = ["bdy", "body"]
+
+[[parts]]
+id = "hair"
+match = ["hair"]
+
+[[parts]]
+id = "face"
+match = ["face"]
+
+[[parts]]
+id = "tail"
+match = ["tail"]
+
+[[parts]]
+id = "eye"
+match = ["eye"]
+material = "eye"
+
+# The map nodes in this library, and the filename substitution feeding each. `diff` to `diff` keeps the model's own
+# diffuse map - this shader adds nothing to it.
+[[textures.default]]
+node = "Diffuse Map"
+replace = ["diff", "diff"]
+colorspace = "sRGB"
+
+[[textures.eye]]
+node = "Diffuse Map"
+replace = ["diff", "diff"]
+colorspace = "sRGB"
+'''
+
+
+def manifest_text():
+    return MANIFEST_TOML % {"shader": SHADER_ID, "group": GROUP, "material": MATERIAL}
+
+
+def manifest_dict():
+    """The template as data, parsed by the standard library so the file that ships is the file that was checked."""
+    import tomllib
+    return tomllib.loads(manifest_text())
 
 
 def main():
@@ -224,26 +286,33 @@ def main():
     parser.add_argument("--write", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     shaders = os.path.join(options.addon, "uma_addon", "addons", "uma_addon", "operators", "shaders")
+    # A shader is a directory: its manifest, and the library it draws from, in one place. The id is the directory name
+    # and the library is the one `.blend` in it, so the manifest states neither.
+    target = os.path.join(shaders, SHADER_ID)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     group = build_group()
     material = build_material(group)
     build_carrier(material)
+    manifest = manifest_dict()
     say("built %r (%d node(s)) and %r with %d map slot(s), carrier in %r"
         % (group.name, len(group.nodes), material.name, len(MAPS), COLLECTION))
-    say("manifest: %d key(s), %d part rule(s), %d recipe(s)"
-        % (len(MANIFEST), len(MANIFEST["parts"]), len(MANIFEST["textures"])))
+    say("manifest: %d key(s), %d part rule(s), %d recipe(s), parses as TOML"
+        % (len(manifest), len(manifest["parts"]), len(manifest["textures"])))
     if not options.write:
         say("nothing written: pass --write")
         return 0
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(shaders, LIBRARY))
-    with open(os.path.join(shaders, SHADER_ID + ".json"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(MANIFEST, indent=2, ensure_ascii=False) + "\n")
-    stale = os.path.join(shaders, "ExampleShaders.blend")
-    if os.path.exists(stale):
-        os.remove(stale)
-        say("removed the old ExampleShaders.blend")
-    say("written: %s and %s.json beside it" % (LIBRARY, SHADER_ID))
+    os.makedirs(target, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(target, LIBRARY))
+    with open(os.path.join(target, "manifest.toml"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(manifest_text())
+    # What the old layout left behind, so a half-migrated folder cannot keep loading the file this replaced.
+    for stale in (os.path.join(shaders, SHADER_ID + ".json"), os.path.join(shaders, LIBRARY),
+                  os.path.join(shaders, "ExampleShaders.blend")):
+        if os.path.exists(stale):
+            os.remove(stale)
+            say("removed %s" % os.path.basename(stale))
+    say("written: %s/manifest.toml and %s/%s" % (SHADER_ID, SHADER_ID, LIBRARY))
     return 0
 
 

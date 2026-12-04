@@ -389,8 +389,9 @@ def main():
     # chooser lists, so this asks the same question the chooser asks - reading the files raw found none of them.
     shipped = []
     for manifest_id, expanded in sorted(manifests.available(refresh=True).items()):
-        with open(manifests.path_for(manifest_id), encoding="utf-8") as handle:
-            declared = json.loads(handle.read()).get("supports")
+        # The file as written, through the loader's own decoder: a manifest is TOML when it lives in its own directory
+        # and JSON while it is still flat, and this check is about the declaration rather than the format.
+        declared = (manifests.stated(manifest_id)[0] or {}).get("supports")
         shipped.append(manifest_id)
         read_back = manifests.supports(expanded)
         ok, detail = judge_declared(declared, read_back)

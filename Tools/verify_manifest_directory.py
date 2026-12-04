@@ -138,6 +138,11 @@ def scratch_shaders(module, manifest_to_toml, shader_ids):
     return folder
 
 
+def is_directory_shader(module, manifest_id):
+    """Whether this id already lives in its own directory rather than as a flat legacy file."""
+    return os.path.basename(module.path_for(manifest_id)) == module.MANIFEST_NAME
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--addon", default=DEFAULT_ADDON)
@@ -151,41 +156,68 @@ def main():
     manifest_to_toml = converter()
     ids = options.id or module.shader_ids()
     say("== %d shader(s) in %s" % (len(ids), module.DIRECTORY))
-    if not ids:
-        say("nothing to convert: this gate is only meaningful while a flat manifest is still shipped")
+    flat_ids = [item for item in ids if not is_directory_shader(module, item)]
+    converted_ids = [item for item in ids if is_directory_shader(module, item)]
+    say("   %d still flat, %d already in a directory" % (len(flat_ids), len(converted_ids)))
+    if not flat_ids:
+        say("   nothing flat to convert: the conversion question is answered by the directory checks below")
+
     flat_expansions = {}
-    for manifest_id in ids:
+    for manifest_id in flat_ids:
         module._LOADED.clear()
         manifest, problems = module.load(manifest_id)
         check("%s loads from its flat file" % manifest_id, manifest is not None and not problems,
               "; ".join(problems))
         flat_expansions[manifest_id] = manifest
 
-    folder = scratch_shaders(module, manifest_to_toml, ids)
-    say("   converted into %s" % folder)
-    module.DIRECTORY = folder
-    module._LOADED.clear()
-    module._AVAILABLE = (None, None)
-    enumerated = module.shader_ids()
-    check("the scratch folder enumerates the converted shaders", sorted(enumerated) == sorted(ids),
-          "%s against %s" % (enumerated, ids))
-    check("and not the base", module.BASE_ID not in enumerated)
-    for manifest_id in ids:
+    original_directory = module.DIRECTORY
+    if flat_ids:
+        folder = scratch_shaders(module, manifest_to_toml, flat_ids)
+        say("   converted into %s" % folder)
+        module.DIRECTORY = folder
         module._LOADED.clear()
-        manifest, problems = module.load(manifest_id)
-        ok, detail = judge_same_expansion(manifest, flat_expansions[manifest_id])
-        check("%s converts to the same manifest" % manifest_id, ok, detail)
-        if problems:
-            say("      load problems: %s" % "; ".join(problems))
-        ok, detail = judge_derived(manifest, manifest_id)
-        check("%s takes its id and library from the folder" % manifest_id, ok, detail)
-        if manifest is not None and manifest.get("blend"):
-            check("%s's library resolves through blend_path" % manifest_id,
-                  os.path.exists(module.blend_path(manifest["blend"])), module.blend_path(manifest["blend"]))
-        ok, detail = judge_settings(manifest, flat_expansions[manifest_id])
-        check("%s keeps its settings meaning" % manifest_id, ok, detail)
-    check("the converted shaders are all offered by the chooser", sorted(module.available(refresh=True)) == sorted(ids),
-          "%s" % sorted(module.available(refresh=True)))
+        module._AVAILABLE = (None, None)
+        enumerated = module.shader_ids()
+        check("the scratch folder enumerates the converted shaders", sorted(enumerated) == sorted(flat_ids),
+              "%s against %s" % (enumerated, flat_ids))
+        check("and not the base", module.BASE_ID not in enumerated)
+        for manifest_id in flat_ids:
+            module._LOADED.clear()
+            manifest, problems = module.load(manifest_id)
+            ok, detail = judge_same_expansion(manifest, flat_expansions[manifest_id])
+            check("%s converts to the same manifest" % manifest_id, ok, detail)
+            if problems:
+                say("      load problems: %s" % "; ".join(problems))
+            ok, detail = judge_derived(manifest, manifest_id)
+            check("%s takes its id and library from the folder" % manifest_id, ok, detail)
+            if manifest is not None and manifest.get("blend"):
+                check("%s's library resolves through blend_path" % manifest_id,
+                      os.path.exists(module.blend_path(manifest["blend"])), module.blend_path(manifest["blend"]))
+            ok, detail = judge_settings(manifest, flat_expansions[manifest_id])
+            check("%s keeps its settings meaning" % manifest_id, ok, detail)
+
+    if converted_ids:
+        module.DIRECTORY = original_directory
+        module._LOADED.clear()
+        module._AVAILABLE = (None, None)
+        for manifest_id in converted_ids:
+            manifest, problems = module.load(manifest_id)
+            check("%s loads from its own directory" % manifest_id, manifest is not None and not problems,
+                  "; ".join(problems))
+            ok, detail = judge_derived(manifest, manifest_id)
+            check("%s takes its id and library from the folder" % manifest_id, ok, detail)
+            if manifest is not None and manifest.get("blend"):
+                path = module.blend_path(manifest["blend"])
+                check("%s's library is the one inside its directory and it exists" % manifest_id,
+                      os.path.exists(path) and os.path.dirname(os.path.abspath(path)) ==
+                      os.path.abspath(os.path.join(module.DIRECTORY, manifest_id)), path)
+            check("%s is offered by the chooser" % manifest_id, manifest_id in module.available(refresh=True))
+
+    module.DIRECTORY = original_directory
+    module._LOADED.clear()
+    all_offered = module.available(refresh=True)
+    check("every shader the folder holds is offered by the chooser", sorted(all_offered) == sorted(ids),
+          "%s against %s" % (sorted(all_offered), sorted(ids)))
     return report()
 
 
