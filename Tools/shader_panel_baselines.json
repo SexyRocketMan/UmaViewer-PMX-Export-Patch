@@ -69,7 +69,7 @@
     },
     {
       "key": "spork_eye_cry",
-      "label": "Crying",
+      "label": "Eye Cry",
       "kind": "number",
       "section": "Eye highlights",
       "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. The eye is Looper's graph in Spork's library, so this is the same `CrySwitch` the Looper shader's own row drives",
@@ -77,7 +77,7 @@
     },
     {
       "key": "spork_eye_tremble_rate",
-      "label": "Tremble rate",
+      "label": "Eye Tremble Rate",
       "kind": "number",
       "section": "Eye highlights",
       "description": "How fast the highlight angles wander (the shared NoiseGenerator group's TimeScale). 2 is the shipped value; 0 freezes the wander",
@@ -85,7 +85,7 @@
     },
     {
       "key": "spork_eye_tremble_amount",
-      "label": "Tremble amount",
+      "label": "Eye Tremble Amount",
       "kind": "number",
       "section": "Eye highlights",
       "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0.15 is the shipped value",
@@ -93,7 +93,7 @@
     },
     {
       "key": "spork_eye_color_hi0",
-      "label": "Highlight colour",
+      "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Eye highlights",
       "description": "Tint multiplied into the first highlight layer. White leaves the map alone",
@@ -106,7 +106,7 @@
     },
     {
       "key": "spork_eye_color_hi1",
-      "label": "Second highlight colour",
+      "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Eye highlights",
       "description": "Tint multiplied into the second highlight layer",
@@ -134,7 +134,7 @@
   "umashader-0.2.6": [
     {
       "key": "uma_shader_world_light",
-      "label": "Toggle World Light Influence",
+      "label": "World Light",
       "kind": "number",
       "section": "World Light",
       "description": "Off: the shader's own light direction (the sun empty) decides which side is lit. On: the scene's real lighting does, sampled through a Diffuse BSDF and Shader to RGB - the release note's option for the shader to react to world lighting. 0 is off, 1 is on",
@@ -350,7 +350,7 @@
     },
     {
       "key": "uma_shader_eye_cry",
-      "label": "Crying",
+      "label": "Eye Cry",
       "kind": "number",
       "section": "Eye highlights",
       "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. This is the library's own `CrySwitch` - the highlight graph reads it by link, so this is the only thing that decides whether the highlights move",
@@ -358,7 +358,7 @@
     },
     {
       "key": "uma_shader_eye_tremble_rate",
-      "label": "Tremble rate",
+      "label": "Eye Tremble Rate",
       "kind": "number",
       "section": "Eye highlights",
       "description": "How fast the highlight angles wander (the library's NoiseGenerator TimeScale). 2 is the shipped value; 0 freezes the wander and leaves only the size change",
@@ -366,7 +366,7 @@
     },
     {
       "key": "uma_shader_eye_tremble_amount",
-      "label": "Tremble amount",
+      "label": "Eye Tremble Amount",
       "kind": "number",
       "section": "Eye highlights",
       "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0 holds them still, 0.15 is the shipped value, and larger values start to slide the highlights off the eye",
@@ -374,7 +374,7 @@
     },
     {
       "key": "uma_shader_eye_color_hi0",
-      "label": "Highlight colour",
+      "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Eye highlights",
       "description": "Tint multiplied into the first highlight layer (the library's `Color` node). White leaves the map alone; a dimmer colour makes that highlight fainter without touching the threshold that gates it",
@@ -387,7 +387,7 @@
     },
     {
       "key": "uma_shader_eye_color_hi1",
-      "label": "Second highlight colour",
+      "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Eye highlights",
       "description": "Tint multiplied into the second highlight layer (`Color.001`), the same way as the first",

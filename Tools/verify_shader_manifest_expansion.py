@@ -122,6 +122,9 @@ PARENT = {
     "sun": "Uma Sun [DO NOT DELETE]",
     "materials": {"default": "Uma Shader", "brows": "Uma Brows", "outline": "Uma Outline Material",
                   "eye": "Uma Eye"},
+    # A row that names a socket is driven through a group node, so the manifest has to say which group that is - the
+    # loader refuses the combination otherwise, and these rows name sockets.
+    "group_hints": ["Uma Shader"],
     "shipped_textures": {"blush": "shipped_textures/blush.png"},
     "parts": [{"id": "bdy", "match": ["bdy"], "material": "default"},
               {"id": "eye", "match": ["eye"], "material": "eye"}],
@@ -218,6 +221,8 @@ def selftest(module, scratch):
             "materials": {"default": "Uma Shader", "eye": "Uma Eyes"},
             "parts": [{"id": "bdy", "match": ["bdy"]}],
             "textures": {"default": []},
+            # `block-1.0` states a row that names a socket, and a socket is driven through a named group.
+            "group_hints": ["Uma Shader"],
             "settings": {
                 "Eye highlights": [
                     {"stem": "eye_cry", "material": "eye", "target": {"node": "Cry Switch", "socket": "Value"},
@@ -367,16 +372,22 @@ def main():
         check("%s expands without a problem" % name, expanded is not None and not problems,
               "; ".join(problems))
         if shipped.get("extends"):
-            # The shared half arrives; a shader may still decline every settings row (`settings: null`, which the
-            # loader turns into `[]`), so a row count is not the question - the *key* arriving is.
+            # The shared half arrives: the parent's roles, textures and outline. A shader's *settings* are now its
+            # library's interface, so a manifest may state none at all - which is a different thing from declining the
+            # inherited rows (`settings: null`), and a third from stating its own.
             rows = (expanded or {}).get("settings") or []
+            if rows:
+                case = ""
+            elif shipped.get("settings") is False or (shipped.get("settings") is None
+                                                      and "settings" in shipped):
+                case = " (declined on purpose)"
+            else:
+                case = " (none stated: the library supplies the controls)"
             check("%s inherits its shared half" % name,
                   (expanded or {}).get("extends") is None
-                  and bool((expanded or {}).get("materials"))
-                  and "settings" in (expanded or {}),
+                  and bool((expanded or {}).get("materials")),
                   "extends %r, %d role(s), %d row(s)%s" % (
-                      shipped.get("extends"), len((expanded or {}).get("materials") or {}), len(rows),
-                      "" if rows else " (the file declines them)"))
+                      shipped.get("extends"), len((expanded or {}).get("materials") or {}), len(rows), case))
             check("%s carries no prose of its own" % name, "notes" not in shipped,
                   "the file still holds %d character(s) of notes" % len(shipped.get("notes") or ""))
         else:
