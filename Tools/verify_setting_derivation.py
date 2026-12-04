@@ -239,6 +239,18 @@ def selftest(module):
     ok, detail = judge_reports(unmatched, ["no group offers"])
     check("a stated row no group offers is reported rather than passed over", ok, detail)
 
+    # Whose copy is this? Two libraries can carry a group of the same name - both shipped ones carry `Eye Controls` and
+    # `Decal Controls` - so a name cannot decide which shader a material was made from. The tag does, and a copy from
+    # before the tag existed still answers for whatever asks.
+    spork = {"id": "spork-1.0"}
+    looper = {"id": "umashader-0.2.6"}
+    tagged = {"uma_shader_source": "spork-1.0"}
+    check("a copy belongs to the shader its tag names", module.belongs_to(tagged, spork), "spork copy, spork manifest")
+    check("...and not to another one", not module.belongs_to(tagged, looper), "spork copy, Looper manifest")
+    check("an untagged copy belongs to whichever shader asks",
+          module.belongs_to({}, spork) and module.belongs_to({}, looper), "a file from before the tag")
+    check("nothing is nobody's copy", not module.belongs_to(None, spork), "None")
+
     say("")
     say("=" * 100)
     if STATE["failures"]:
