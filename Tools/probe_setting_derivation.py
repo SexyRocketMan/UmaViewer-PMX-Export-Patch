@@ -126,8 +126,8 @@ def report_shader(shader_id, manifest, shaders, control, umashader):
         return
     rows = [row for row in manifest.get("settings") or [] if isinstance(row, dict)]
     # Every role resolved first, because a row can target a node *inside* a material that wears no group at all - the
-    # inherited eye rows do exactly that on Looper and Spork, and counting only roles that have a group node hid seven
-    # rows from the first version of this probe.
+    # inherited eye rows do exactly that on Looper and Spork, and walking rows inside a per-role loop leaves them
+    # uncounted, which reports 0 inner-target rows where there are 7.
     per_role, invented, key_mismatch = {}, [], []
     counts = {"derived": 0, "fed": 0, "inner": 0, "none": 0}
     for role, material_name in sorted((manifest.get("materials") or {}).items()):
