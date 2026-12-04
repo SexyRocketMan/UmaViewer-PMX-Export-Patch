@@ -40,6 +40,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ADDON = "bl_ext.user_default.uma_addon"
 OPERATORS = "uma_addon.addons.uma_addon.operators"
+#: This folder, for the tools a gate shares with the migration - the TOML writer the planted probe is built with.
+TOOLS = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ADDON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..",
                              "uma_addon_agemasen")
 
@@ -331,21 +333,35 @@ def ask(shading, manifests, manifest_id):
 
 
 def plant(addon_repo, manifests):
-    """Write a `["mini"]` manifest beside the shipped ones, for the length of the run."""
-    source = os.path.join(manifests.DIRECTORY, "umashader-0.2.6.json")
-    if not os.path.exists(source):
-        source = os.path.join(addon_repo, "uma_addon", "addons", "uma_addon", "operators", "shaders",
-                              "umashader-0.2.6.json")
-    with open(source, encoding="utf-8") as handle:
-        text = handle.read()
+    """Write a `["mini"]` shader beside the shipped ones, for the length of the run.
+
+    Planted as a **directory**, like every shader now: a TOML manifest whose `blend` borrows the shipped Looper library
+    rather than copying 5 MB of it, since what the gate needs is a shader that declares `["mini"]`, not a working one.
+    The declaration is read through the loader, so this follows the format instead of restating a path into it.
+    """
+    source_id = "umashader-0.2.6"
+    data, source_problems = manifests.stated(source_id)
+    if not isinstance(data, dict):
+        say("  cannot plant: %s does not read (%s)" % (source_id, "; ".join(source_problems)))
+        return None, None
     planted_id = "zz-gate-probe-mini-only"
-    path = os.path.join(manifests.DIRECTORY, planted_id + ".json")
-    data = json.loads(text)
-    data["id"] = planted_id
-    data["name"] = "Gate probe: mini only"
-    data["supports"] = ["mini"]
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
+    folder = os.path.join(manifests.DIRECTORY, planted_id)
+    os.makedirs(folder, exist_ok=True)
+    probe = dict(data)
+    probe["id"] = planted_id
+    probe["name"] = "Gate probe: mini only"
+    probe["supports"] = ["mini"]
+    probe["blend"] = "%s/%s" % (source_id, (manifests.load(source_id)[0] or {}).get("blend", "").split("/")[-1])
+    if not os.path.exists(manifests.blend_path(probe["blend"])):
+        say("  cannot plant: %r is not a library that exists" % (probe["blend"],))
+        return None, None
+    if TOOLS not in sys.path:
+        sys.path.insert(0, TOOLS)
+    import manifest_to_toml
+    text, _dropped = manifest_to_toml.convert(probe, "gate probe", drop=("notes",))
+    path = os.path.join(folder, manifests.MANIFEST_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
     manifests.available(refresh=True)
     return planted_id, path
 
@@ -445,8 +461,13 @@ def main():
         ok, detail = judge_reverse(shipped_on_mini, planted_on_mini, planted_on_big)
         check("the declaration decides, not the class alone", ok, detail)
     finally:
-        if os.path.exists(planted_path):
+        if planted_path and os.path.exists(planted_path):
             os.unlink(planted_path)
+            folder = os.path.dirname(planted_path)
+            try:
+                os.rmdir(folder)          # the planted shader is a directory, so removing its file leaves one behind
+            except OSError:
+                pass
         manifests.available(refresh=True)
     ok, detail = judge_cleanup(os.path.exists(planted_path))
     check("the planted fixture is removed afterwards", ok, detail)

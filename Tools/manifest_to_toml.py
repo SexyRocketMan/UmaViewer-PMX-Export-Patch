@@ -27,6 +27,9 @@ import sys
 #: tables; `recipes` - a table of lists of tables; `none` - allowed to be null, written as `false`.
 SHAPES = {
     "extends": "scalar", "name": "scalar", "key_prefix": "scalar",
+    # `id` and `blend` are what a shader directory supplies, so they are dropped by default - but a manifest that is not
+    # in a directory it owns (a probe borrowing another shader's library) may still state them, so they have a shape.
+    "id": "scalar", "blend": "scalar", "notes": "scalar",
     "supports": "strings", "group_hints": "strings", "source_image_nodes": "strings",
     "settings": "none", "materials": "table",
     "parts": "records", "part_inputs": "records", "textures": "recipes",
@@ -73,12 +76,17 @@ def check_records(value, key):
     return value
 
 
-def convert(manifest, title):
-    """`(text, dropped)` - the TOML for one manifest, and the keys left out because the layout supplies them."""
+def convert(manifest, title, drop=("id", "blend", "notes")):
+    """`(text, dropped)` - the TOML for one manifest, and the keys left out because the layout supplies them.
+
+    `drop` is what this leaves out by default: `id` and `blend` are what a shader directory supplies, and `notes` was
+    prose that moved into `docs/`. A caller that needs them written - a probe planting a manifest that borrows another
+    shader's library - passes a shorter list.
+    """
     lines, tables = [], []
     dropped = []
     for key, value in manifest.items():
-        if key in ("id", "blend", "notes"):
+        if key in drop:
             dropped.append(key)
             continue
         shape = SHAPES.get(key)
