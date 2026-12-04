@@ -23,6 +23,11 @@ that nobody asked for. That list is what an ignore list would be for, so its siz
 
 Sockets are only counted when the material does not feed them **and** their type is one a panel can drive: float, int,
 bool, colour. Vector sockets are reported separately, since a vector is usually data.
+
+The group a role wears, and the interface and fed sockets it offers, are read with `UmaShaderControl.shader_group_of`,
+`interface_of` and `fed_sockets` - the functions the panel itself derives from - so this cannot report a rule the panel
+does not use. `--dump` also records the table the panel's own `ShaderManifest.derive_table` builds from those roles,
+which is what `Tools/verify_setting_derivation.py --interfaces` checks the shipped rows against.
 """
 import json
 import os
@@ -35,10 +40,6 @@ ADDON = "bl_ext.user_default.uma_addon"
 OPERATORS = "uma_addon.addons.uma_addon.operators"
 DEFAULT_ADDON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                              os.pardir, "uma_addon_agemasen")
-
-#: Socket types a control can be built on, and what the row's `kind` would be.
-DRIVEABLE = {"NodeSocketFloat": "number", "NodeSocketInt": "number", "NodeSocketBool": "toggle",
-             "NodeSocketColor": "colour"}
 
 
 def modules(addon):
@@ -56,20 +57,6 @@ def modules(addon):
 
 def say(*parts):
     print(" ".join(str(part) for part in parts), flush=True)
-
-
-def snake(label):
-    """A property-name-friendly form of a socket name: what a deriver would have to produce."""
-    out, previous_lower = [], False
-    for character in label:
-        if character.isalnum():
-            out.append(character.lower())
-            previous_lower = character.islower() or character.isdigit()
-        elif not previous_lower and out and out[-1] != "_":
-            out.append("_")
-        else:
-            out.append("_")
-    return "".join(out).strip("_")
 
 
 def append_library(path):
@@ -91,39 +78,6 @@ def find_material(collection, name):
     return None
 
 
-def group_node(material, control, hints, role_hint=None):
-    """The shader group a role's material wears, by the manifest's own declaration.
-
-    Resolved here rather than through `UmaShaderControl.shader_nodes`, because that function asks the *copy* which
-    shader it came from and these are library **masters**, which carry no such tag - it would fall back to whatever
-    shader the session has active and answer for the wrong library. The rule is the same one, read from the manifest
-    under examination: a per-role `groups` entry if the role has one, else `group_hints`.
-    """
-    if material is None or material.node_tree is None:
-        return None
-    wanted = (role_hint,) if role_hint else tuple(hints or ())
-    for node in material.node_tree.nodes:
-        if node.type == 'GROUP' and node.node_tree is not None and control._hint_matches(node.node_tree.name,
-                                                                                        wanted):
-            return node
-    return None
-
-
-def interface_of(node):
-    """`{socket name: {type, default, min, max, description, panel}}` from a group node's own inputs."""
-    found = {}
-    for item in node.node_tree.interface.items_tree:
-        if getattr(item, "item_type", "SOCKET") != 'SOCKET' or getattr(item, "in_out", None) != 'INPUT':
-            continue
-        found[item.name] = {"type": getattr(item, "socket_type", "?"),
-                            "default": getattr(item, "default_value", None),
-                            "min": getattr(item, "min_value", None),
-                            "max": getattr(item, "max_value", None),
-                            "description": getattr(item, "description", "") or "",
-                            "panel": getattr(getattr(item, "parent", None), "name", "") or ""}
-    return found
-
-
 def jsonable(value):
     """A value a JSON dump can hold: Blender's array properties are RNA arrays, not lists."""
     if value is None or isinstance(value, (str, int, float, bool)):
@@ -137,7 +91,7 @@ def jsonable(value):
 def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     say("")
     say("== %s (%s)" % (shader_id, manifest.get("name")))
-    hints = tuple(manifest.get("group_hints") or ("Uma Shader",))
+    hints = control.shader_group_names(manifest)
     library = append_library(shaders.blend_path(manifest["blend"]))
     if library is None:
         say("   no library collection in %s" % manifest["blend"])
@@ -148,20 +102,21 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     # uncounted, which reports 0 inner-target rows where there are 7.
     per_role, invented, key_mismatch = {}, [], []
     counts = {"derived": 0, "fed": 0, "inner": 0, "none": 0}
+    driveable = shaders.SOCKET_KINDS
     for role, material_name in sorted((manifest.get("materials") or {}).items()):
         material = find_material(library, material_name)
-        node = group_node(material, control, hints, (manifest.get("groups") or {}).get(role))
+        node = control.shader_group_of(material, manifest, role=role)
         if node is None:
             per_role[role] = ({}, set(), material_name)
             say("   role %-8s %-22s no group node matching %s" % (role, material_name, hints))
             continue
-        interface = interface_of(node)
-        fed = {socket.name for socket in node.inputs if socket.is_linked}
+        interface = control.interface_of(node)
+        fed = control.fed_sockets(node)
         per_role[role] = (interface, fed, material_name)
         say("   role %-8s %-22s group %-26s %d socket(s), %d fed by the material"
             % (role, material_name, node.node_tree.name, len(interface), len(fed)))
         for name in sorted(interface):
-            mark = "fed" if name in fed else DRIVEABLE.get(interface[name]["type"], "vector/other")
+            mark = "fed" if name in fed else driveable.get(interface[name]["type"], "vector/other")
             say("      socket %-28s %-22s %-12s default=%r" % (name, interface[name]["type"], mark,
                                                                interface[name]["default"]))
 
@@ -180,35 +135,50 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
             say("      row %-28s (%s) names a socket the material FEEDS - not a knob" % (label, role))
         elif label in interface:
             counts["derived"] += 1
-            derived_key = snake(label)
+            derived_key = shaders.snake(label)
             hand_chosen = bool(stated) and not stated.endswith(derived_key)
             if hand_chosen:
                 key_mismatch.append((label, stated, derived_key))
             say("      row %-28s (%s) derivable: kind %s, default %r, range %r..%r, key %r (file states %r)%s"
-                % (label, role, DRIVEABLE.get(interface[label]["type"], "?"), interface[label]["default"],
+                % (label, role, driveable.get(interface[label]["type"], "?"), interface[label]["default"],
                    interface[label]["min"], interface[label]["max"], derived_key, stated,
                    "  <- hand-chosen key" if hand_chosen else ""))
         else:
             counts["none"] += 1
             say("      row %-28s (%s) names no socket of this group - can never reach a control" % (label, role))
 
+    held = shaders.per_part_sockets(manifest)
     for role, (interface, fed, _material_name) in sorted(per_role.items()):
         for name in sorted(interface):
-            if name in fed or interface[name]["type"] not in DRIVEABLE:
+            if name in fed or interface[name]["type"] not in driveable:
                 continue
             if not any(row.get("input") == name and row.get("material", "default") == role for row in rows):
                 invented.append((role, name))
-                say("      socket %-28s (%s) UNUSED by any row - a deriver would expose it" % (name, role))
+                say("      socket %-28s (%s) no row names it - %s" % (name, role,
+                                                                     "held back: the manifest sets it per part"
+                                                                     if name in held else "a deriver would expose it"))
     say("   rows: %d derivable, %d fed, %d inner-target, %d naming no socket"
         % (counts["derived"], counts["fed"], counts["inner"], counts["none"]))
-    say("   sockets a deriver would expose with no row behind them: %d %s"
-        % (len(invented), sorted(set(name for _role, name in invented))))
+    say("   sockets no row names, that the manifest does not set itself: %d %s"
+        % (len({name for _role, name in invented if name not in held}),
+           sorted({name for _role, name in invented if name not in held})))
     say("   derivable rows whose stated key is hand-chosen rather than the socket's own: %d %s"
         % (len(key_mismatch), [(stated, derived) for _label, stated, derived in key_mismatch][:6]))
+
+    # The table the panel would actually build from these roles, by the panel's own function: what the gate compares
+    # the shipped rows against, and the only version of the answer that cannot drift from it.
+    roles = [(role, interface, fed) for role, (interface, fed, _name) in sorted(per_role.items())]
+    derived_rows, derived_report = shaders.derive_table(manifest, roles)
+    say("   the panel's own derivation: %d row(s) from %d role(s), %s"
+        % (len(derived_rows), len(roles),
+           {key: value for key, value in derived_report.items() if value and key != "controls"}))
     dump = {"roles": [[role, {name: {field: jsonable(value) for field, value in socket.items()}
                              for name, socket in interface.items()}, sorted(fed)]
                       for role, (interface, fed, _material_name) in sorted(per_role.items())],
             "stated": [dict(row, default=jsonable(row.get("default"))) for row in rows],
+            "derived": [{"key": row.get("key"), "input": row.get("input"), "kind": row.get("kind"),
+                         "section": row.get("section"), "derived": bool(row.get("derived")),
+                         "target": row.get("target")} for row in derived_rows],
             "prefix": (stated_raw or {}).get("key_prefix") or "",
             "name": manifest.get("name") or shader_id}
     return counts, invented, dump
@@ -238,7 +208,10 @@ def main():
             collected[shader_id] = result[2]
     if dump_path:
         with open(dump_path, "w", encoding="utf-8") as handle:
-            json.dump(collected, handle, indent=2, sort_keys=True)
+            # In order, not sorted: a role's interface is a *sequence* - it is the panel's row order and the order a
+            # collision between two roles is decided in - and sorting the keys turned it into an alphabetical fiction
+            # the gate then measured instead of the library.
+            json.dump(collected, handle, indent=2)
         say("")
         say("wrote %s for %d shader(s)" % (dump_path, len(collected)))
         say("   verify_setting_derivation.py --interfaces <that file> asks whether the derivation reproduces them")

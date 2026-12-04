@@ -10,9 +10,15 @@ force a socket, an ignore list reports what it stopped matching, and a row that 
 passed through because no interface can describe it.
 
 `--selftest` runs those rules on synthetic interfaces and needs no Blender at all: the function is pure, so a mistake in
-the rule and a mistake in the plumbing cannot look the same. `--interfaces` takes the dump
-`Tools/probe_setting_derivation.py --dump` writes from the shipped libraries and asks the question the migration needs:
-**is every settings row a shader states either derived from its groups or passed through as an inner target?**
+the rule and a mistake in the plumbing cannot look the same. Two of the cases are the ones a wired-up panel turns on:
+a socket the manifest **sets itself** per part or per texture rule is never a per-character knob, and a table that came
+out empty or unanswered **reports** rather than drawing a page of sliders no node reads.
+
+`--interfaces` takes the dump `Tools/probe_setting_derivation.py --dump` writes from the shipped libraries and asks the
+questions the migration needs: **is every settings row a shader states either derived from its groups or passed
+through as an inner target**, and **does the panel's own `derive_table` keep those rows, in the file's order, while
+reporting nothing** - a derived panel that reorders or renames is a panel the user has to relearn, and one that reports
+a fault is a panel they would be right not to trust.
 """
 import argparse
 import json
@@ -88,6 +94,24 @@ def judge_ignored_missing(report, name):
 def judge_unmatched(report, key):
     """A stated row naming nothing is not dropped - it is passed through and reported."""
     return (key in report.get("overrides_unmatched", [])), "unmatched %s" % (report.get("overrides_unmatched"),)
+
+
+def judge_per_part(rows, report, names):
+    """A socket the manifest sets per part is held back, and the report says which rule held it."""
+    still = sorted(row.get("input") for row in rows if row.get("input") in names)
+    if still:
+        return False, "still a control: %s" % (still,)
+    matched = {entry.split(" (")[0] for entry in report.get("ignored_hit") or []}
+    missing = sorted(set(names) - matched)
+    return (not missing), ("held back and reported: %s" % sorted(matched) if not missing
+                           else "unreported: %s" % (missing,))
+
+
+def judge_reports(problems, want):
+    """Whether a report says what it has to - a report that stays quiet is the failure being tested."""
+    text = " | ".join(problems or [])
+    missing = [fragment for fragment in want if fragment not in text]
+    return (not missing), "said %r" % (text or "nothing",)
 
 
 # --------------------------------------------------------------------- selftest
@@ -169,6 +193,40 @@ def selftest(module):
     ok, detail = judge_unmatched(report, "nothing")
     check("a stated row naming nothing is reported and kept", ok and len(rows) == 1, detail)
 
+    # A socket the manifest sets *itself*, per part or per texture rule, is not a per-character knob: `Toggle If Face`
+    # is 1 on the face and 0 on the body, and one value on the root empty drives both copies to the same number.
+    per_part = {"part_inputs": [{"part": "face", "input": "Toggle If Face", "value": 1}],
+                "textures": {"default": [{"node": "Emi Map",
+                                          "set_inputs": [{"group": "Uma Shader", "input": "Emi Toggle", "value": 1}]}]}}
+    names = module.per_part_sockets(per_part)
+    check("a manifest's per-part sockets are read out of its own rules", names == {"Toggle If Face", "Emi Toggle"},
+          names)
+    rows, report = module.derive_settings(
+        [("default", {"Toggle If Face": float_socket, "Emi Toggle": float_socket, "Exposure": float_socket}, set())],
+        ignored=names)
+    ok, detail = judge_per_part(rows, report, names)
+    check("...and neither of them becomes a control", ok, detail)
+    check("...while the socket beside them still does", [row["key"] for row in rows] == ["exposure"],
+          [row["key"] for row in rows])
+
+    # A table nobody can believe is the expensive failure - it looks like a panel and drives nothing - so it reports.
+    stated_row = {"input": "Exposure", "key": "exposure", "kind": "number", "default": 0.5, "section": "Body"}
+    healthy, healthy_report = module.derive_settings([("default", {"Exposure": float_socket}, set())],
+                                                    stated=[stated_row])
+    quiet = module.derivation_problems({"settings": [stated_row]}, [("default", {"Exposure": float_socket}, set())],
+                                       healthy, healthy_report)
+    check("a table that derives cleanly reports nothing", quiet == [], quiet)
+    silent = module.derivation_problems({"settings": [stated_row]}, [], healthy, healthy_report)
+    ok, detail = judge_reports(silent, ["no shader group node"])
+    check("a table derived from no role reports instead of rendering", ok, detail)
+    gone, gone_report = module.derive_settings(
+        [("default", {}, set())],
+        stated=[{"input": "Gone", "key": "gone", "kind": "number", "default": 1.0}])
+    unmatched = module.derivation_problems({"settings": [{"input": "Gone", "key": "gone"}]},
+                                           [("default", {}, set())], gone, gone_report)
+    ok, detail = judge_reports(unmatched, ["no group offers"])
+    check("a stated row no group offers is reported rather than passed over", ok, detail)
+
     say("")
     say("=" * 100)
     if STATE["failures"]:
@@ -184,10 +242,19 @@ def selftest(module):
 
 
 def against_shipped(module, dump_path):
-    """Every stated row is either derived from a group or passed through as an inner target."""
+    """Does the derivation reproduce the panels the shipped shaders have today, and say when it cannot?
+
+    Two questions per shader. **The table**: derive from the roles the probe read off the library with the panel's own
+    `derive_table`, and require every key the file states to be there, in the file's order - a derived panel that
+    reorders or renames is the panel a user has to relearn. Extra rows are allowed and counted: a socket no row
+    mentions is a control the file never had, and it is named rather than passed over. **The report**: a shader whose
+    table derives cleanly must have nothing to report, or the panel's red line means nothing.
+    """
     with open(dump_path, encoding="utf-8") as handle:
         dumped = json.load(handle)
     for shader_id, data in sorted(dumped.items()):
+        module._LOADED.clear()
+        manifest, load_problems = module.load(shader_id)
         prefix = data.get("prefix") or ""
         roles = [(role, interface, set(fed)) for role, interface, fed in data.get("roles") or []]
         stated = data.get("stated") or []
@@ -213,10 +280,40 @@ def against_shipped(module, dump_path):
             say("     stays authored: %s -> %s.%s" % (row.get("key"), (row.get("target") or {}).get("node")
                                                       or (row.get("target") or {}).get("group"),
                                                       (row.get("target") or {}).get("socket")))
-    return report()
+
+        # The panel's own path, on the same roles: prefix, the sockets the manifest sets per part, and its name as the
+        # section for a socket that sits in no panel.
+        if not check("%s loads for the panel's own derivation" % shader_id, manifest is not None,
+                     "; ".join(load_problems)):
+            continue
+        table, report = module.derive_table(manifest, roles)
+        table_keys = [row.get("key") for row in table]
+        stated_keys = [row.get("key") for row in manifest.get("settings") or []]
+        check("%s: the derived panel keeps every stated key, in the file's order" % shader_id,
+              [key for key in table_keys if key in set(stated_keys)] == stated_keys,
+              "%s against %s" % (table_keys, stated_keys))
+        invented = [row.get("key") for row in table if row.get("derived")]
+        say("   the panel would draw %d row(s), %d of them a socket the file never named: %s"
+            % (len(table_keys), len(invented), invented))
+        check("%s: an invented row is named the way the shader names its keys" % shader_id,
+              all(key.startswith(prefix) for key in invented) if prefix else True,
+              "%s against the prefix %r" % (invented, prefix))
+        # The one this rule exists for: a socket the manifest sets per part is a *part's* value, and a per-character
+        # knob on it drives the face and the body to the same number.
+        held = module.per_part_sockets(manifest)
+        leaked = sorted({row.get("input") for row in table if row.get("derived")} & held)
+        check("%s: no socket the manifest sets per part becomes a control" % shader_id, not leaked,
+              "%s leaked past %s" % (leaked, sorted(held)))
+        problems = module.derivation_problems(manifest, roles, table, report)
+        check("%s: a table that derives cleanly reports nothing" % shader_id, not problems, "%s" % (problems,))
+        # The failure this whole rule exists for: no group on the copies, and the panel has to say so.
+        silent = module.derivation_problems(manifest, [], table, report)
+        check("%s: with no group to derive from, the derivation says so" % shader_id, bool(silent), "%s" % (silent,))
+    return report_summary()
 
 
-def report():
+def report_summary():
+    """The verdict: the count, and every check that failed by name."""
     say("")
     say("=" * 100)
     if STATE["failures"]:
