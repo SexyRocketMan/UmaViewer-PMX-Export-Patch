@@ -63,8 +63,19 @@ def example_block(guide_text, index=0):
 
 
 def documented_keys(guide_text):
-    """The keys the guide's key table lists: a table row whose first cell is a backticked key."""
-    return set(re.findall(r"^\| `([a-z_]+)`", guide_text, re.M))
+    """The keys the guide's **key table** lists.
+
+    Scoped to the `## Keys` section on purpose: the page also carries a table of texture-rule fields (`node`, `replace`,
+    `colorspace`, …), which are not manifest keys, and an earlier version of this function read them as if they were.
+    """
+    start = guide_text.find("\n## Keys")
+    if start < 0:
+        return set()
+    section = guide_text[start:]
+    end = section.find("\n## ", 1)
+    if end > 0:
+        section = section[:end]
+    return set(re.findall(r"^\| `([a-z_]+)`", section, re.M))
 
 
 def stage_and_load(module, text, base_path, scratch):

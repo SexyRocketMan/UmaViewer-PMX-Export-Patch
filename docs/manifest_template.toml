@@ -1,25 +1,25 @@
-# Copy this file into your shader's directory as `manifest.toml`. The directory name is the shader's id, and the single
-# .blend beside this file is its library, so neither is written here.
+# Copy this file into your shader's directory as `manifest.toml`. The directory name is the shader's id and the single
+# .blend beside it is its library, so neither is written here.
 #
 # Every row in the panel comes from your node group's interface: a socket is a control, its description is the tooltip,
-# the panel it sits in is the section, and its Min/Max are the slider's range. This file states only what the library
-# cannot: which materials take which role, which material names are which part, and which image nodes to fill.
+# the interface panel it sits in is the section, and its Min/Max are the slider's range. This file states only what the
+# library cannot: which material takes which role, which names are which part, and which image nodes to fill.
 
-extends = "uma-shader.interface"          # the half every shader shares: roles, the eye and decal groups, the outline
+extends = "uma-shader.interface"          # the half every shader shares: roles, recipes, the outline
 
 name = "My Shader"                        # what the chooser and the panel call it
 supports = ["big"]                        # "big", "mini", or both - only claim a class you have tested
 key_prefix = "myshader_"                  # every ID property is this plus the socket name; renaming it renames values
-group_hints = ["My Shader Group"]         # the node group a shaded material wears. Not optional: without it nothing drives
-materials = { default = "My Body" }       # role -> the master material in your library. `default` is required
-source_image_nodes = ["mmd_base_tex", "Image Texture"]   # where the model's own maps are found in an export
-# The shared half maps the `eye` and `decal` roles onto groups of their own (`Eye Controls`, `Decal Controls`). That is a
-# claim about roles, so a shader that declares neither has to say so - otherwise the loader reports that `groups` names a
-# role `materials` does not declare. Declare those roles above instead if your library has them.
+group_hints = ["My Shader Group"]         # the group names a shaded material may wear. Without it nothing is driven
+materials = { default = "My Body" }       # role -> master material in your library. `default` is required
+source_image_nodes = ["mmd_base_tex", "Image Texture"]   # node names searched on the MODEL's material for its own maps
+# The shared half maps the `eye` and `decal` roles onto groups of their own, and declares no eye role. A shader with no
+# eye role says so here; one whose eye material carries its own group names that group instead:
+#   groups = { eye = "My Eye Glow" }
 groups = {}
 
-# Which material names are which part. `match` is a list of substrings, first match wins; `material` names a role above,
-# and a part without one takes `default`.
+# Which material names are which part: `match` is a list of substrings, the first rule that matches wins, and a part
+# without `material` takes `default`. A material no rule matches is NOT shaded at all.
 [[parts]]
 id = "bdy"
 match = ["bdy", "body"]
@@ -28,8 +28,15 @@ match = ["bdy", "body"]
 id = "hair"
 match = ["hair"]
 
-# The image nodes to fill, one recipe block per role. `source` takes the model's own map; `replace` looks one up by
-# filename keyword and `keywords` is what that name must contain; `colorspace` follows the map's contents, not its slot.
+# `material = "eye"` on a part takes a role declared in `materials` above, e.g. for parts whose graph is its own.
+# [[parts]]
+# id = "eye"
+# match = ["eye"]
+# material = "eye"
+
+# The image nodes to fill, one block per role. `source` takes the map the model's material carried; `replace` is exactly
+# two entries and substitutes in the model's map filename; `keywords` is a folder search when the substituted file is
+# not there; `colorspace` is Blender's own - sRGB for colour, Non-Color for data.
 [[textures.default]]
 node = "Diffuse Map"
 source = true
@@ -40,14 +47,24 @@ node = "Shaded Map"
 replace = ["diff", "shad_c"]
 colorspace = "sRGB"
 
-# Optional: a group input set for one part before the panel is touched. A socket named here is not a panel control.
+# A map the export may not carry: silent when missing, and it can switch a group socket on as it binds.
+# [[textures.default]]
+# node = "Emi Map"
+# replace = ["diff", "emi"]
+# colorspace = "Non-Color"
+# optional = true
+# set_inputs = [{ group = "My Shader Group", input = "Emission Toggle", value = 1 }]
+
+# A group socket set for one part before the panel is touched. A socket named here is not a panel control - leave it
+# unnamed and the panel drives one value into every part.
 # [[part_inputs]]
 # part = "face"
 # group = "My Shader Group"
 # input = "Is This The Face"
 # value = 1
 
-# Optional: rows that rename a control or correct one of its fields. Everything not stated comes from the socket.
+# Rows that rename a control or correct one of its fields. Everything not stated comes from the socket. The shared half
+# states no rows, so `settings = false` is only for saying this shader has none.
 # [[settings."Rimlight"]]
 # input = "Rim Light Size"
 # name = "Rim width"
