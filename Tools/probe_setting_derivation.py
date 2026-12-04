@@ -91,12 +91,20 @@ def find_material(collection, name):
     return None
 
 
-def group_node(material, control, hints):
+def group_node(material, control, hints, role_hint=None):
+    """The shader group a role's material wears, by the manifest's own declaration.
+
+    Resolved here rather than through `UmaShaderControl.shader_nodes`, because that function asks the *copy* which
+    shader it came from and these are library **masters**, which carry no such tag - it would fall back to whatever
+    shader the session has active and answer for the wrong library. The rule is the same one, read from the manifest
+    under examination: a per-role `groups` entry if the role has one, else `group_hints`.
+    """
     if material is None or material.node_tree is None:
         return None
+    wanted = (role_hint,) if role_hint else tuple(hints or ())
     for node in material.node_tree.nodes:
         if node.type == 'GROUP' and node.node_tree is not None and control._hint_matches(node.node_tree.name,
-                                                                                            hints):
+                                                                                        wanted):
             return node
     return None
 
@@ -142,7 +150,7 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     counts = {"derived": 0, "fed": 0, "inner": 0, "none": 0}
     for role, material_name in sorted((manifest.get("materials") or {}).items()):
         material = find_material(library, material_name)
-        node = group_node(material, control, hints)
+        node = group_node(material, control, hints, (manifest.get("groups") or {}).get(role))
         if node is None:
             per_role[role] = ({}, set(), material_name)
             say("   role %-8s %-22s no group node matching %s" % (role, material_name, hints))

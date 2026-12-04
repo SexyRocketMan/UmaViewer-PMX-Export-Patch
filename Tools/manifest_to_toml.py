@@ -29,7 +29,7 @@ SHAPES = {
     "extends": "scalar", "name": "scalar", "key_prefix": "scalar",
     # `id` and `blend` are what a shader directory supplies, so they are dropped by default - but a manifest that is not
     # in a directory it owns (a probe borrowing another shader's library) may still state them, so they have a shape.
-    "id": "scalar", "blend": "scalar", "notes": "scalar",
+    "id": "scalar", "blend": "scalar", "notes": "scalar", "groups": "table",
     "supports": "strings", "group_hints": "strings", "source_image_nodes": "strings",
     "settings": "none", "materials": "table",
     "parts": "records", "part_inputs": "records", "textures": "recipes",
