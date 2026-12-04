@@ -5,7 +5,7 @@
 # the interface panel it sits in is the section, and its Min/Max are the slider's range. This file states only what the
 # library cannot: which material takes which role, which names are which part, and which image nodes to fill.
 
-extends = "uma-shader.interface"          # the half every shader shares: roles, recipes, the outline
+extends = "uma-shader.interface"          # the shared half: roles, recipes, the outline. See MANIFEST_FORMAT.md
 
 name = "My Shader"                        # what the chooser and the panel call it
 supports = ["big"]                        # "big", "mini", or both - only claim a class you have tested
@@ -13,13 +13,14 @@ key_prefix = "myshader_"                  # every ID property is this plus the s
 group_hints = ["My Shader Group"]         # the group names a shaded material may wear. Without it nothing is driven
 materials = { default = "My Body" }       # role -> master material in your library. `default` is required
 source_image_nodes = ["mmd_base_tex", "Image Texture"]   # node names searched on the MODEL's material for its own maps
-# The shared half maps the `eye` and `decal` roles onto groups of their own, and declares no eye role. A shader with no
-# eye role says so here; one whose eye material carries its own group names that group instead:
-#   groups = { eye = "My Eye Glow" }
+# The shared half maps the `eye` and `decal` roles onto groups of their own and declares no eye role, so a shader with no
+# eye role says so here. A table you state replaces the inherited one, so restate `decal` if you use that role:
+#   groups = { eye = "My Eye Glow", decal = "Decal Controls" }
 groups = {}
 
-# Which material names are which part: `match` is a list of substrings, the first rule that matches wins, and a part
-# without `material` takes `default`. A material no rule matches is NOT shaded at all.
+# Which material names are which part: `match` is a list of substrings, the first rule that matches wins (put specific
+# families first), and a part without `material` takes `default`. A material no rule matches is NOT shaded - the run
+# lists those. The `id` is also the text the texture search looks for, so name it like the export's own stem.
 [[parts]]
 id = "bdy"
 match = ["bdy", "body"]
@@ -28,15 +29,15 @@ match = ["bdy", "body"]
 id = "hair"
 match = ["hair"]
 
-# `material = "eye"` on a part takes a role declared in `materials` above, e.g. for parts whose graph is its own.
+# `material = "eye"` on a part takes a role declared in `materials` above, for parts whose graph is its own.
 # [[parts]]
 # id = "eye"
 # match = ["eye"]
 # material = "eye"
 
 # The image nodes to fill, one block per role. `source` takes the map the model's material carried; `replace` is exactly
-# two entries and substitutes in the model's map filename; `keywords` is a folder search when the substituted file is
-# not there; `colorspace` is Blender's own - sRGB for colour, Non-Color for data.
+# two entries and substitutes in the model's map filename; `keywords` is a folder search when the substituted file is not
+# there; `colorspace` is what the node expects - sRGB for a map shown as colour, Non-Color for one read as data.
 [[textures.default]]
 node = "Diffuse Map"
 source = true
@@ -47,7 +48,8 @@ node = "Shaded Map"
 replace = ["diff", "shad_c"]
 colorspace = "sRGB"
 
-# A map the export may not carry: silent when missing, and it can switch a group socket on as it binds.
+# A second map found beside the first, from an export that may have neither: silent when missing, and it can switch a
+# group socket on as it binds. The shipped Emi Map is Non-Color because its node multiplies a mask.
 # [[textures.default]]
 # node = "Emi Map"
 # replace = ["diff", "emi"]
@@ -55,16 +57,24 @@ colorspace = "sRGB"
 # optional = true
 # set_inputs = [{ group = "My Shader Group", input = "Emission Toggle", value = 1 }]
 
-# A group socket set for one part before the panel is touched. A socket named here is not a panel control - leave it
-# unnamed and the panel drives one value into every part.
+# A role whose material has an image node the shared recipes do not cover. The shared half already binds `Iris Map` and
+# the three `Highlight Map` slots, so a role only needs a block like this for a *different* node.
+# [[textures.eye]]
+# node = "Glare Map"
+# replace = ["eye0", "glare"]
+# colorspace = "Non-Color"
+# optional = true
+
+# A group socket set for one part before the panel is touched. Naming the socket once takes it off the panel for every
+# part; each part that needs its own value gets its own block.
 # [[part_inputs]]
 # part = "face"
 # group = "My Shader Group"
 # input = "Is This The Face"
 # value = 1
 
-# Rows that rename a control or correct one of its fields. Everything not stated comes from the socket. The shared half
-# states no rows, so `settings = false` is only for saying this shader has none.
+# Rows that rename a control or correct one of its fields. Everything not stated comes from the socket. No rows are
+# inherited, so omitting `settings` and writing `settings = false` mean the same thing.
 # [[settings."Rimlight"]]
 # input = "Rim Light Size"
 # name = "Rim width"

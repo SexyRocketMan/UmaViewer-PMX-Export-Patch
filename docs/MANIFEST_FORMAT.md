@@ -13,18 +13,18 @@ operators/shaders/
 ```
 
 The id and the library are read from the folder, so neither is written in the file. Two `.blend` files in the directory
-is an error the loader reports; if your library must share a folder, name its file with `blend = "<file name>"`.
+is an error the loader reports; if your library must share a folder with another, name its file with `blend = "<file>"`.
 
 ## The shortest file that works
 
 ```toml
-extends = "uma-shader.interface"          # the half every shader shares: roles, recipes, the outline
+extends = "uma-shader.interface"          # the half every shader shares
 name = "Blob"                             # what the chooser and the panel call it
 supports = ["big"]                        # "big", "mini", or both
 key_prefix = "blob_"                      # the start of every ID property this shader writes
 group_hints = ["Blob Toon"]               # the node group a shaded material wears
 materials = { default = "Blob Body" }     # role -> the library's master material
-source_image_nodes = ["mmd_base_tex", "Image Texture"]   # where a model's own map nodes are found
+source_image_nodes = ["mmd_base_tex", "Image Texture"]   # where a model's own map node is looked for
 groups = {}                               # the shared eye/decal groups do not apply to a shader with neither role
 
 [[parts]]
@@ -37,39 +37,54 @@ match = ["hair"]
 
 [[textures.default]]
 node = "Diffuse Map"                      # an image node in the default role's material
-source = true                             # fill it with the map the model's material already had
+source = true                             # fill it with the map the model's material carried
 colorspace = "sRGB"
 ```
 
 Copy [`manifest_template.toml`](manifest_template.toml) and edit it. Both this example and the template are loaded
 through the real loader by `Tools/verify_manifest_guide.py`, so what is printed here works.
 
+## What `extends` gives you
+
+`extends = "uma-shader.interface"` folds in the half both shipped shaders state identically. Concretely:
+
+| it brings | contents |
+|---|---|
+| `materials` | `brows = "Uma Brows"`, `decal = "Uma Decal"`, `outline = "Uma Outline Material"` - material names **your library has to contain** if you route a part to those roles |
+| `groups` | `eye = "Eye Controls"`, `decal = "Decal Controls"` |
+| `textures` | `brows` = `Diffuse Map`; `eye` = `Iris Map` plus `Highlight Map 0/1/2` looked up as `eyehi00/01/02`; `decal` = `Decal Map` |
+| `outline` | the `Uma Outline v2` shell: group, modifier, material, the attributes it reads, and the socket that takes the material |
+| `collection`, `sun` | the library collection `Shading` appends, and the light-direction empty |
+| `settings` | **none** - no rows are inherited |
+
+So the eye's maps are already bound, and a shader that adds nothing to them needs no eye recipe at all. Add a recipe only
+for an image node the shared recipes do not cover.
+
 ## Roles, parts and groups
 
 Three keys, three different questions:
 
-* **`materials`** — role -> the master material in your library. `default` is required. **Roles are yours**: `eye`,
-  `face`, `skirt`, `tail` and any other name you like, declared by appearing in this table. The shared half adds
-  `brows`, `decal` and `outline` for you.
-* **`parts`** — which material *names* are which part, and which role each part wears. The `parts` list is tried in
-  order and the **first** rule with any `match` substring in the material's name wins, so put the specific families
-  before the general ones (`eye` before `bdy` if a name contains both). A part's `id` is yours to name. No `material`
-  on a part means `default`.
-* **`groups`** — role -> the node group that role's material wears, **when it is not one of the `group_hints` names**.
-  This is the override; `group_hints` is the set every role falls back on.
+* **`materials`** - role -> the master material in your library. `default` is required. **Roles are yours**: `eye`,
+  `face`, `trim`, `tail`, any name, declared by appearing in this table. The shared half adds `brows`, `decal` and
+  `outline`, whose material names your library must contain - a library without `Uma Brows` cannot serve the `brows` role
+  and the run says so.
+* **`parts`** - which material *names* are which part, and which role each part wears. The list is tried in order and the
+  **first** rule with any `match` substring in the material's name wins, so put specific families before general ones
+  (`eye` before `bdy` if a name contains both). No `material` means `default`. **A part's `id` is also the text the
+  texture search looks for**, so name it like the export's own stem: `bdy`, `hair`, `tail`, `face`, `eye`.
+* **`groups`** - role -> the node group that role's material wears. `group_hints` is the set of names any role may wear
+  (each material is matched against the names it actually carries); `groups` is the per-role answer when that is not
+  enough. The inherited table is exactly `{eye = Eye Controls, decal = Decal Controls}`, and **a table you state replaces
+  it**, so restate `decal` if your shader routes a part to the decal role.
 
-**A material that no `match` names is not shaded at all.** It is left as the model shipped it, with no message. If a part
-of the model looks wrong, the missing `match` is the first thing to check.
+**A material that no `match` names is not shaded at all**, and the run lists them: `N slot(s) matched no 'parts' rule`.
+Check that list against your `parts` first when a part looks wrong.
 
 ```toml
-materials = { default = "Blob Body", eye = "Blob Eyes" }
-group_hints = ["Blob Toon", "Blob Eye Glow"]   # body, hair, face and skirt wear the first; the eyes the second
-# or, to be explicit about the eye instead of listing its group above:
-# groups = { eye = "Blob Eye Glow" }
+materials = { default = "Nebula Body", eye = "Nebula Eye" }
+group_hints = ["Nebula Toon"]                  # the body, hair, face and trim wear this one
+groups = { eye = "Nebula Iris Glow" }          # the eyes wear a graph of their own - note `decal` is now dropped
 ```
-
-The eye's group is the usual reason to need `groups`: a role whose material wears a graph of its own. A role named in
-`groups` must also be declared in `materials`.
 
 ## The panel is your group's interface
 
@@ -77,46 +92,48 @@ The eye's group is the usual reason to need `groups`: a role whose material wear
 group's input sockets** - so a control is a socket, not a line in this file:
 
 * **add a control**: add an input socket to the group. It appears in the panel, with its default.
-* **its tooltip** is the socket's *Description* field; **its section** is the interface *Panel* the socket sits in;
-  **its slider range** is the socket's *Min* and *Max*.
+* **its tooltip** is the socket's *Description*; **its section** is the interface *Panel* the socket sits in; **its
+  slider range** is the socket's *Min* and *Max*.
 * **its label and its ID property** are its name: a socket called `Rim Light Size` writes `blob_rim_light_size`. Name it
   the way you want the property named.
 * **a colour control** needs a *Color* socket, or Blender draws four numbers instead of a picker.
 * **a socket the material feeds is not a control** - an image going into it is data, so it is left out of the panel.
 
-**A socket set per part is not a control either.** Name it in `part_inputs` (or a texture rule's `set_inputs`) and the
-panel leaves it alone; leave it unnamed and the panel drives **one value into every part** - so a per-part value baked
-into a master material is overwritten unless the manifest claims that socket.
+**A socket you set per part is not a panel control.** One `part_inputs` block naming a socket takes that socket off the
+panel for every part; the blocks themselves are per part, so a part that needs a different value gets its own block. A
+socket you leave unnamed is driven with one value into every part, which overwrites whatever the master material had
+baked there.
 
 ```toml
-# one part's own value, set before the panel is touched; `part` is a part id above
+# a part's own value, set before the panel is touched
 [[part_inputs]]
-part = "face"
-group = "Blob Toon"
-input = "Toggle If Face"                  # a socket on that group
+part = "trim"                             # a part id from `parts`
+group = "Nebula Toon"
+input = "Glow Line"                       # a socket on that group
 value = 1
 
-# the same, from a texture rule: switch a group socket on when this map is bound
+# the same from a texture rule: switch a group socket on when this map is bound
 [[textures.default]]
 node = "Emi Map"
 replace = ["diff", "emi"]
+optional = true
 colorspace = "Non-Color"
-set_inputs = [{ group = "Blob Toon", input = "Emission Toggle", value = 1 }]
+set_inputs = [{ group = "Nebula Toon", input = "Emission Toggle", value = 1 }]
 ```
 
 ## Texture rules
 
-One `[[textures.<role>]]` block per image node, in the role's material:
+One `[[textures.<role>]]` block per image node, in that role's material:
 
 | field | what it does |
 |---|---|
-| `node` | the image node's **name** in that material. A recipe naming a node the material has not got does nothing at shading time and is reported by the gate - check the spelling |
-| `source = true` | fill it with the map the model's own material carried |
-| `replace = ["find", "substitute"]` | **exactly two entries**: the model's map filename with `find` replaced by `substitute` - `["diff", "ctrl"]` turns `tex_bdy1000_00_diff.png` into `..._ctrl.png` |
-| `keywords = ["base"]` | when the substituted file does not exist, search the folder for the part id plus these keywords |
-| `colorspace` | Blender's own colour space for the map: `sRGB` for colour, `Non-Color` for data (control, normal, mask) |
+| `node` | the image node's **name** in the role's material. A recipe naming a node the material has not got does nothing at shading time and is reported by the gate - check the spelling |
+| `source = true` | fill it with the map the model's own material carried. Both this and `replace` start from an image node of the **model's** material whose name is in `source_image_nodes`; with no such node there is nothing to derive from, and the run says the slot was left alone |
+| `replace = ["find", "substitute"]` | **exactly two entries**: the model's map filename with `find` replaced by `substitute` - `["diff", "ctrl"]` turns `tex_bdy1000_00_diff.png` into `..._ctrl.png`. This is how a second map is found beside the first |
+| `keywords = ["base"]` | when the substituted file is not there, search the folder for the part id plus these keywords |
+| `colorspace` | the colour space that node expects: `sRGB` for a map shown as colour, `Non-Color` for one read as data (control mask, base, normal). The shipped `Emi Map` is `Non-Color` because its node multiplies a mask |
 | `optional = true` | a map the export may not have: no message when it is missing |
-| `set_inputs` | group sockets to set when the map is bound, as shown above |
+| `set_inputs` | group sockets to set when the map is bound, as above |
 
 `source` and `replace` are alternatives; a rule needs one of them. A map that is expected and not found is printed.
 
@@ -149,8 +166,8 @@ default = 1.0
 Rows sit under the section they belong to, in the order written. A row that names a socket may omit `kind` and `default`
 - the socket supplies them; a row with a `target` must state both.
 
-**The shared half states no rows**, so `settings = false` is only for saying "this shader has none": it cannot sit beside
-`[[settings.…]]` blocks.
+No rows are inherited, so omitting `settings` and writing `settings = false` mean the same thing: no rows.
+`settings = false` cannot sit beside `[[settings.…]]` blocks.
 
 ## Keys
 
@@ -159,20 +176,20 @@ arrive with `extends`.
 
 | key | needed | what it does | change it when |
 |---|---|---|---|
-| `extends` | yes | the shared half: roles, recipes, outline | never, unless you fork the shared half |
+| `extends` | yes | the shared half | never, unless you fork the shared half |
 | `name` | yes | the label in the chooser and above the panel | naming the shader |
 | `supports` | yes | which models it may shade: `["big"]`, `["mini"]`, or both | the shader reads only maps a mini export has |
 | `key_prefix` | yes | every ID property is this plus the socket name | **renaming it renames every saved value** - only for a new shader |
 | `group_hints` | yes | the group names a shaded material may wear | your group is called something else; without it settings are written and nothing is driven |
 | `materials` | yes | role -> master material; `default` required | your materials are named differently, or a part needs its own |
-| `groups` | no | role -> the node group that role wears, overriding `group_hints` | a role's material carries a graph of its own, like the eye |
+| `groups` | no | role -> the node group that role wears, when `group_hints` is not enough | a role's material carries a graph of its own, like the eye |
 | `parts` | yes | material name substrings -> part, and the role each wears | a part of the model is not being shaded |
 | `textures` | yes | one recipe block per role, one row per image node | an image node is not fed |
-| `part_inputs` | no | a group socket set for one part | a part needs a switch the panel must not own |
+| `part_inputs` | no | a group socket set for one part, and taken off the panel | a part needs a switch or a value the panel must not own |
 | `settings` | no | rows that rename a control or correct one of its fields | a saved property name must survive, or a field is wrong |
-| `source_image_nodes` | no | node names searched on the **model's** material to find its own maps | your export names its map nodes differently |
+| `source_image_nodes` | no | node names searched on the **model's** material to find its own maps | the model's material names its map node differently - if it has none of these, nothing can be derived |
 | `shipped_textures` | no | images that ship with the add-on, bound by name: `{ blush = "shipped_textures/blush.png" }` | a material has a node for a texture no model carries |
-| `outline` | no | `group`, `modifier`, `material`, `source_attribute`, `width_attribute`, `width`, and `inputs` - the socket names the outline group takes | your shader builds its own shell |
+| `outline` | no | `group`, `modifier`, `material`, `source_attribute`, `width_attribute`, `width`, `inputs` | your shader builds its own shell |
 | `notes` | no | free text that stays in the file | - |
 
 ## Rules that bite
@@ -180,9 +197,8 @@ arrive with `extends`.
 * **`group_hints` is not optional.** Without it every setting is written as a property and driven into nothing: the
   sliders move and the material does not follow. The loader refuses that combination rather than letting it be silent.
 * **The inherited `groups` names the `eye` role, and the shared half declares no eye role.** A shader with no eye role
-  writes `groups = {}`, or the loader reports that `groups` names a role `materials` does not declare. A table you
-  state **replaces** the inherited one; `materials` is the other way round - a role you state is added, and `null`
-  removes one.
+  therefore has to write `groups = {}`, or the loader reports that `groups` names a role `materials` does not declare.
+  `materials` is the other way round - a role you state is added to the inherited ones, and `null` removes one.
 * **A bare key after a table belongs to that table.** `settings = false` written below `[materials]` lands *inside* it,
   and the loader says `materials.settings holds bool where a material name belongs`. Keep plain keys above the first
   `[table]`.
@@ -199,7 +215,8 @@ arrive with `extends`.
    not two entries, a key this add-on does not read.
 3. Select a character and press **Shading**, then **Hook up**, and move a slider: the material should follow.
 4. A slider that does nothing means the socket is not on the group the manifest names - check `group_hints` and `groups`.
-5. A part that looks untouched means no `match` claimed it - see *Roles, parts and groups*.
+5. A part that looks untouched means no `match` claimed it. The run lists them in its notes - `N slot(s) matched no
+   'parts' rule` - so compare that list against your `parts` before looking anywhere else.
 
 ## Worked examples
 
