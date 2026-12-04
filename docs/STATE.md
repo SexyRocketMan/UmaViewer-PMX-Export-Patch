@@ -14,8 +14,9 @@ labels, interface panels are the sections, socket descriptions are the tooltips 
 property names a saved value already lives under, six one-line rows for Looper and seven for Spork. The seven controls
 that used to target nodes inside the eye and decal materials are now sockets on `Eye Controls` / `Decal Controls`, so
 nothing has to be written out. Measured: Looper's panel is 27 rows before and after, Spork 12 → 13, the same 332 / 126
-drivers and `verify()` counts on 1001/00, and **0 of 409,600 rendered pixels different**. What is left of the rework is
-the `IDPropertyGroup` container and `docs/MANIFEST_FORMAT.md`.
+drivers and `verify()` counts on 1001/00, and **0 of 409,600 rendered pixels different**. The values themselves are loose custom
+properties, and **that is settled**: three other storages were built and measured against a file opened with the
+add-on disabled, and each one loses something a user needs. What is left of the rework is `docs/MANIFEST_FORMAT.md`.
 [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md) is the mechanism and the numbers;
 [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) carries the order of the
 remaining steps and the traps that cost time. Archives are stale by all of it and the owner has asked for them to stay
@@ -84,8 +85,9 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   manifest**: they are six and seven one-line property-name overrides. The seven controls that used to target nodes
   inside the eye and decal materials are sockets on `Eye Controls` / `Decal Controls`, the sections and tooltips are
   interface panels and socket descriptions, and the panel is pinned row by row by
-  `Tools/shader_panel_baselines.json`. What is left is the `IDPropertyGroup` container and `docs/MANIFEST_FORMAT.md`;
-  the order after that and the traps are in
+  `Tools/shader_panel_baselines.json`. `docs/MANIFEST_FORMAT.md` is the last piece, and the values stay loose custom
+  properties - four storages were measured against a file opened without the add-on and each of the others costs
+  either the tooltips and colour pickers or the values themselves. The traps are in
   [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md). Three things worth knowing
   from the state page alone: **`group_hints` is not optional** (a manifest without it silently drives nothing — 86
   drivers became 332 when it was restored), **count drivers per role, never in total**, and **a socket the manifest sets
