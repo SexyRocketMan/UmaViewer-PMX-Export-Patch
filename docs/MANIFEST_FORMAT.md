@@ -43,7 +43,30 @@ colorspace = "sRGB"
 
 Copy [`manifest_template.toml`](manifest_template.toml) and edit it rather than typing from this page.
 
+## Roles, and the groups they wear
+
+A **role** is a kind of material: `default` is the body's, and a shader may add others for parts whose graph is
+different. Three keys describe them, and each answers a different question:
+
+* `materials` — role -> the master material in your library (`default` is required).
+* `parts` — which material *names* are which part, and a part's `material` names the role that part wears. No `material`
+  on a part means `default`, so `mtl_skirt…` and `mtl_bdy…` can share one role and differ only by a `part_inputs` value.
+* `groups` — role -> the node group that role's material wears, **when it is not the one `group_hints` names**. The eye
+  is the usual case: its graph is its own, so it wears its own group.
+
+```toml
+materials = { default = "Blob Body", eye = "Blob Eyes" }
+groups = { eye = "Blob Eye Glow" }
+group_hints = ["Blob Toon"]        # the default role's group
+```
+
+A role declared in `groups` must also be declared in `materials`, and the group's sockets are the controls that role adds
+to the panel. A role whose material wears the shared default group needs no entry in `groups`.
+
 ## Keys
+
+The table below names every key an author writes. `id`, `blend` and `collection` are not among them: the first two come
+from the folder (`<dir>/` and the single `.blend` inside it) and the rest arrive with `extends`.
 
 | key | needed | what it does | change it when |
 |---|---|---|---|
@@ -53,6 +76,7 @@ Copy [`manifest_template.toml`](manifest_template.toml) and edit it rather than 
 | `key_prefix` | yes | every ID property is `<key_prefix><socket name>` | **renaming it renames every saved value** - only for a new shader |
 | `group_hints` | yes | the node *group names* a shaded material wears | your group is called something else; without it settings are written and nothing is driven |
 | `materials` | yes | role -> master material in your library; `default` is required | your library's materials are named differently, or a part needs a material of its own |
+| `groups` | no | role -> the node group that role's material wears, when it is not the shared one | a role's material carries a graph of its own, like the eye |
 | `parts` | yes | which material names are which part; the first match wins | a model's parts are being taken for the body |
 | `textures` | yes | the image nodes to fill, one recipe block per role | an image node in your materials is not fed |
 | `part_inputs` | no | a group input set for one part before the panel is touched | a part needs a switch the panel should not own |
@@ -114,9 +138,10 @@ belongs.
 
 * **`group_hints` is not optional.** Without it, every setting is written as a property and driven into nothing: the
   sliders move and the material does not follow. The loader refuses that combination rather than letting it be silent.
-* **A role named anywhere has to be declared.** The shared half maps the `eye` and `decal` roles onto groups of their
-  own, and a part may take any role via `material =`. A shader that uses neither says `groups = {}`; a shader that uses
-  `eye` or `decal` declares it in `materials` - and still says `groups = {}` unless it declares both.
+* **The inherited `groups` names the `eye` role, and the shared half does not declare one.** A shader with no eye role
+  therefore writes `groups = {}`, or the loader reports that `groups` names a role `materials` does not declare. A table
+  you state **replaces** the inherited one; `materials` is the other way round - a role you state is added, and `null`
+  removes one.
 * **A bare key after a table belongs to that table.** `settings = false` written below `[materials]` lands *inside* it,
   and the loader says `materials.settings holds bool where a material name belongs`. Keep plain keys at the top of the
   file, above the first `[table]`.
