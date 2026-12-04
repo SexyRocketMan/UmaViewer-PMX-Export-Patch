@@ -310,7 +310,6 @@ def against_shipped(module, dump_path, baseline_path):
         stated = data.get("stated") or []
         # `prefix` is read for the report only: the derivation stopped applying it when the values moved into a
         # `PropertyGroup`, whose own name is the namespace.
-        say("   (the manifest's key_prefix %r is now only what a migration looks for)" % prefix)
         table, report = module.derive_table(manifest, roles)
         expected = baselines.get(shader_id) or []
         say("")
@@ -348,12 +347,13 @@ def against_shipped(module, dump_path, baseline_path):
               all(key in keys for key in stated_keys), "%s" % ([key for key in stated_keys if key not in keys],))
         invented = [row for row in table if row.get("derived")]
         say("   %d of those row(s) came from a socket no stated row mentions" % len(invented))
-        # A control's property is its socket's name and nothing else; the shader's namespace is the group the values
-        # live in, not a prefix on the name.
-        check("%s: an invented row is named after its socket, and nothing else" % shader_id,
-              all(row.get("key") == module.snake(row.get("input") or "") for row in invented),
-              "%s" % ([(row.get("key"), row.get("input")) for row in invented
-                       if row.get("key") != module.snake(row.get("input") or "")],))
+        # A control's property is the shader's prefix and its socket's name, and nothing else. The prefix is what keeps
+        # two shaders' values apart on one character - it is the namespace, since a container cannot be one.
+        check("%s: an invented row is the prefix plus its socket's name" % shader_id,
+              all(row.get("key") == "%s%s" % (prefix, module.snake(row.get("input") or "")) for row in invented),
+              "%s" % ([(row.get("key"), "%s%s" % (prefix, module.snake(row.get("input") or "")))
+                       for row in invented
+                       if row.get("key") != "%s%s" % (prefix, module.snake(row.get("input") or ""))],))
         # The one this rule exists for: a socket the manifest sets per part is a *part's* value, and a per-character
         # knob on it drives the face and the body to the same number.
         held = module.per_part_sockets(manifest)

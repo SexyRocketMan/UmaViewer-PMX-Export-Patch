@@ -399,12 +399,14 @@ def main():
                   "%r" % (module.supports(expanded),))
 
     interface_path = module.path_for(INTERFACE_ID)
+    # Read through the loader, not with `json.load`: the shared half is a flat `.toml` now, and the loader is the one
+    # thing that knows which suffix a manifest carries.
+    interface, interface_problems = module.load(INTERFACE_ID)
     if os.path.exists(interface_path):
-        with open(interface_path, encoding="utf-8") as handle:
-            interface = json.load(handle)
-        check("the interface file is not offered as a shader", not module.looks_like_a_manifest(interface),
-              "available() would list %r" % (interface.get("id"),))
-        check("...because it names no blend", not interface.get("blend"))
+        check("the interface file is not offered as a shader",
+              interface is not None and not module.looks_like_a_manifest(interface),
+              "available() would list %r" % ((interface or {}).get("id"),))
+        check("...because it names no blend", not (interface or {}).get("blend"))
 
     for spec in options.against:
         if "=" not in spec:

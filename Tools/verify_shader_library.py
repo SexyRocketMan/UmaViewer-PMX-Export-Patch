@@ -104,10 +104,10 @@ def check_no_weather_sockets(libraries):
 def check_manifests(manifests):
     problems = []
     for name, manifest in manifests.items():
-        sections = {row.get("section") for row in manifest["settings"]}
+        sections = {row.get("section") for row in (manifest.get("settings") or [])}
         if WEATHER_SECTION in sections:
             problems.append("%s: a %r section is still there" % (name, WEATHER_SECTION))
-        for row in manifest["settings"]:
+        for row in (manifest.get("settings") or []):
             if row.get("key") in WEATHER_KEYS or row.get("section") == WEATHER_SECTION:
                 problems.append("%s: row %r is still there" % (name, row.get("key")))
     return problems
@@ -145,7 +145,7 @@ def check_manifest_names(pair):
                 if row["node"] not in materials[material]:
                     problems.append("%s: textures.%s.%s is not a node of %r"
                                     % (name, part, row["node"], material))
-        for row in manifest["settings"]:
+        for row in (manifest.get("settings") or []):
             target = (row.get("target") or {}).get("node")
             if target and target not in groups and not any(target in nodes for nodes in materials.values()):
                 problems.append("%s: settings.%s targets %r, which the library has not got"
@@ -363,7 +363,7 @@ for name, data in libraries.items():
                      ".".join(str(v) for v in floor) if floor else "?"))
 for name, manifest in manifests.items():
     report.append("  %-24s %d settings row(s) in %d section(s)"
-                  % (name, len(manifest["settings"]), len({r.get("section") for r in manifest["settings"]})))
+                  % (name, len((manifest.get("settings") or [])), len({r.get("section") for r in (manifest.get("settings") or [])})))
 
 results = run_checks(libraries, manifests, pair, addon, outlines)
 failures = 0

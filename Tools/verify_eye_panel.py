@@ -135,10 +135,8 @@ say("  mentions: %s" % [text for text in labels if "shading for" in text.lower()
 for want in ("Eye Cry", "Eye Tremble Rate", "Eye Tremble Amount", "Eye Color Hi0", "Eye Color Hi1"):
     check("draws %r" % want, want in props)
 check("also draws the old rows", "Diffuse Intensity" in props and "Emission Intensity" in props)
-check("every row is drawn on the character's own values group",
-      props and all(getattr(owner, "id_data", None) is character for owner in owners),
-      "%d of %d on %s" % (sum(1 for owner in owners if getattr(owner, "id_data", None) is character), len(owners),
-                          character.name))
+check("every row is drawn on the character's own root empty", props and all(owner is character for owner in owners),
+      "%d of %d on %s" % (sum(1 for owner in owners if owner is character), len(owners), character.name))
 check("every setting has a row", len(props) == len(Control.SETTINGS),
       "%d row(s) for %d setting(s)" % (len(props), len(Control.SETTINGS)))
 check("names her and her shader", any("shading for" in text.lower() for text in labels), "%s" % labels[:4])

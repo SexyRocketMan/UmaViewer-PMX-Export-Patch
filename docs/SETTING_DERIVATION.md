@@ -5,14 +5,14 @@ driver onto a socket, a range, a label - and every one of them now comes from th
 name is the row's label *and* the property it drives, an interface **panel** is its section, its `description` is the
 tooltip, its default and range are the control's.
 
-**Neither manifest states a setting.** A control's property is its socket's name and the namespace it lives in is the
+**Looper's manifest states no setting; Spork's states two.** A control's property is its socket's name and the namespace it lives in is the
 generated group on the character, so not even the decal controls - which used to share Looper's names - need a row.
 
 | file | before the rework | after |
 |---|---|---|
 | `umashader-0.2.6/manifest.toml` | 302 lines, 27 rows | **62 lines, no rows** |
-| `spork-1.0/manifest.toml` | 172 lines, 12 rows | **75 lines, no rows** |
-| `uma-shader.interface.json` | 45 lines, 7 inner-target rows | 33, no settings |
+| `spork-1.0/manifest.toml` | 172 lines, 12 rows | **99 lines, 2 rows** |
+| `uma-shader.interface.toml` | 45 lines of JSON, 7 inner-target rows | a flat `.toml`, no settings, and a note on each block |
 
 The gate is [`Tools/verify_setting_derivation.py`](../Tools/verify_setting_derivation.py); the measurement it reads comes
 from [`Tools/probe_setting_derivation.py`](../Tools/probe_setting_derivation.py); the panel it holds the shaders to is
@@ -42,7 +42,7 @@ Only what a name cannot. The key is the socket name snaked plus `key_prefix`, so
 * `Eye Cry` → `uma_shader_eye_cry` (Looper) and `spork_eye_cry` (Spork): the prefix does the work, no rows.
 * `Decal opacity` → `uma_shader_decal_opacity` (Looper) but `spork_decal_opacity` (Spork) - and the two decal controls
   are deliberately *shared*, because a scene wearing both shaders has one decal opacity, not two. So Spork states those
-  two rows and nothing else.
+  two rows and nothing else. It is the only settings block either manifest has.
 
 A row that names a socket may be a restatement: `validate` demands `kind` and `default` only of a row that targets a node
 inside a material, which is the only kind no interface describes.
@@ -81,30 +81,26 @@ against the recorded panel, **63 checks**.
 library and through the shipped one: **0 of 409,600 pixels differ, largest channel delta 0.000000**. All seven nodes the
 promotion deletes held exactly the value of the socket that replaced them, and no driver named one of them.
 
-## Where the values live
+## Where the values live: loose ID properties, and why not a container
 
-One generated `PropertyGroup` per shader, hanging off the character's root (`uma_values_looper.eye_cry`), built from the
-table by `ShaderValues.ensure`: one real RNA property per control, named by its key, in the table's order, carrying the
-library's label, tooltip and range. The Custom Properties panel holds **nothing** of ours.
+The values are one ID property per control on the character's root empty - `uma_shader_eye_cry`, `spork_eye_cry`,
+`uma_shader_decal_opacity` - with the tooltip, range and colour subtype written through `id_properties_ui`. That is
+visibly untidy (27 entries in the Custom Properties panel) and it is the only shape that works, which two containers
+were measured to prove:
 
-The obvious container, an `IDPropertyGroup`, cannot be done: a nested ID property carries no UI data at all -
-`id_properties_ui` answers `does not support UI data` for the group and `Property not found in IDProperty group` for every
-nested path, identically on 5.2 and 5.3 - so it would cost every control its tooltip, its slider range and its colour
-picker, which is exactly what the derivation exists to supply. Measured for the `PropertyGroup` instead, on both
-versions: a driver on `uma_values_looper.eye_cry` follows a write from Python as a flat property does (0.75 in, 0.7500
-out); the values survive save, load, **and a re-save by a Blender that has never registered the class**; and a property
-with no stated range gets the same fallbacks the loose property had, so a slider never spans the float type.
+* **an `IDPropertyGroup`**, `root["uma_shader"] = {id, values{…}}`, cannot carry the UI data at all: `id_properties_ui`
+  answers `does not support UI data` for the group and `Property not found in IDProperty group` for every nested path,
+  identically on 5.2 and 5.3. It would cost every control its tooltip, slider range and colour picker.
+* **a generated `PropertyGroup`** (`uma_values_looper.eye_cry`) gives all of that back and leaves the Custom Properties
+  panel empty: it drove correctly, kept its metadata, and survived save, load, and a re-save by a Blender that never
+  registered the class. It was shipped, then measured once more **in a Blender with the add-on disabled**, where every
+  driven socket read **0** - `Diffuse Intensity` 1.75 → 0.0, `Global Color` white → black - because an RNA path from a
+  class only we register does not resolve, and an unresolved driver path reads zero in silence. A character opened
+  without the add-on would have been dark, and its values unreachable. Reverted.
 
-`key_prefix` stops naming anything - the group is the namespace, so a key is the socket name snaked and two shaders
-cannot collide. The field is read once, by `ShaderManifest.describe_key_prefix`, to find the loose property an older
-build wrote; `ShaderValues.migrate` lifts it into the group and leaves it in place for a build that predates the
-container. Migration runs **before** any seeding, because seeding treats "still the default" as "nothing holds this" and
-would otherwise overwrite a look the user set; and the `-1` sentinel an older build wrote is recognised rather than
-migrated, because an RNA float clamps it to the property's floor instead of storing it.
-
-Three defects the container shook out, each caught by measuring rather than by the editor: `interface_of` was keeping a
-live RNA array as a colour's default; `_is_local_copy` recognised only the loose-property data path, so `status()` would
-have called every driven character baked; and `verify_eye_panel.py` still looked a key up by its old prefixed name.
+So the rule is the property format's own: **an ID property resolves in any Blender, an RNA path resolves only where the
+class exists.** The prefix is what keeps two shaders' values apart on one character, since a container cannot be the
+namespace - and the alphabetical clustering it gives the Custom Properties list is the tidiest that list can be.
 
 ## The changes a user sees, all of them
 
@@ -123,9 +119,9 @@ Five rounds of this, each one line in a diff and none of them a defect:
    Hi0`, `Second highlight colour` → `Eye Color Hi1`, `Toggle World Light Influence` → `World Light`. Spork's three
    hand-written labels (`Highlight colour`, `Light intensity`, `Coloured light`) read as their socket names, which is how
    Looper already spelled them.
-5. **The Custom Properties list holds none of the controls.** They live in a generated `PropertyGroup` per shader, so the
-   panel is the only place they appear - and each still carries its own tooltip, slider range and colour picker, because
-   they are RNA properties rather than ID properties. See *Where the values live*.
+5. **The Custom Properties list is the value editor of last resort**, and deliberately so: it is the only place the
+   controls can be seen and changed in a Blender without this add-on. See *Where the values live* for the two
+   containers that were built, measured and taken back out.
 
 ## The baseline, and how to change the panel on purpose
 
