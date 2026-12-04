@@ -7,6 +7,14 @@ Last updated with the 3.7 / add-on 2.42.0 release, which carries everything belo
 after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on its own shell again, the scoped face step —
 and **both artifacts in `BuildDev/` are now built from them and install-tested**.
 
+**A shader manifest rework is in flight and is not in those archives.** Manifests are TOML in one directory per shader,
+the loader derives the id and the library from the folder, and a `groups` table lets a role wear a group of its own. The
+settings *derivation* — a panel built from the shader's own node groups instead of rows written by hand — is a gated
+function that nothing calls yet, and wiring it is the next step. Archives are stale by all of it and the owner has asked
+for them to stay that way until the shading system is finished.
+[`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) carries the state, the numbers,
+the order of the remaining steps and the traps that cost time — read that before touching the manifests.
+
 ## The two repositories
 
 | repository | branch | state |
@@ -63,6 +71,12 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | Blender 5.3 crashing on Edit Mode | reproduced and repairable with a tool, **not fixed** - one `Realize Instances` in the group, or one line in Blender. The add-on shipped that node for one build and it is **off again** (`REALIZE_OUTLINE_INSTANCES = False`): realizing the shell every redraw costs more than the crash it prevents, and the crash needs 5.3 with a UV editor open | add-on `docs/BLENDER_53_OUTLINE_EDITMODE_CRASH.md`, `Tools/probe_outline_editmode_crash.py`, `Tools/fix_outline_realize_instances.py` |
 
 ## Open
+
+* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `groups` declaration, and a
+  settings deriver that is gated but not yet wired into the panel. The next step, the order after it, and the traps are in
+  [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md). Two things worth knowing from
+  the state page alone: **`group_hints` is not optional** (a manifest without it silently drives nothing — 86 drivers
+  became 332 when it was restored), and **count drivers per role, never in total**.
 
 * **The 3.7 / 2.42.0 release was HELD on four findings from testing, and all four are now closed.** What is left is the
   release chain itself, which the archives are stale against: rebuild both, install-test, `release.py --check`, and
