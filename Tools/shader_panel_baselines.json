@@ -2,7 +2,7 @@
   "example-1.0": [],
   "spork-1.0": [
     {
-      "key": "spork_shadow_softness",
+      "key": "shadow_softness",
       "label": "Shadow Softness",
       "kind": "number",
       "section": "Shadow Softness",
@@ -10,7 +10,7 @@
       "default": 0.15
     },
     {
-      "key": "spork_emission_strength",
+      "key": "emission_strength",
       "label": "Emission Strength",
       "kind": "number",
       "section": "Emission",
@@ -18,7 +18,7 @@
       "default": 0.0
     },
     {
-      "key": "spork_highlight_color",
+      "key": "highlight_color",
       "label": "Highlight Color",
       "kind": "colour",
       "section": "Light",
@@ -31,7 +31,7 @@
       ]
     },
     {
-      "key": "spork_light_intensity",
+      "key": "light_intensity",
       "label": "Light Intensity",
       "kind": "number",
       "section": "Light",
@@ -39,7 +39,7 @@
       "default": 0.0
     },
     {
-      "key": "spork_colored_light",
+      "key": "colored_light",
       "label": "Colored Light",
       "kind": "number",
       "section": "Light",
@@ -47,7 +47,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_decal_opacity",
+      "key": "decal_opacity",
       "label": "Decal opacity",
       "kind": "number",
       "section": "Decals",
@@ -55,7 +55,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_decal_tint",
+      "key": "decal_tint",
       "label": "Decal tint",
       "kind": "colour",
       "section": "Decals",
@@ -68,7 +68,7 @@
       ]
     },
     {
-      "key": "spork_eye_cry",
+      "key": "eye_cry",
       "label": "Eye Cry",
       "kind": "number",
       "section": "Eye highlights",
@@ -76,7 +76,7 @@
       "default": 0.0
     },
     {
-      "key": "spork_eye_tremble_rate",
+      "key": "eye_tremble_rate",
       "label": "Eye Tremble Rate",
       "kind": "number",
       "section": "Eye highlights",
@@ -84,7 +84,7 @@
       "default": 2.0
     },
     {
-      "key": "spork_eye_tremble_amount",
+      "key": "eye_tremble_amount",
       "label": "Eye Tremble Amount",
       "kind": "number",
       "section": "Eye highlights",
@@ -92,7 +92,7 @@
       "default": 0.15
     },
     {
-      "key": "spork_eye_color_hi0",
+      "key": "eye_color_hi0",
       "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Eye highlights",
@@ -105,7 +105,7 @@
       ]
     },
     {
-      "key": "spork_eye_color_hi1",
+      "key": "eye_color_hi1",
       "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Eye highlights",
@@ -118,7 +118,7 @@
       ]
     },
     {
-      "key": "spork_base",
+      "key": "base",
       "label": "Base",
       "kind": "colour",
       "section": "Spork",
@@ -133,7 +133,7 @@
   ],
   "umashader-0.2.6": [
     {
-      "key": "uma_shader_world_light",
+      "key": "world_light",
       "label": "World Light",
       "kind": "number",
       "section": "World Light",
@@ -141,7 +141,7 @@
       "default": 0.0
     },
     {
-      "key": "uma_shader_light_threshold",
+      "key": "light_threshold",
       "label": "Light Threshold",
       "kind": "number",
       "section": "Light Threshold",
@@ -149,7 +149,7 @@
       "default": 0.2
     },
     {
-      "key": "uma_shader_global_color",
+      "key": "global_color",
       "label": "Global Color",
       "kind": "colour",
       "section": "Global Color",
@@ -162,7 +162,7 @@
       ]
     },
     {
-      "key": "uma_shader_diffuse_intensity",
+      "key": "diffuse_intensity",
       "label": "Diffuse Intensity",
       "kind": "number",
       "section": "Diffuse",
@@ -170,7 +170,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_diffuse_saturation",
+      "key": "diffuse_saturation",
       "label": "Diffuse Saturation",
       "kind": "number",
       "section": "Diffuse",
@@ -178,7 +178,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_diffuse_color",
+      "key": "diffuse_color",
       "label": "Diffuse Color",
       "kind": "colour",
       "section": "Diffuse",
@@ -191,7 +191,7 @@
       ]
     },
     {
-      "key": "uma_shader_shaded_intensity",
+      "key": "shaded_intensity",
       "label": "Shaded Intensity",
       "kind": "number",
       "section": "Shaded",
@@ -199,7 +199,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_shaded_saturation",
+      "key": "shaded_saturation",
       "label": "Shaded Saturation",
       "kind": "number",
       "section": "Shaded",
@@ -207,7 +207,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_shaded_color",
+      "key": "shaded_color",
       "label": "Shaded Color",
       "kind": "colour",
       "section": "Shaded",
@@ -220,7 +220,7 @@
       ]
     },
     {
-      "key": "uma_shader_metallic_intensity",
+      "key": "metallic_intensity",
       "label": "Metallic Intensity",
       "kind": "number",
       "section": "Metallic",
@@ -228,7 +228,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_metallic_color",
+      "key": "metallic_color",
       "label": "Metallic Color",
       "kind": "colour",
       "section": "Metallic",
@@ -241,7 +241,7 @@
       ]
     },
     {
-      "key": "uma_shader_highlight_intensity",
+      "key": "highlight_intensity",
       "label": "Highlight Intensity",
       "kind": "number",
       "section": "Highlight",
@@ -249,7 +249,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_highlight_color",
+      "key": "highlight_color",
       "label": "Highlight Color",
       "kind": "colour",
       "section": "Highlight",
@@ -262,7 +262,7 @@
       ]
     },
     {
-      "key": "uma_shader_ambient_rimlight_size",
+      "key": "ambient_rimlight_size",
       "label": "Ambient Rimlight Size",
       "kind": "number",
       "section": "Ambient Rimlight",
@@ -270,7 +270,7 @@
       "default": 0.4
     },
     {
-      "key": "uma_shader_ambient_rimlight_intensity",
+      "key": "ambient_rimlight_intensity",
       "label": "Ambient Rimlight Intensity",
       "kind": "number",
       "section": "Ambient Rimlight",
@@ -278,7 +278,7 @@
       "default": 0.4
     },
     {
-      "key": "uma_shader_ambient_rimlight_color",
+      "key": "ambient_rimlight_color",
       "label": "Ambient Rimlight Color",
       "kind": "colour",
       "section": "Ambient Rimlight",
@@ -291,7 +291,7 @@
       ]
     },
     {
-      "key": "uma_shader_rimlight_size",
+      "key": "rimlight_size",
       "label": "Rimlight Size",
       "kind": "number",
       "section": "Rimlight",
@@ -299,7 +299,7 @@
       "default": 0.1
     },
     {
-      "key": "uma_shader_rimlight_intensity",
+      "key": "rimlight_intensity",
       "label": "Rimlight Intensity",
       "kind": "number",
       "section": "Rimlight",
@@ -307,7 +307,7 @@
       "default": 0.2
     },
     {
-      "key": "uma_shader_rimlight_color",
+      "key": "rimlight_color",
       "label": "Rimlight Color",
       "kind": "colour",
       "section": "Rimlight",
@@ -320,7 +320,7 @@
       ]
     },
     {
-      "key": "uma_shader_emission_intensity",
+      "key": "emission_intensity",
       "label": "Emission Intensity",
       "kind": "number",
       "section": "Emission",
@@ -328,7 +328,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_decal_opacity",
+      "key": "decal_opacity",
       "label": "Decal opacity",
       "kind": "number",
       "section": "Decals",
@@ -336,7 +336,7 @@
       "default": 1.0
     },
     {
-      "key": "uma_shader_decal_tint",
+      "key": "decal_tint",
       "label": "Decal tint",
       "kind": "colour",
       "section": "Decals",
@@ -349,7 +349,7 @@
       ]
     },
     {
-      "key": "uma_shader_eye_cry",
+      "key": "eye_cry",
       "label": "Eye Cry",
       "kind": "number",
       "section": "Eye highlights",
@@ -357,7 +357,7 @@
       "default": 0.0
     },
     {
-      "key": "uma_shader_eye_tremble_rate",
+      "key": "eye_tremble_rate",
       "label": "Eye Tremble Rate",
       "kind": "number",
       "section": "Eye highlights",
@@ -365,7 +365,7 @@
       "default": 2.0
     },
     {
-      "key": "uma_shader_eye_tremble_amount",
+      "key": "eye_tremble_amount",
       "label": "Eye Tremble Amount",
       "kind": "number",
       "section": "Eye highlights",
@@ -373,7 +373,7 @@
       "default": 0.15
     },
     {
-      "key": "uma_shader_eye_color_hi0",
+      "key": "eye_color_hi0",
       "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Eye highlights",
@@ -386,7 +386,7 @@
       ]
     },
     {
-      "key": "uma_shader_eye_color_hi1",
+      "key": "eye_color_hi1",
       "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Eye highlights",

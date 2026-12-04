@@ -293,7 +293,7 @@ def against_shipped(module, dump_path, baseline_path):
 
     Per shader: every recorded control is still there, in the recorded order, saying the same thing; anything the
     shader has grown since is reported rather than failed; no socket the manifest sets per part becomes a control; a
-    key invented from a socket carries the shader's prefix; and a table that derives cleanly reports nothing.
+    key invented from a socket is the socket's own name; and a table that derives cleanly reports nothing.
     """
     with open(dump_path, encoding="utf-8") as handle:
         dumped = json.load(handle)
@@ -308,6 +308,9 @@ def against_shipped(module, dump_path, baseline_path):
         prefix = data.get("prefix") or ""
         roles = [(role, interface, set(fed)) for role, interface, fed in data.get("roles") or []]
         stated = data.get("stated") or []
+        # `prefix` is read for the report only: the derivation stopped applying it when the values moved into a
+        # `PropertyGroup`, whose own name is the namespace.
+        say("   (the manifest's key_prefix %r is now only what a migration looks for)" % prefix)
         table, report = module.derive_table(manifest, roles)
         expected = baselines.get(shader_id) or []
         say("")
@@ -343,11 +346,14 @@ def against_shipped(module, dump_path, baseline_path):
         stated_keys = [row.get("key") for row in manifest.get("settings") or []]
         check("%s: every stated override names a control the panel draws" % shader_id,
               all(key in keys for key in stated_keys), "%s" % ([key for key in stated_keys if key not in keys],))
-        invented = [row.get("key") for row in table if row.get("derived")]
+        invented = [row for row in table if row.get("derived")]
         say("   %d of those row(s) came from a socket no stated row mentions" % len(invented))
-        check("%s: an invented row is named the way the shader names its keys" % shader_id,
-              all(key.startswith(prefix) for key in invented) if prefix else True,
-              "%s against the prefix %r" % (invented, prefix))
+        # A control's property is its socket's name and nothing else; the shader's namespace is the group the values
+        # live in, not a prefix on the name.
+        check("%s: an invented row is named after its socket, and nothing else" % shader_id,
+              all(row.get("key") == module.snake(row.get("input") or "") for row in invented),
+              "%s" % ([(row.get("key"), row.get("input")) for row in invented
+                       if row.get("key") != module.snake(row.get("input") or "")],))
         # The one this rule exists for: a socket the manifest sets per part is a *part's* value, and a per-character
         # knob on it drives the face and the body to the same number.
         held = module.per_part_sockets(manifest)

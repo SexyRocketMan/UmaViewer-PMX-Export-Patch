@@ -132,11 +132,12 @@ say()
 say("her selection: %d call(s), %d value row(s), %d operator(s)" % (len(log), len(props), len(operators)))
 say("  mentions: %s" % [text for text in labels if "shading for" in text.lower()][:2])
 
-for want in ("Crying", "Tremble rate", "Tremble amount", "Highlight colour", "Second highlight colour"):
+for want in ("Eye Cry", "Eye Tremble Rate", "Eye Tremble Amount", "Eye Color Hi0", "Eye Color Hi1"):
     check("draws %r" % want, want in props)
 check("also draws the old rows", "Diffuse Intensity" in props and "Emission Intensity" in props)
-check("every row is drawn on the character's own root", props and all(owner is character for owner in owners),
-      "%d of %d on %s" % (sum(1 for owner in owners if owner is character), len(owners),
+check("every row is drawn on the character's own values group",
+      props and all(getattr(owner, "id_data", None) is character for owner in owners),
+      "%d of %d on %s" % (sum(1 for owner in owners if getattr(owner, "id_data", None) is character), len(owners),
                           character.name))
 check("every setting has a row", len(props) == len(Control.SETTINGS),
       "%d row(s) for %d setting(s)" % (len(props), len(Control.SETTINGS)))
@@ -155,7 +156,7 @@ check("both copy buttons are drawn", "uma.shader_copy_to_all" in operators
       and "uma.shader_copy_to_selected" in operators, "%s" % operators)
 
 # ---- a row that is not the shader's default draws a reset, and only those rows do
-Control.write_value(character, "uma_shader_eye_cry", 1.0)
+Control.write_value(character, next(key for key in Control.KEYS if key.endswith("eye_cry")), 1.0)
 log = []
 Control.draw_shading_control(Recording(log), context)
 resets = sum(1 for kind, idname, _text in log if kind == "operator_id" and idname == "uma.shader_reset_row")
