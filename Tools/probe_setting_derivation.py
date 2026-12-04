@@ -116,7 +116,17 @@ def interface_of(node):
     return found
 
 
-def report_shader(shader_id, manifest, shaders, control, umashader):
+def jsonable(value):
+    """A value a JSON dump can hold: Blender's array properties are RNA arrays, not lists."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    try:
+        return [jsonable(item) for item in value]
+    except TypeError:
+        return str(value)
+
+
+def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     say("")
     say("== %s (%s)" % (shader_id, manifest.get("name")))
     hints = tuple(manifest.get("group_hints") or ("Uma Shader",))
@@ -187,26 +197,43 @@ def report_shader(shader_id, manifest, shaders, control, umashader):
         % (len(invented), sorted(set(name for _role, name in invented))))
     say("   derivable rows whose stated key is hand-chosen rather than the socket's own: %d %s"
         % (len(key_mismatch), [(stated, derived) for _label, stated, derived in key_mismatch][:6]))
-    return counts, invented
+    dump = {"roles": [[role, {name: {field: jsonable(value) for field, value in socket.items()}
+                             for name, socket in interface.items()}, sorted(fed)]
+                      for role, (interface, fed, _material_name) in sorted(per_role.items())],
+            "stated": [dict(row, default=jsonable(row.get("default"))) for row in rows],
+            "prefix": (stated_raw or {}).get("key_prefix") or "",
+            "name": manifest.get("name") or shader_id}
+    return counts, invented, dump
 
 
 def main():
     addon = DEFAULT_ADDON
     if "--addon" in sys.argv:
         addon = sys.argv[sys.argv.index("--addon") + 1]
+    dump_path = sys.argv[sys.argv.index("--dump") + 1] if "--dump" in sys.argv else None
     # The extension has to be enabled before its modules can be imported, and `read_factory_settings` first or it takes
     # the enabled add-on with it.
     bpy.ops.wm.read_factory_settings(use_empty=True)
     addon_utils.enable("bl_ext.blender_org.mmd_tools", default_set=True, handle_error=None)
     addon_utils.enable(ADDON, default_set=True, handle_error=None)
     shaders, control, umashader = modules(addon)
+    collected = {}
     for shader_id in shaders.shader_ids():
         shaders._LOADED.clear()
         manifest, problems = shaders.load(shader_id)
         if manifest is None:
             say("%s does not load: %s" % (shader_id, "; ".join(problems)))
             continue
-        report_shader(shader_id, manifest, shaders, control, umashader)
+        stated_raw, _problems = shaders.stated(shader_id)
+        result = report_shader(shader_id, manifest, stated_raw, shaders, control, umashader)
+        if result:
+            collected[shader_id] = result[2]
+    if dump_path:
+        with open(dump_path, "w", encoding="utf-8") as handle:
+            json.dump(collected, handle, indent=2, sort_keys=True)
+        say("")
+        say("wrote %s for %d shader(s)" % (dump_path, len(collected)))
+        say("   verify_setting_derivation.py --interfaces <that file> asks whether the derivation reproduces them")
     return 0
 
 
