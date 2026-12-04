@@ -107,8 +107,12 @@ check("loads with no problems", not problems, "; ".join(problems) or "clean")
 check("declares a 'decal' role", (manifest.get("materials") or {}).get("decal") == "Uma Decal",
       repr((manifest.get("materials") or {}).get("decal")))
 check("has a 'decal' texture recipe", "decal" in (manifest.get("textures") or {}))
-rows = [row for row in manifest["settings"] if row.get("material") == "decal"]
-check("two decal rows", len(rows) >= 2, "%s" % [row["key"] for row in rows])
+# The decal's controls are the sockets of the group its role wears, not rows the manifest states: a row is only there to
+# rename a property, and there are none. This section runs before the library is in the scene, so what it can ask is
+# which group the role wears - the controls themselves are counted where the library exists, further down.
+check("the decal role wears a declared group",
+      (manifest.get("groups") or {}).get("decal") == "Decal Controls",
+      repr((manifest.get("groups") or {}).get("decal")))
 
 
 # --- the scene a decal is measured in: imported, shaded, cheek deployed, camera on the face -----------------
@@ -246,7 +250,17 @@ check("the tear scroll still landed on the sheets",
 
 say()
 say("3. the knobs")
-Control.use_table(context, manifest=ShaderManifest.load(ShaderManifest.DEFAULT_ID)[0])
+_decal_manifest = ShaderManifest.load(ShaderManifest.DEFAULT_ID)[0]
+Control.use_table(context, manifest=_decal_manifest)
+# Which rows are the decal's: the ones whose socket the group its role wears offers. The manifest states none of them
+# any more, and a row carries no `material` once it is derived - the group is what says which role a control belongs to.
+_decal_master = Control.master_material(_decal_manifest, "decal", context)
+_decal_node = Control.shader_group_of(_decal_master, _decal_manifest, role="decal")
+_offered = {socket.name for socket in _decal_node.inputs} if _decal_node is not None else set()
+rows = [row for row in Control.SETTINGS if row.get("input") in _offered]
+check("the decal role's group offers its controls", len(rows) >= 2,
+      "%s from %s" % ([row["key"] for row in rows],
+                      _decal_node.node_tree.name if _decal_node is not None else "no group"))
 report = Control.hook(context)
 wrong_counts = []
 for material in copies:
