@@ -119,6 +119,22 @@ def main():
     say("3. the drivers")
     total, ours, invalid = our_drivers(control)
     say("   %d driver(s) in the file: %d written by this add-on, %d not valid" % (total, ours, invalid))
+    # Per material, not only in total. A character can carry 86 drivers that are all on the eye and decal materials
+    # while every body part has none, and a total of 86 reads as "wired": the distribution is the question.
+    by_role = {}
+    for material in bpy.data.materials:
+        tree = getattr(material, "node_tree", None)
+        animated = getattr(tree, "animation_data", None)
+        count = len(animated.drivers) if animated else 0
+        if not count:
+            continue
+        name = material.name
+        role = name[name.rindex("[") + 1:-1] if name.endswith("]") and "[" in name else "?"
+        by_role[role] = by_role.get(role, 0) + count
+    say("   by role: %s" % by_role)
+    if by_role and "bdy" not in by_role and any(role in by_role for role in ("eye", "decal")):
+        say("   NOTHING ON A BODY PART, and something on the eye/decal: those rows carry a `target`, so they resolve")
+        say("   without a group name - while the group-input rows need one and are finding none.")
     animated_materials = [material.name for material in bpy.data.materials
                           if getattr(getattr(material, "node_tree", None), "animation_data", None)
                           and getattr(material.node_tree.animation_data, "drivers", None)]
