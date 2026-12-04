@@ -1,6 +1,7 @@
 """What could a shader's settings panel be derived from, before any of it is built?
 
     blender --background --factory-startup --python Tools/probe_setting_derivation.py -- [--addon <repo>]
+        [--dump <file>] [--baseline <file>]
 
 A settings row is one control: a property on the character root, a driver onto a socket, a range, a label. Today the
 manifest states every one of them, and the plan is to derive them from the shader's own node group so that an author
@@ -167,14 +168,18 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
 
     # The table the panel would actually build from these roles, by the panel's own function: what the gate compares
     # the shipped rows against, and the only version of the answer that cannot drift from it.
-    roles = [(role, interface, fed) for role, (interface, fed, _name) in sorted(per_role.items())]
+    # The panel's own order: `default` first, then by role name - the order rows are taken in, so the order the two
+    # reports below describe is the order the panel draws.
+    roles = [(role, interface, fed) for role, (interface, fed, _name)
+             in sorted(per_role.items(), key=lambda entry: control._role_order(entry[0]))]
     derived_rows, derived_report = shaders.derive_table(manifest, roles)
     say("   the panel's own derivation: %d row(s) from %d role(s), %s"
         % (len(derived_rows), len(roles),
            {key: value for key, value in derived_report.items() if value and key != "controls"}))
     dump = {"roles": [[role, {name: {field: jsonable(value) for field, value in socket.items()}
                              for name, socket in interface.items()}, sorted(fed)]
-                      for role, (interface, fed, _material_name) in sorted(per_role.items())],
+                      for role, (interface, fed, _material_name)
+                      in sorted(per_role.items(), key=lambda entry: control._role_order(entry[0]))],
             "stated": [dict(row, default=jsonable(row.get("default"))) for row in rows],
             "derived": [{"key": row.get("key"), "input": row.get("input"), "kind": row.get("kind"),
                          "section": row.get("section"), "derived": bool(row.get("derived")),
@@ -189,6 +194,7 @@ def main():
     if "--addon" in sys.argv:
         addon = sys.argv[sys.argv.index("--addon") + 1]
     dump_path = sys.argv[sys.argv.index("--dump") + 1] if "--dump" in sys.argv else None
+    baseline_path = sys.argv[sys.argv.index("--baseline") + 1] if "--baseline" in sys.argv else None
     # The extension has to be enabled before its modules can be imported, and `read_factory_settings` first or it takes
     # the enabled add-on with it.
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -215,7 +221,39 @@ def main():
         say("")
         say("wrote %s for %d shader(s)" % (dump_path, len(collected)))
         say("   verify_setting_derivation.py --interfaces <that file> asks whether the derivation reproduces them")
+    if baseline_path:
+        # The panel each shader draws, recorded. Written by hand only when the panel is *meant* to change: the gate
+        # compares against this file, so regenerating it after an accidental edit would make the edit the baseline.
+        recorded = {}
+        for shader_id, data in sorted(collected.items()):
+            shaders._LOADED.clear()
+            manifest, _problems = shaders.load(shader_id)
+            roles = [(role, interface, set(fed)) for role, interface, fed in data.get("roles") or []]
+            rows, _report = shaders.derive_table(manifest, roles)
+            recorded[shader_id] = [{"key": row.get("key"),
+                                    "label": row.get("name") or row.get("input") or row.get("key"),
+                                    "kind": row.get("kind"),
+                                    "section": row.get("section"),
+                                    "description": row.get("description") or "",
+                                    "default": baseline_value(row.get("default"))} for row in rows]
+        with open(baseline_path, "w", encoding="utf-8") as handle:
+            json.dump(recorded, handle, indent=2)
+            handle.write("\n")
+        say("wrote %s: %d recorded row(s)" % (baseline_path, sum(len(rows) for rows in recorded.values())))
+        say("   the gate fails on any difference, so review the diff before keeping it")
     return 0
+
+
+def baseline_value(value):
+    """A default as the baseline file holds it: rounded, so a float32 round trip is not a difference."""
+    try:
+        return [round(float(component), 6) for component in value]
+    except TypeError:
+        pass
+    try:
+        return round(float(value), 6)
+    except (TypeError, ValueError):
+        return value
 
 
 if __name__ == "__main__":

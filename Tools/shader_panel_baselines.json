@@ -1,0 +1,402 @@
+{
+  "example-1.0": [],
+  "spork-1.0": [
+    {
+      "key": "spork_shadow_softness",
+      "label": "Shadow Softness",
+      "kind": "number",
+      "section": "Shadow Softness",
+      "description": "How far the lit side fades into the shaded side. His own default is 0.15; 0 is a hard two-tone split and 1 is the whole band",
+      "default": 0.15
+    },
+    {
+      "key": "spork_emission_strength",
+      "label": "Emission Strength",
+      "kind": "number",
+      "section": "Emission",
+      "description": "Glow added on top of the shaded look, off at 0.0 as his own files ship it",
+      "default": 0.0
+    },
+    {
+      "key": "spork_highlight_color",
+      "label": "Highlight Color",
+      "kind": "colour",
+      "section": "Light",
+      "description": "The colour of the highlight pass his newer group adds - a second diffuse lit with this instead of the material's own maps, so the lit side picks up a warm edge. His own value is 0.6386, 0.4212, 0.4204; white makes the highlight neutral. It is a small part of the surface by design (measured: a green highlight moved 2.9% of a bust view), and it does nothing on the FACE variant, which has no such socket",
+      "default": [
+        0.638622,
+        0.421173,
+        0.420441,
+        1.0
+      ]
+    },
+    {
+      "key": "spork_light_intensity",
+      "label": "Light Intensity",
+      "kind": "number",
+      "section": "Light",
+      "description": "Raises or lowers where his group's shadow threshold sits, i.e. how much of the surface counts as lit. His own default is 0; his group clamps it between -3 and 0.99, so a positive value flattens the shadow almost away and a negative one grows it",
+      "default": 0.0
+    },
+    {
+      "key": "spork_colored_light",
+      "label": "Colored Light",
+      "kind": "number",
+      "section": "Light",
+      "description": "Blends between the lit colour picking up the light's own tint (1, his default) and his curved, uncoloured ramp (0). At 0 the highlight branch is dropped, so a scene lit with a strongly coloured sun reads flatter",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_decal_opacity",
+      "label": "Decal opacity",
+      "kind": "number",
+      "section": "Decals",
+      "description": "How strongly every decal is painted - the blush, the eye manga, the tears. It multiplies the map's own alpha, so 1 is the map as drawn and 0 hides them all. One value for all of them; the same row the Looper manifest drives, so a scene wearing both shaders shares it.",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_decal_tint",
+      "label": "Decal tint",
+      "kind": "colour",
+      "section": "Decals",
+      "description": "Colour multiplied into every decal's map. White leaves the art alone; dimming it pulls the whole set back without touching their alpha",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "spork_eye_cry",
+      "label": "Crying",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. The eye is Looper's graph in Spork's library, so this is the same `CrySwitch` the Looper shader's own row drives",
+      "default": 0.0
+    },
+    {
+      "key": "spork_eye_tremble_rate",
+      "label": "Tremble rate",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "How fast the highlight angles wander (the shared NoiseGenerator group's TimeScale). 2 is the shipped value; 0 freezes the wander",
+      "default": 2.0
+    },
+    {
+      "key": "spork_eye_tremble_amount",
+      "label": "Tremble amount",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0.15 is the shipped value",
+      "default": 0.15
+    },
+    {
+      "key": "spork_eye_color_hi0",
+      "label": "Highlight colour",
+      "kind": "colour",
+      "section": "Eye highlights",
+      "description": "Tint multiplied into the first highlight layer. White leaves the map alone",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "spork_eye_color_hi1",
+      "label": "Second highlight colour",
+      "kind": "colour",
+      "section": "Eye highlights",
+      "description": "Tint multiplied into the second highlight layer",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "spork_base",
+      "label": "Base",
+      "kind": "colour",
+      "section": "Spork",
+      "description": "",
+      "default": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "umashader-0.2.6": [
+    {
+      "key": "uma_shader_world_light",
+      "label": "Toggle World Light Influence",
+      "kind": "number",
+      "section": "World Light",
+      "description": "Off: the shader's own light direction (the sun empty) decides which side is lit. On: the scene's real lighting does, sampled through a Diffuse BSDF and Shader to RGB - the release note's option for the shader to react to world lighting. 0 is off, 1 is on",
+      "default": 0.0
+    },
+    {
+      "key": "uma_shader_light_threshold",
+      "label": "Light Threshold",
+      "kind": "number",
+      "section": "Light Threshold",
+      "description": "How dark a shaded area has to be before it counts as shadow. Lower catches more of the model; higher keeps more of the flat colour",
+      "default": 0.2
+    },
+    {
+      "key": "uma_shader_global_color",
+      "label": "Global Color",
+      "kind": "colour",
+      "section": "Global Color",
+      "description": "Tint multiplied over the whole character, over both the lit and the shaded side - the release note's global colour tint",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_diffuse_intensity",
+      "label": "Diffuse Intensity",
+      "kind": "number",
+      "section": "Diffuse",
+      "description": "Strength of the lit (diffuse) side of the character",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_diffuse_saturation",
+      "label": "Diffuse Saturation",
+      "kind": "number",
+      "section": "Diffuse",
+      "description": "Colour saturation of the lit side. 0 is greyscale, 1 is the texture's own colours",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_diffuse_color",
+      "label": "Diffuse Color",
+      "kind": "colour",
+      "section": "Diffuse",
+      "description": "Tint of the lit side, multiplied over the texture",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_shaded_intensity",
+      "label": "Shaded Intensity",
+      "kind": "number",
+      "section": "Shaded",
+      "description": "Strength of the shadowed side",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_shaded_saturation",
+      "label": "Shaded Saturation",
+      "kind": "number",
+      "section": "Shaded",
+      "description": "Colour saturation of the shadowed side",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_shaded_color",
+      "label": "Shaded Color",
+      "kind": "colour",
+      "section": "Shaded",
+      "description": "Tint of the shadowed side, multiplied over the texture",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_metallic_intensity",
+      "label": "Metallic Intensity",
+      "kind": "number",
+      "section": "Metallic",
+      "description": "Strength of the metallic response",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_metallic_color",
+      "label": "Metallic Color",
+      "kind": "colour",
+      "section": "Metallic",
+      "description": "Tint of the metallic response",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_highlight_intensity",
+      "label": "Highlight Intensity",
+      "kind": "number",
+      "section": "Highlight",
+      "description": "Strength of the specular highlight",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_highlight_color",
+      "label": "Highlight Color",
+      "kind": "colour",
+      "section": "Highlight",
+      "description": "Tint of the specular highlight",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_ambient_rimlight_size",
+      "label": "Ambient Rimlight Size",
+      "kind": "number",
+      "section": "Ambient Rimlight",
+      "description": "Width of the ambient rim, the light that wraps the whole silhouette",
+      "default": 0.4
+    },
+    {
+      "key": "uma_shader_ambient_rimlight_intensity",
+      "label": "Ambient Rimlight Intensity",
+      "kind": "number",
+      "section": "Ambient Rimlight",
+      "description": "Strength of the ambient rim",
+      "default": 0.4
+    },
+    {
+      "key": "uma_shader_ambient_rimlight_color",
+      "label": "Ambient Rimlight Color",
+      "kind": "colour",
+      "section": "Ambient Rimlight",
+      "description": "Tint of the ambient rim",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_rimlight_size",
+      "label": "Rimlight Size",
+      "kind": "number",
+      "section": "Rimlight",
+      "description": "Width of the directional rim, the edge light on the lit side",
+      "default": 0.1
+    },
+    {
+      "key": "uma_shader_rimlight_intensity",
+      "label": "Rimlight Intensity",
+      "kind": "number",
+      "section": "Rimlight",
+      "description": "Strength of the directional rim",
+      "default": 0.2
+    },
+    {
+      "key": "uma_shader_rimlight_color",
+      "label": "Rimlight Color",
+      "kind": "colour",
+      "section": "Rimlight",
+      "description": "Tint of the directional rim",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_emission_intensity",
+      "label": "Emission Intensity",
+      "kind": "number",
+      "section": "Emission",
+      "description": "Strength of the glow on the parts that have an emission texture (the eyes, mostly)",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_decal_opacity",
+      "label": "Decal opacity",
+      "kind": "number",
+      "section": "Decals",
+      "description": "How strongly every decal is painted - the blush, the eye manga, the tears. It multiplies the map's own alpha, so 1 is the map as drawn and 0 hides them all. One value for all of them",
+      "default": 1.0
+    },
+    {
+      "key": "uma_shader_decal_tint",
+      "label": "Decal tint",
+      "kind": "colour",
+      "section": "Decals",
+      "description": "Colour multiplied into every decal's map. White leaves the art alone; dimming it pulls the whole set back without touching their alpha",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_eye_cry",
+      "label": "Crying",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. This is the library's own `CrySwitch` - the highlight graph reads it by link, so this is the only thing that decides whether the highlights move",
+      "default": 0.0
+    },
+    {
+      "key": "uma_shader_eye_tremble_rate",
+      "label": "Tremble rate",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "How fast the highlight angles wander (the library's NoiseGenerator TimeScale). 2 is the shipped value; 0 freezes the wander and leaves only the size change",
+      "default": 2.0
+    },
+    {
+      "key": "uma_shader_eye_tremble_amount",
+      "label": "Tremble amount",
+      "kind": "number",
+      "section": "Eye highlights",
+      "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0 holds them still, 0.15 is the shipped value, and larger values start to slide the highlights off the eye",
+      "default": 0.15
+    },
+    {
+      "key": "uma_shader_eye_color_hi0",
+      "label": "Highlight colour",
+      "kind": "colour",
+      "section": "Eye highlights",
+      "description": "Tint multiplied into the first highlight layer (the library's `Color` node). White leaves the map alone; a dimmer colour makes that highlight fainter without touching the threshold that gates it",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_eye_color_hi1",
+      "label": "Second highlight colour",
+      "kind": "colour",
+      "section": "Eye highlights",
+      "description": "Tint multiplied into the second highlight layer (`Color.001`), the same way as the first",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

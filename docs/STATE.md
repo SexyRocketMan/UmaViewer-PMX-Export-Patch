@@ -9,11 +9,13 @@ and **both artifacts in `BuildDev/` are now built from them and install-tested**
 
 **A shader manifest rework is in flight and is not in those archives.** Manifests are TOML in one directory per shader,
 the loader derives the id and the library from the folder, and a `groups` table lets a role wear a group of its own. The
-settings *derivation* — a panel built from the shader's own node groups instead of rows written by hand — **is wired**:
-`use_table` derives per character from the groups her copies wear, the manifest's rows are overrides on top, and a
-derivation that comes out empty reports rather than drawing an inert panel. It is measured to change nothing on the two
-shipped shaders (Looper 27 rows in, 27 out, same keys and order; Spork 12 → 13), so what is left is promoting the seven
-inner-target rows onto per-role groups.
+settings *derivation* is **wired and the settings are gone**: the panel is the shader's interface — socket names are the
+labels, interface panels are the sections, socket descriptions are the tooltips — and a manifest states only the
+property names a saved value already lives under, six one-line rows for Looper and seven for Spork. The seven controls
+that used to target nodes inside the eye and decal materials are now sockets on `Eye Controls` / `Decal Controls`, so
+nothing has to be written out. Measured: Looper's panel is 27 rows before and after, Spork 12 → 13, the same 332 / 126
+drivers and `verify()` counts on 1001/00, and **0 of 409,600 rendered pixels different**. What is left of the rework is
+the `IDPropertyGroup` container and `docs/MANIFEST_FORMAT.md`.
 [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md) is the mechanism and the numbers;
 [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) carries the order of the
 remaining steps and the traps that cost time. Archives are stale by all of it and the owner has asked for them to stay
@@ -53,7 +55,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | Morphs panel: one family at a time behind a dropdown | works; 207 keys over 7 families on 1001 | add-on `operators/MorphFamilies.py`, `docs/RELEASE_2.40.0.md` |
 | Model info panel | works; 0.024 ms per redraw on a mini and 0.041 on a full-size model, five rows - the model's name and its class (`chibi` / `big uma`) among them | add-on `operators/ModelInfo.py` |
 | two shaders, one interface | works; `operators/shaders/uma-shader.interface.json` holds what both manifests state identically and each shader names it with `extends`, so a shader file is **47 + 83 + 58 lines** against 982 before, and the prose lives in two `docs/SHADER_*.md` pages. Proved by expansion: each shader unfolds through the real loader to the file it replaced | add-on `docs/SHADER_MANIFEST_SIMPLIFICATION_PROPOSAL.md`, gates `Tools/verify_shader_manifest_expansion.py`, `Tools/split_shader_manifests.py` |
-| the settings panel built from the shader's own groups | works, derived **per character** from the groups her copies wear; the manifest's rows are overrides on top and an empty derivation reports instead of drawing. Looper **27 rows in, 27 out** (same keys, same order, nothing invented), Spork 12 -> 13 (`spork_base`, a colour socket only a character wearing an `eye_inner` copy ever sees), the example 0 of 0. On 1001/00 the two builds are identical: 332 drivers (246 body / 11 eye / 75 decal / 0 brows), 27 properties, `verify()` 155 checked 0 wrong | [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md), gates `Tools/verify_setting_derivation.py` (`--selftest`, `--interfaces`), probe `Tools/probe_setting_derivation.py` |
+| the settings panel built from the shader's own groups | works, derived **per character** from the groups her copies wear, and **the manifest states no rows**: the panel is the interface - socket names are the labels, interface panels the sections, socket descriptions the tooltips - and a manifest keeps only the property names a saved value already lives under (Looper 263 -> 93 lines, Spork 146 -> 99). Looper's panel is 27 rows before and after, Spork 12 -> 13 (`spork_base`, which only a character wearing an `eye_inner` copy sees), and the picture is identical: **0 of 409,600 pixels** differ on 1001/00, with 332 / 126 drivers and `verify()` 155 / 63 checked, 0 wrong either way | [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md), gates `Tools/verify_setting_derivation.py` (`--selftest`, `--interfaces`), baseline `Tools/shader_panel_baselines.json`, tools `Tools/promote_role_controls.py`, `Tools/author_interface_panels.py`, probe `Tools/probe_setting_derivation.py` |
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
 | the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 calls event-defined | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
@@ -77,9 +79,13 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 ## Open
 
-* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `groups` declaration, and a
-  settings deriver that is **wired into the panel and derives per character**. What is left is promoting the seven
-  inner-target rows onto per-role groups; the order after that and the traps are in
+* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `groups` declaration, a
+  settings deriver that is **wired into the panel and derives per character**, and **no settings rows in either shipped
+  manifest**: they are six and seven one-line property-name overrides. The seven controls that used to target nodes
+  inside the eye and decal materials are sockets on `Eye Controls` / `Decal Controls`, the sections and tooltips are
+  interface panels and socket descriptions, and the panel is pinned row by row by
+  `Tools/shader_panel_baselines.json`. What is left is the `IDPropertyGroup` container and `docs/MANIFEST_FORMAT.md`;
+  the order after that and the traps are in
   [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md). Three things worth knowing
   from the state page alone: **`group_hints` is not optional** (a manifest without it silently drives nothing — 86
   drivers became 332 when it was restored), **count drivers per role, never in total**, and **a socket the manifest sets

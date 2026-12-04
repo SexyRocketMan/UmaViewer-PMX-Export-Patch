@@ -147,6 +147,14 @@ def selftest(module):
     check("a socket type a panel cannot drive is not a control",
           not module.derive_settings([("default", {"Direction": vector_socket}, set())])[0])
 
+    # An interface that set no range reports the whole float type, and `ensure_properties` writes that straight into the
+    # property's slider - a control nobody can hit a value on. A promoted control is the case that produces one.
+    floor_socket = {"type": "NodeSocketFloat", "default": 0.0, "min": -3.4028234663852886e+38,
+                    "max": 3.4028234663852886e+38, "description": "", "panel": ""}
+    rows, _report = module.derive_settings([("default", {"Unranged": floor_socket}, set())])
+    check("a socket that set no range of its own does not become the float type's",
+          "min" not in rows[0] and "max" not in rows[0], rows[0])
+
     rows, report = module.derive_settings([("default", {"Exposure": float_socket}, set()),
                                           ("eye", {"Exposure": float_socket}, set())])
     ok, detail = judge_one_key(rows, report, "exposure")
@@ -192,6 +200,10 @@ def selftest(module):
                                                   "default": 1.0}])
     ok, detail = judge_unmatched(report, "nothing")
     check("a stated row naming nothing is reported and kept", ok and len(rows) == 1, detail)
+    rows, report = module.derive_settings([("default", {}, set())], stated=[{"input": "Gone", "key": "gone"}])
+    check("a restatement that names no socket is reported and not drawn",
+          not rows and report.get("overrides_unmatched") == ["gone"],
+          "%d row(s), %s" % (len(rows), report.get("overrides_unmatched")))
 
     # A socket the manifest sets *itself*, per part or per texture rule, is not a per-character knob: `Toggle If Face`
     # is 1 on the face and 0 on the body, and one value on the root empty drives both copies to the same number.
@@ -241,60 +253,86 @@ def selftest(module):
 # ------------------------------------------------------------------- real mode
 
 
-def against_shipped(module, dump_path):
-    """Does the derivation reproduce the panels the shipped shaders have today, and say when it cannot?
+def flat(value):
+    """A row's value in the shape the baseline file holds it: a list of floats, a float, or the value itself."""
+    try:
+        return [round(float(component), 6) for component in value]
+    except TypeError:
+        pass
+    try:
+        return round(float(value), 6)
+    except (TypeError, ValueError):
+        return value
 
-    Two questions per shader. **The table**: derive from the roles the probe read off the library with the panel's own
-    `derive_table`, and require every key the file states to be there, in the file's order - a derived panel that
-    reorders or renames is the panel a user has to relearn. Extra rows are allowed and counted: a socket no row
-    mentions is a control the file never had, and it is named rather than passed over. **The report**: a shader whose
-    table derives cleanly must have nothing to report, or the panel's red line means nothing.
+
+#: The panel each shipped shader draws, recorded row by row. A baseline, not a derivation: what a row carried is
+#: deleted with the row, so a tooltip that never reached the library cannot be recovered from the manifest afterwards.
+BASELINE = os.path.join(HERE, "shader_panel_baselines.json")
+
+
+def against_shipped(module, dump_path, baseline_path):
+    """Does the derivation reproduce the panels the shipped shaders draw, and say when it cannot?
+
+    The manifest no longer states the rows, so the question is no longer "does the derivation reproduce the file" but
+    "does the panel still say what it said". `Tools/shader_panel_baselines.json` is that panel, recorded row by row -
+    key, label, section, tooltip, default - and every check here compares against it. It is a baseline rather than a
+    derivation of the manifest on purpose: what a row carried is *deleted* with the row, so a tooltip that fails to
+    make it into the library cannot be recovered by reading the manifest afterwards.
+
+    Per shader: every recorded control is still there, in the recorded order, saying the same thing; anything the
+    shader has grown since is reported rather than failed; no socket the manifest sets per part becomes a control; a
+    key invented from a socket carries the shader's prefix; and a table that derives cleanly reports nothing.
     """
     with open(dump_path, encoding="utf-8") as handle:
         dumped = json.load(handle)
+    with open(baseline_path, encoding="utf-8") as handle:
+        baselines = json.load(handle)
     for shader_id, data in sorted(dumped.items()):
         module._LOADED.clear()
         manifest, load_problems = module.load(shader_id)
-        prefix = data.get("prefix") or ""
-        roles = [(role, interface, set(fed)) for role, interface, fed in data.get("roles") or []]
-        stated = data.get("stated") or []
-        rows, summary = module.derive_settings(roles, stated=stated, prefix=prefix,
-                                             default_section=data.get("name") or shader_id)
-        derived = {row.get("key") for row in rows if not row.get("target")}
-        inner = [row for row in rows if row.get("target")]
-        say("")
-        say("== %s: %d stated row(s)" % (shader_id, len(stated)))
-        say("   %d control(s): %d from a socket, %d stated into a socket, %d forced, %d inner target(s), %d unmatched"
-            % (summary["controls"], summary["from_sockets"], summary["from_stated"], summary["forced"],
-               summary["passed_through"], len(summary["overrides_unmatched"])))
-        if summary["collisions"]:
-            say("   collisions: %s" % summary["collisions"])
-        check("%s loses no stated row" % shader_id, not summary["overrides_unmatched"],
-              "%s" % summary["overrides_unmatched"])
-        reconstructed = summary["from_stated"] + summary["passed_through"] + summary["forced"]
-        check("%s accounts for every stated row" % shader_id, reconstructed >= len(stated),
-              "%d reconstructed against %d stated" % (reconstructed, len(stated)))
-        say("   %d control(s) with no stated row behind them - a shader's own sockets, now visible"
-            % len(derived - {row.get("key") for row in stated}))
-        for row in inner:
-            say("     stays authored: %s -> %s.%s" % (row.get("key"), (row.get("target") or {}).get("node")
-                                                      or (row.get("target") or {}).get("group"),
-                                                      (row.get("target") or {}).get("socket")))
-
-        # The panel's own path, on the same roles: prefix, the sockets the manifest sets per part, and its name as the
-        # section for a socket that sits in no panel.
         if not check("%s loads for the panel's own derivation" % shader_id, manifest is not None,
                      "; ".join(load_problems)):
             continue
+        prefix = data.get("prefix") or ""
+        roles = [(role, interface, set(fed)) for role, interface, fed in data.get("roles") or []]
+        stated = data.get("stated") or []
         table, report = module.derive_table(manifest, roles)
-        table_keys = [row.get("key") for row in table]
+        expected = baselines.get(shader_id) or []
+        say("")
+        say("== %s: %d recorded row(s), %d stated, %d derived" % (shader_id, len(expected), len(stated), len(table)))
+
+        keys = [row.get("key") for row in table]
+        expected_keys = [row["key"] for row in expected]
+        if expected:
+            missing = [key for key in expected_keys if key not in keys]
+            check("%s: every control the panel had is still there" % shader_id, not missing, "%s" % (missing,))
+            check("%s: ...in the order it was in" % shader_id,
+                  [key for key in keys if key in set(expected_keys)] == expected_keys,
+                  "%s against %s" % (keys, expected_keys))
+        else:
+            check("%s: a shader with no recorded panel draws none" % shader_id, not keys, "%s" % (keys,))
+
+        rows_by_key = {row.get("key"): row for row in table}
+        for want in expected:
+            row = rows_by_key.get(want["key"])
+            if row is None:
+                continue
+            got = {"label": row.get("name") or row.get("input") or row.get("key"), "kind": row.get("kind"),
+                   "section": row.get("section"), "description": row.get("description") or "",
+                   "default": flat(row.get("default"))}
+            delta = {field: (want[field], value) for field, value in got.items() if want.get(field) != value}
+            check("%s / %s: label, kind, section, tooltip and default unchanged" % (shader_id, want["key"]),
+                  not delta, "%s" % (delta,))
+
+        grown = [row for row in table if row.get("key") not in set(expected_keys)]
+        say("   %d row(s) the recorded panel did not have: %s"
+            % (len(grown), [(row.get("key"), row.get("section")) for row in grown]))
+
         stated_keys = [row.get("key") for row in manifest.get("settings") or []]
-        check("%s: the derived panel keeps every stated key, in the file's order" % shader_id,
-              [key for key in table_keys if key in set(stated_keys)] == stated_keys,
-              "%s against %s" % (table_keys, stated_keys))
+        check("%s: every stated override names a control the panel draws" % shader_id,
+              all(key in keys for key in stated_keys), "%s" % ([key for key in stated_keys if key not in keys],))
         invented = [row.get("key") for row in table if row.get("derived")]
-        say("   the panel would draw %d row(s), %d of them a socket the file never named: %s"
-            % (len(table_keys), len(invented), invented))
+        say("   %d of those row(s) came from a socket no stated row mentions" % len(invented))
         check("%s: an invented row is named the way the shader names its keys" % shader_id,
               all(key.startswith(prefix) for key in invented) if prefix else True,
               "%s against the prefix %r" % (invented, prefix))
@@ -329,11 +367,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--addon", default=DEFAULT_ADDON)
     parser.add_argument("--interfaces", default=None)
+    parser.add_argument("--baseline", default=BASELINE)
     parser.add_argument("--selftest", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     module = manifest_module(options.addon)
     if options.interfaces:
-        return against_shipped(module, options.interfaces)
+        return against_shipped(module, options.interfaces, options.baseline)
     return selftest(module)
 
 
