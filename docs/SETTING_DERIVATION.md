@@ -139,6 +139,42 @@ python  Tools/verify_setting_derivation.py --interfaces BuildDev/manifest_recon/
 blender --background --factory-startup --python Tools/probe_setting_derivation.py -- --baseline Tools/shader_panel_baselines.json
 ```
 
+## Where the values could live: every type, measured
+
+The values are loose ID properties, and that was decided by measurement rather than by taste. Each row below is a probe
+on Blender 4.2.23, 4.5.14, 5.2.0 and 5.3.0 unless it says otherwise, and the decisive test is always the same one: save a
+file, reopen it in a Blender with **no add-on enabled**, and read the driven socket.
+
+| storage | tooltip / range / picker | drives without the add-on | entries in Custom Properties | editable without the add-on |
+|---|---|---|---|---|
+| loose ID properties (`root["uma_shader_eye_cry"]`) - **shipping** | yes, `id_properties_ui` | **yes** | 27 | yes, Custom Properties |
+| nested `IDPropertyGroup` (`root["uma_shader"]["values"][x]`) | **no** - impossible | yes | 1 | yes |
+| `PropertyGroup` + `PointerProperty` | yes, full RNA | **no** - reads 0 | 0 | no |
+| node group datablock, values as **interface defaults** | yes - description, min/max, colour subtype; no soft range/step/precision | **yes** | **0** | yes, in the node group's interface |
+| legacy `["_RNA_UI"]` | no - ignored since 3.x | yes | 27 | yes |
+
+Two of those are dead ends for reasons worth writing down, because both look like they should work:
+
+* **Nested UI data does not exist at any level.** The binding takes one bare name and looks it up with
+  `IDP_GetPropertyFromGroup`, and `IDP_ui_data_type()` returns `IDP_UI_DATA_TYPE_UNSUPPORTED` for an `IDPropertyGroup`
+  itself - which is why the group is refused with `does not support UI data` and every path form with `Property not
+  found in IDProperty group`. It is a data-model limit, not a gap in the binding, and no release note from 4.5 to 5.3
+  mentions nested or path-based UI data. A nested container therefore costs every tooltip, slider range and colour
+  picker.
+* **A `PropertyGroup`'s data does not survive the add-on.** It has the richest UI - real RNA properties - and it is
+  unreachable in a file opened without the class: the driver caches its resolved pointer, so an in-session test looks
+  healthy and only a save/reload shows the zero. Since 5.0 the data is not even in the custom-properties container.
+
+**And one route does meet all four**, measured the same way: a **node group datablock per character** whose 27
+*interface* inputs are the values. Save it, reopen with nothing registered, and a driver reading
+`interface.items_tree["Eye Cry"].default_value` still reads 0.42 on both 4.5 and 5.2 - one path, no version branch. The
+interface carries a description, `min_value`/`max_value`, a colour subtype and interface **panels** to fold 27 sockets
+into sections, and its defaults are what Blender's own Group Sockets editor edits. What it does not carry is
+`soft_min`/`soft_max`/`step`/`precision`, and the place a user without the add-on edits moves from the character's Custom
+Properties to that group's interface. Two traps found on the way: a material's **embedded** node tree is not a usable
+driver target across a reload (it reads 0 while still holding the value), and a datablock with no user is **purged on
+save** - `use_fake_user` is not optional.
+
 ## What was measured and rejected
 
 * **"A socket the group's own tree does not read is not a control."** Every driveable socket is read: 27 of 27 on
