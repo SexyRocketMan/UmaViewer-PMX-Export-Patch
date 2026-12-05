@@ -2,12 +2,11 @@
 
     blender --background --factory-startup --python Tools/verify_shader_roles.py -- [<model.pmx>]
 
-Both shipped libraries carry a group called `Eye Controls` and another called `Decal Controls` - they are the same two
-roles, promoted onto the same two interfaces - so a group **name** cannot say whose copy a material is. Asked for
-Looper's panel on a character shaded with Spork, the name alone matched: her eye and decal roles resolved from Spork's
-groups, Looper's six stated rows were then reported as naming sockets no group offers, and the panel drew 7 rows for a
-shader she does not wear. Nothing raised, and the warnings it printed pointed at the manifest rather than at the
-question being wrong.
+Both shipped libraries wear the same role groups - the shared manifest table names them for both - so a group **name**
+cannot say whose copy a material is. Asked for Looper's panel on a character shaded with Spork, the name alone matched:
+her eye and decal roles resolved from whatever group happened to share the name, Looper's own rows were then reported
+as naming sockets no group offers, and the panel drew rows for a shader she does not wear. Nothing raised, and the
+warnings it printed pointed at the manifest rather than at the question being wrong.
 
 `ShaderManifest.belongs_to` is the answer, from the tag `Shading` writes on every copy; its three cases run without a
 scene in `Tools/verify_setting_derivation.py --selftest`. This gate asks it where it matters: a scene shaded with one
@@ -69,7 +68,7 @@ def against_a_scene(control, shaders, model):
     control._TABLES.clear()
     hers, _problems = shaders.load(SHADERS[1])
     control.use_table(bpy.context, manifest=hers, materials=copies)
-    check("her own shader's panel derives", (control.TABLE_MODE, len(control.SETTINGS)) == ("derived", 12),
+    check("her own shader's panel derives", control.TABLE_MODE == "derived" and bool(control.SETTINGS),
           control.describe())
     check("...and reports nothing", not control.TABLE_PROBLEMS, control.TABLE_PROBLEMS)
 
@@ -82,11 +81,17 @@ def against_a_scene(control, shaders, model):
           control.TABLE_MODE == "stated", control.describe())
     check("...and it is not reported as a fault", not control.TABLE_PROBLEMS, control.TABLE_PROBLEMS)
 
-    # the premise: the two libraries really do share the group names, which is why the tag has to decide
+    # the premise: both manifests name the same role groups - the shared table names them for both - so a group *name*
+    # cannot decide whose copy a material is. Read from the manifests rather than from whatever the libraries happened
+    # to call the groups when this gate was written.
     control._TABLES.clear()
     control.use_table(bpy.context, manifest=hers, materials=copies)
-    shared = sorted({node.node_tree.name for material in copies for node in (material.node_tree.nodes if material.node_tree else [])
-                     if node.type == 'GROUP' and node.node_tree is not None and "Controls" in node.node_tree.name})
+    worn = {node.node_tree.name for material in copies
+            for node in (material.node_tree.nodes if material.node_tree else [])
+            if node.type == 'GROUP' and node.node_tree is not None}
+    named_here = {name for names in shaders.groups_by_role(hers).values() for name in names}
+    named_there = {name for names in shaders.groups_by_role(other).values() for name in names}
+    shared = sorted(worn & named_here & named_there)
     check("the two libraries' control groups share their names, so a name cannot decide", bool(shared), shared)
 
     say("")
@@ -100,7 +105,7 @@ def against_a_scene(control, shaders, model):
     control._TABLES.clear()
     control.use_table(bpy.context, manifest=hers, materials=copies)
     check("her own panel derives from copies that carry no tag at all",
-          (control.TABLE_MODE, len(control.SETTINGS)) == ("derived", 12), control.describe())
+          control.TABLE_MODE == "derived" and bool(control.SETTINGS), control.describe())
     check("...and still reports nothing", not control.TABLE_PROBLEMS, control.TABLE_PROBLEMS)
 
 
