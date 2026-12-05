@@ -8,15 +8,18 @@ after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on
 and **both artifacts in `BuildDev/` are now built from them and install-tested**.
 
 **A shader manifest rework is in flight and is not in those archives.** Manifests are TOML in one directory per shader,
-the loader derives the id and the library from the folder, and a `groups` table lets a role wear a group of its own. The
-settings *derivation* is **wired and the settings are gone**: the panel is the shader's interface — socket names are the
-labels, interface panels are the sections, socket descriptions are the tooltips — and a manifest states only the
-property names a saved value already lives under, six one-line rows for Looper and seven for Spork. The seven controls
-that used to target nodes inside the eye and decal materials are now sockets on `Eye Controls` / `Decal Controls`, so
-nothing has to be written out. Measured: Looper's panel is 27 rows before and after, Spork 12 → 13, the same 332 / 126
-drivers and `verify()` counts on 1001/00, and **0 of 409,600 rendered pixels different**. The values themselves are loose custom
-properties, and **that is settled**: three other storages were built and measured against a file opened with the
-add-on disabled, and each one loses something a user needs. What is left of the rework is `docs/MANIFEST_FORMAT.md`.
+the loader derives the id and the library from the folder, and a `groups` table lets a role wear a group of its own -
+Looper declares `groups = { eye = "Cry system", decal = "Decal Shader" }`. The settings *derivation* is **wired and the
+settings are gone**: the panel is the shader's interface - socket names are the labels *and* the properties, interface
+panels are the sections, socket descriptions are the tooltips - so **Looper states no row at all and Spork states two**,
+the decal names it shares with Looper. The controls that used to target nodes inside the eye and decal materials are
+sockets on the eye and decal roles' own groups, with the tooltips and shipped defaults carried onto those sockets, since
+a promoted socket otherwise starts at the group's own `0`. Measured as a same-fixture A/B: Looper's panel is **26 rows**
+(27 before the eye graph was rebuilt: two colour knobs gone, `Highlight threshold` arrived), **301 → 294 drivers** and
+`verify()` **135 → 134 checked, 0 wrong**; Spork is unchanged at 13 rows and 128 drivers. The values themselves are loose
+custom properties, and **that is settled**: three other storages were built and measured against a file opened with the
+add-on disabled, and each one loses something a user needs. The shipped manifests carry **no comments** - the owner
+writes those. What is left of the rework is `docs/MANIFEST_FORMAT.md`.
 [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md) is the mechanism and the numbers;
 [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) carries the order of the
 remaining steps and the traps that cost time. Archives are stale by all of it and the owner has asked for them to stay
@@ -56,7 +59,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 | Morphs panel: one family at a time behind a dropdown | works; 207 keys over 7 families on 1001 | add-on `operators/MorphFamilies.py`, `docs/RELEASE_2.40.0.md` |
 | Model info panel | works; 0.024 ms per redraw on a mini and 0.041 on a full-size model, five rows - the model's name and its class (`chibi` / `big uma`) among them | add-on `operators/ModelInfo.py` |
 | two shaders, one interface | works; `operators/shaders/uma-shader.interface.json` holds what both manifests state identically and each shader names it with `extends`, so a shader file is **47 + 83 + 58 lines** against 982 before, and the prose lives in two `docs/SHADER_*.md` pages. Proved by expansion: each shader unfolds through the real loader to the file it replaced | add-on `docs/SHADER_MANIFEST_SIMPLIFICATION_PROPOSAL.md`, gates `Tools/verify_shader_manifest_expansion.py`, `Tools/split_shader_manifests.py` |
-| the settings panel built from the shader's own groups | works, derived **per character** from the groups her copies wear, and **no shipped manifest states a setting**: the panel is the interface - socket names are the labels *and* the properties, interface panels the sections, socket descriptions the tooltips - so Looper is 62 lines and Spork 75, with nothing about a control in either. The values are loose ID properties on her root (`uma_shader_eye_cry`), which is the only shape a Blender **without** the add-on can see, edit and drive - two containers were built and measured and neither survives that test. Looper 27 rows and Spork 13, unchanged in label, section, tooltip and default; 332 / 126 drivers and `verify()` 155 / 63 checked, 0 wrong on 1001/00, and the picture identical (**0 of 409,600 pixels**). A file holding the old loose `uma_shader_*` properties keeps its values - migrated on the way past | [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md), gates `Tools/verify_setting_derivation.py` (`--selftest`, `--interfaces`), `Tools/verify_shader_roles.py`, `Tools/verify_eye_panel.py`, baseline `Tools/shader_panel_baselines.json`, tools `Tools/promote_role_controls.py`, `Tools/author_interface_panels.py`, `Tools/rename_interface_sockets.py`, add-on `operators/ShaderValues.py` |
+| the settings panel built from the shader's own groups | works, derived **per character** from the groups her copies wear, and **no shipped manifest states a setting**: the panel is the interface - socket names are the labels *and* the properties, interface panels the sections, socket descriptions the tooltips - so Looper is 68 comment-free lines with no row and Spork 83 with two. The values are loose ID properties on her root (`uma_shader_eye_cry`), which is the only shape a Blender **without** the add-on can see, edit and drive - two containers were built and measured and neither survives that test. Looper **26 rows** (two eye colour knobs gone with the eye graph, `Highlight threshold` new), Spork 13; 301 → **294** and 128 drivers, `verify()` 135 → **134** and 63 checked, 0 wrong on 1001/00. Every row that survived the reshape is unchanged in key, order, label, section, tooltip and default, which the baseline gate proved by failing on exactly the two keys that went and the one that arrived. A file holding the old loose `uma_shader_*` properties keeps its values - migrated on the way past | [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md), gates `Tools/verify_setting_derivation.py` (`--selftest`, `--interfaces`), `Tools/verify_shader_roles.py`, `Tools/verify_eye_panel.py`, baseline `Tools/shader_panel_baselines.json`, tools `Tools/promote_role_controls.py`, `Tools/author_interface_panels.py`, `Tools/rename_interface_sockets.py`, add-on `operators/ShaderValues.py` |
 | material sharing | **parked**, off by default; measured and gated | add-on `docs/OUTLINES.md`, gate `verify_shared_materials.py` |
 | export metadata (version, settings, morph naming) | written and read back | `docs/PMX_EXTENSIONS.md`, `docs/TEST_MATRIX.md` |
 | the Model tab's **Outline normal set** row | works; 11 controls assigned, 4 calls event-defined | gate `Tools/verify_settings_rows.py`, `Assets/Editor/WireOutlineNormalsRow.cs` |
@@ -81,9 +84,9 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 ## Open
 
 * **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `groups` declaration, a
-  settings deriver that is **wired into the panel and derives per character**, and **no settings rows in either shipped
-  manifest**: they are six and seven one-line property-name overrides. The seven controls that used to target nodes
-  inside the eye and decal materials are sockets on `Eye Controls` / `Decal Controls`, the sections and tooltips are
+  settings deriver that is **wired into the panel and derives per character**, and **no settings rows in Looper's
+  manifest at all**: Spork states two, the decal names it shares with Looper. The controls that used to target nodes
+  inside the eye and decal materials are sockets on the eye and decal roles' own groups, their sections and tooltips are
   interface panels and socket descriptions, and the panel is pinned row by row by
   `Tools/shader_panel_baselines.json`. `docs/MANIFEST_FORMAT.md` is the last piece, and the values stay loose custom
   properties - four storages were measured against a file opened without the add-on and each of the others costs
@@ -92,7 +95,9 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   from the state page alone: **`group_hints` is not optional** (a manifest without it silently drives nothing — 86
   drivers became 332 when it was restored), **count drivers per role, never in total**, and **a socket the manifest sets
   per part is never a per-character knob** (one value on the root empty would drive the face and the body to the same
-  number).
+  number). Two things the reshape left behind: **`Highlight threshold` on `Cry system` is the one control with no
+  tooltip** and it starts at `0.0` where the eye material's other group has `0.3`, and no render A/B has been taken since
+  the reshape, so what the eyes look like at defaults is measured by `verify()`, not by pixels.
 
 * **The 3.7 / 2.42.0 release was HELD on four findings from testing, and all four are now closed.** What is left is the
   release chain itself, which the archives are stale against: rebuild both, install-test, `release.py --check`, and

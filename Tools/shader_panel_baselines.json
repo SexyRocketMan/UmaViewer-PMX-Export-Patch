@@ -373,30 +373,12 @@
       "default": 0.15
     },
     {
-      "key": "uma_shader_eye_color_hi0",
-      "label": "Eye Color Hi0",
-      "kind": "colour",
+      "key": "uma_shader_highlight_threshold",
+      "label": "Highlight threshold",
+      "kind": "number",
       "section": "Eye highlights",
-      "description": "Tint multiplied into the first highlight layer (the library's `Color` node). White leaves the map alone; a dimmer colour makes that highlight fainter without touching the threshold that gates it",
-      "default": [
-        1.0,
-        1.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "key": "uma_shader_eye_color_hi1",
-      "label": "Eye Color Hi1",
-      "kind": "colour",
-      "section": "Eye highlights",
-      "description": "Tint multiplied into the second highlight layer (`Color.001`), the same way as the first",
-      "default": [
-        1.0,
-        1.0,
-        1.0,
-        1.0
-      ]
+      "description": "",
+      "default": 0.0
     }
   ]
 }

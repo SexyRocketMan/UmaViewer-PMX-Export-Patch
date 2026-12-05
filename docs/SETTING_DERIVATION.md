@@ -10,8 +10,8 @@ generated group on the character, so not even the decal controls - which used to
 
 | file | before the rework | after |
 |---|---|---|
-| `umashader-0.2.6/manifest.toml` | 302 lines, 27 rows | **62 lines, no rows** |
-| `spork-1.0/manifest.toml` | 172 lines, 12 rows | **99 lines, 2 rows** |
+| `umashader-0.2.6/manifest.toml` | 302 lines, 27 rows | **68 lines, no rows** |
+| `spork-1.0/manifest.toml` | 172 lines, 12 rows | **83 lines, 2 rows** |
 | `uma-shader.interface.toml` | 45 lines of JSON, 7 inner-target rows | a flat `.toml`, no settings, and a note on each block |
 
 The gate is [`Tools/verify_setting_derivation.py`](../Tools/verify_setting_derivation.py); the measurement it reads comes
@@ -22,15 +22,19 @@ from [`Tools/probe_setting_derivation.py`](../Tools/probe_setting_derivation.py)
 
 Everything a row used to carry, and each moved there *from the rows* before they were deleted:
 
-* **the controls themselves**, for the seven that used to target a node *inside* a material: the five eye knobs and the
-  two decal ones are sockets on `Eye Controls` and `Decal Controls`, built by
+* **the controls themselves**, for the seven that used to target a node *inside* a material: the eye and decal knobs are
+  sockets on the eye role's own group and the decal role's, built by
   [`Tools/promote_role_controls.py`](../Tools/promote_role_controls.py). Each role declares the group it wears with the
-  manifest's `groups` table. The nodes they replaced (`Cry Switch`, `Highlight Colour 0/1`, `UMA Decal Opacity`,
-  `UMA Decal Tint`) are gone: one value, one place.
-* **the sections**, as interface **panels** - ten on Looper's `Uma Shader`, three on Spork's, one on each new group.
-  Socket order inside a panel is the row order the manifest used to describe.
-* **the tooltips**, as socket `description`s, written by
-  [`Tools/author_interface_panels.py`](../Tools/author_interface_panels.py).
+  manifest's `groups` table - `groups = { eye = "Cry system", decal = "Decal Shader" }`. The nodes they replaced
+  (`Cry Switch`, `Highlight Colour 0/1`, `UMA Decal Opacity`, `UMA Decal Tint`) are gone: one value, one place.
+* **the sections**, as interface **panels** - ten on Looper's `Uma Shader`, three on Spork's, and one on each role group
+  (`Eye highlights`, `Decals`), so a role's controls are grouped the way the file grouped them. Socket order inside a
+  panel is the row order the manifest used to describe.
+* **the tooltips and the defaults**, as socket `description`s and `default_value`s: the tooltips by
+  [`Tools/author_interface_panels.py`](../Tools/author_interface_panels.py), and the defaults are what makes a fresh
+  character look like the shipped one - a promoted socket starts at the group's own default, which is `0` unless the
+  value is carried across. `Cry system` therefore ships `Eye Tremble Rate` at 2.0 and `Eye Tremble Amount` at 0.15, and
+  `Decal Shader` ships opacity at 1.0 and a white tint; the panel seeds a new character from those.
 * **the property names**, by naming the sockets for them:
   [`Tools/rename_interface_sockets.py`](../Tools/rename_interface_sockets.py) turns `Crying` into `Eye Cry`, so the key
   the panel derives is `uma_shader_eye_cry` - the property every saved file already holds - with no row needed.
@@ -59,8 +63,9 @@ inside a material, which is the only kind no interface describes.
 * **A derived row never drives a link.** On a copy that wires its socket the link decides the value.
 * **A socket that set no range of its own is not given the float type's.** Blender reports `±3.4e38` for an interface item
   nobody ranged, and that number goes straight into the custom property's slider.
-* **A copy answers only for the shader it was made from.** Both libraries carry an `Eye Controls`, so a group *name*
-  cannot decide whose copy a material is; the tag `Shading` writes can. `Tools/verify_shader_roles.py` gates it.
+* **A copy answers only for the shader it was made from.** Two libraries can name the same group - both did, as
+  `Eye Controls`, before Looper's became `Cry system` - so a group *name* cannot decide whose copy a material is; the tag
+  `Shading` writes can. `Tools/verify_shader_roles.py` gates it.
 * **A derivation nobody can believe reports instead of inventing.** Rows that cannot be a control are dropped and named;
   the rows that did derive are kept, because they are what works.
 
@@ -72,10 +77,20 @@ against the recorded panel, **63 checks**.
 
 | | Looper | Spork |
 |---|---|---|
-| rows the panel draws | 27, unchanged in key, section, tooltip and default | 13 (12 + `spork_base`) |
-| drivers on 1001/00, before → after | 332 → **332** (246 body, 11 eye, 75 decal, 0 brows) | 126 → **126** (32, 8 face, 11, 75, 0) |
-| properties on the root | 27 → **27** | 12 → **12** |
-| `verify()` | 155 checked, 0 wrong → **same** | 63 checked, 0 wrong → **same** |
+| rows the panel draws | **26** - 27 until the eye graph was rebuilt (two colour knobs gone, `Highlight threshold` arrived) | 13 (12 + `spork_base`) |
+| drivers on 1001/00, before → after | 301 → **294** (205 body, 11 → 4 eye, 85 decal) | 128 → **128** (24 body, 8 face, 11 eye, 85 decal) |
+| keys held on the root | 27/27 → **26/26** | 12/13 → **12/13** (`spork_base` is the one a shaded character never gets) |
+| `verify()` | 135 checked, 0 wrong → **134 checked, 0 wrong** | 63 → **58 checked, 0 wrong** |
+
+The eye role's count falls because four rows now drive four sockets on **one** group - `Cry system` - where eleven
+targets used to be written across two materials.
+
+**The fixture was re-exported on 2026-12-06**: `HeadlessExports/1001_00.pmx` had been overwritten by a tool that takes an
+output path as its first argument, and re-exporting 1001/00 with the current exporter gives a file with a different slot
+list - 85 decal drivers where the old export had 75, 205 body drivers where it had 246. The figures above are a
+**same-fixture** A/B (HEAD's library against the current one); the earlier round's 332 drivers and 155 checked belong to
+the old export, whose content `../uma_bugrepro/verify/1001_00.pmx` reproduces (246 body drivers, and 335 / 154 on the
+current library). The re-export is a real 1001/00 export, not a byte-for-byte replacement.
 
 **The picture does not change either.** 1001/00 shaded and rendered from a fixed camera through the pre-promotion
 library and through the shipped one: **0 of 409,600 pixels differ, largest channel delta 0.000000**. All seven nodes the
@@ -122,6 +137,11 @@ Five rounds of this, each one line in a diff and none of them a defect:
 5. **The Custom Properties list is the value editor of last resort**, and deliberately so: it is the only place the
    controls can be seen and changed in a Blender without this add-on. See *Where the values live* for the two
    containers that were built, measured and taken back out.
+6. **Two eye controls are gone and one arrived**, because the eye graph was rebuilt: `Eye Color Hi0` / `Eye Color Hi1`
+   were rows on nodes the new graph does not have, and `Cry system` offers `Highlight threshold` instead - so the panel
+   is **26 rows**, and `Highlight threshold` is the one row with no tooltip yet. Everything else is unchanged in key,
+   order, label, section, tooltip and default: the baseline gate failed on exactly those two differences (two keys
+   missing, one new) before the baseline was re-recorded, and on nothing else.
 
 ## The baseline, and how to change the panel on purpose
 
@@ -194,3 +214,7 @@ save** - `use_fake_user` is not optional.
 
 * **Per-role `groups` for a role that has none.** Spork's `face` and `eye_inner` roles still wear the body's group or
   their own unnamed ones.
+* **`Highlight threshold` on `Cry system`** is the panel's one undocumented control: it has no socket `description`, and
+  its default is `0.0` while the socket of that name on the eye material's other group sits at `0.3`. It feeds a group's
+  **Offset** input rather than a threshold comparison, so both the name and the range want a second look before they are
+  written into the guide.
