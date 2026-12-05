@@ -16,9 +16,17 @@ beside it for the eye.
 
 **Two things this run states rather than hides.** Upstream reads its per-vertex width out of a mesh attribute called
 `UV3`, typed `FLOAT_VECTOR`; our export carries that data as `UMA_OutlineWidth`, and the model's own `UV3` is a UV layer
-(so upstream's reader finds nothing and its offset falls back to the thickness term). And `Shading` does not build the
-shell at all - `Outlines` does - so a file with one button pressed has no outline to compare. Both are printed with the
-numbers.
+(so upstream's reader finds nothing and its offset falls back to the thickness term) - the run repoints it so both
+offset by the same number. And `Shading` does not build the shell at all - `Outlines` does - so a file with one button
+pressed has no outline to compare.
+
+**What it answered, on Curren Chan (1038 costume 26), and why that is not a defect.** Our line and upstream's are the
+same thickness where both are drawn (median run 4 px, 21,228 of our 22,501 ink pixels inside theirs) and upstream draws
+12,405 pixels we do not: hair, skirt, shoes and much of the head. The width data is not the cause - `exported_outline_width`
+gives hair and body 0.325 - it is the cutout, `uma_cutout` on at 42,717 of the body's 57,159 corners. Upstream has no
+cutout in geometry at all, only a shader-side transparency on `UV3.green`, so it inks every part whatever its mask says;
+we drop the shell where the mask says the surface is not really there. That is the intended difference, and the montage
+is how it was told from a regression.
 """
 import json
 import math
