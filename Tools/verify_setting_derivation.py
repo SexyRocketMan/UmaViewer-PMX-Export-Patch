@@ -238,6 +238,16 @@ def selftest(module):
                                            [("default", {}, set())], gone, gone_report)
     ok, detail = judge_reports(unmatched, ["no group offers"])
     check("a stated row no group offers is reported rather than passed over", ok, detail)
+    # A role the manifest maps to a group of its own is a claim about the library. If no material of that role wears the
+    # group, that role's controls are simply not in the panel - and nothing else says so.
+    declared = {"settings": [stated_row], "groups": {"eye": "Eye Controls"}}
+    lost = module.derivation_problems(declared, [("default", {"Exposure": float_socket}, set())], healthy,
+                                      healthy_report)
+    ok, detail = judge_reports(lost, ["no eye material wears it"])
+    check("a role whose declared group is not worn is reported", ok, detail)
+    kept = module.derivation_problems(declared, [("default", {"Exposure": float_socket}, set()),
+                                                 ("eye", {"Exposure": float_socket}, set())], healthy, healthy_report)
+    check("...and one that is worn says nothing", not kept, "%s" % (kept,))
 
     # Whose copy is this? Two libraries can carry a group of the same name - both shipped ones carry `Eye Controls` and
     # `Decal Controls` - so a name cannot decide which shader a material was made from. The tag does, and a copy from
