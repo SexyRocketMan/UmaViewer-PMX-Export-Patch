@@ -128,23 +128,25 @@ def main():
     seen = set()
     for role in sorted((manifest.get("materials") or {}), key=control._role_order):
         material = bpy.data.materials.get((manifest.get("materials") or {}).get(role) or "")
-        node = control.shader_group_of(material, manifest, role=role)
-        if node is None or node.node_tree is None:
-            continue
-        tree = node.node_tree
-        if tree.name in seen:
-            continue
-        seen.add(tree.name)
-        mine = [(old, new) for old, new in renames if old in inputs_of(tree)]
-        if not mine:
-            continue
-        say("")
-        say("-- group %r (role %s)" % (tree.name, role))
-        for old, new in mine:
-            ok, detail = rename_in(tree, old, new, write)
-            check("%r -> %r" % (old, new), ok, detail)
-        for old, new in mine:
-            say("   the panel's label becomes %r, and the property it drives is unchanged" % new)
+        # A role may wear several groups: the eye's cry controls and its highlight colours are on different graphs, so
+        # walking only the first one leaves half of a role's sockets unrenamed.
+        for node in control.shader_groups_of(material, manifest, role=role):
+            if node.node_tree is None:
+                continue
+            tree = node.node_tree
+            if tree.name in seen:
+                continue
+            seen.add(tree.name)
+            mine = [(old, new) for old, new in renames if old in inputs_of(tree)]
+            if not mine:
+                continue
+            say("")
+            say("-- group %r (role %s)" % (tree.name, role))
+            for old, new in mine:
+                ok, detail = rename_in(tree, old, new, write)
+                check("%r -> %r" % (old, new), ok, detail)
+            for old, new in mine:
+                say("   the panel's label becomes %r, and the property it drives is unchanged" % new)
 
     say("")
     if failures:

@@ -100,11 +100,11 @@
       "default": 0.3
     },
     {
-      "key": "spork_highlight_0_color",
-      "label": "Highlight 0 color",
+      "key": "spork_eye_color_hi0",
+      "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Highlight values",
-      "description": "",
+      "description": "Tint multiplied into the first highlight layer (the library's `Color` node). White leaves the map alone; a dimmer colour makes that highlight fainter without touching the threshold that gates it",
       "default": [
         1.0,
         1.0,
@@ -113,11 +113,11 @@
       ]
     },
     {
-      "key": "spork_highlight_1_color",
-      "label": "Highlight 1 color",
+      "key": "spork_eye_color_hi1",
+      "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Highlight values",
-      "description": "",
+      "description": "Tint multiplied into the second highlight layer (`Color.001`), the same way as the first",
       "default": [
         1.0,
         1.0,
@@ -389,11 +389,11 @@
       "default": 0.3
     },
     {
-      "key": "uma_shader_highlight_0_color",
-      "label": "Highlight 0 color",
+      "key": "uma_shader_eye_color_hi0",
+      "label": "Eye Color Hi0",
       "kind": "colour",
       "section": "Highlight values",
-      "description": "",
+      "description": "Tint multiplied into the first highlight layer (the library's `Color` node). White leaves the map alone; a dimmer colour makes that highlight fainter without touching the threshold that gates it",
       "default": [
         1.0,
         1.0,
@@ -402,11 +402,11 @@
       ]
     },
     {
-      "key": "uma_shader_highlight_1_color",
-      "label": "Highlight 1 color",
+      "key": "uma_shader_eye_color_hi1",
+      "label": "Eye Color Hi1",
       "kind": "colour",
       "section": "Highlight values",
-      "description": "",
+      "description": "Tint multiplied into the second highlight layer (`Color.001`), the same way as the first",
       "default": [
         1.0,
         1.0,
