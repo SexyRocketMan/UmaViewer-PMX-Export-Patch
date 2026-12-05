@@ -249,8 +249,33 @@ def selftest(module):
                                                  ("eye", {"Exposure": float_socket}, set())], healthy, healthy_report)
     check("...and one that is worn says nothing", not kept, "%s" % (kept,))
 
-    # Whose copy is this? Two libraries can carry a group of the same name - both shipped ones carry `Eye Controls` and
-    # `Decal Controls` - so a name cannot decide which shader a material was made from. The tag does, and a copy from
+    # A role may wear more than one group: the eye's cry controls are on one graph and its highlight colours on another.
+    # Two rules make that one interface, and both are silent when wrong - the panel simply loses a knob.
+    per_role = module.groups_by_role({"groups": {"eye": "Cry system", "decal": ["Decal Shader", "NodeGroup"]}})
+    check("a role's groups are read as a list, a bare name being one of them",
+          per_role == {"eye": ("Cry system",), "decal": ("Decal Shader", "NodeGroup")}, per_role)
+    check("...and an entry that names no group is dropped rather than trusted",
+          module.groups_by_role({"groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}})
+          == {"decal": ("Decal Shader",)}, module.groups_by_role({"groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}}))
+
+    first = {"Threshold": dict(float_socket, panel="Eye highlights"), "Cry": float_socket}
+    second = {"Threshold": dict(float_socket, panel="Highlight values"), "Hi0": colour_socket}
+    interface, fed = module.merge_interfaces([(first, {"Threshold"}), (second, set())])
+    check("two groups are one interface, in the order the manifest declares them",
+          list(interface) == ["Threshold", "Cry", "Hi0"], list(interface))
+    check("...and the first group supplies what a name they share says",
+          interface["Threshold"]["panel"] == "Eye highlights", interface["Threshold"])
+    check("a socket one group links and the other leaves free is still a knob", fed == set(), fed)
+    check("...while a socket every group links is not", module.merge_interfaces(
+        [(first, {"Threshold"}), (second, {"Threshold"})])[1] == {"Threshold"},
+          module.merge_interfaces([(first, {"Threshold"}), (second, {"Threshold"})])[1])
+    merged_rows, _report = module.derive_settings(
+        [("eye",) + module.merge_interfaces([(first, {"Threshold"}), (second, set())])])
+    keys = [row["key"] for row in merged_rows]
+    check("...so a control the free group offers survives the merge", keys == ["threshold", "cry", "hi0"], keys)
+
+    # Whose copy is this? Two libraries can carry a group of the same name - both shipped ones carried `Eye Controls`
+    # before the reshape - so a name cannot decide which shader a material was made from. The tag does, and a copy from
     # before the tag existed still answers for whatever asks.
     spork = {"id": "spork-1.0"}
     looper = {"id": "umashader-0.2.6"}

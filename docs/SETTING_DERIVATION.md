@@ -59,6 +59,11 @@ inside a material, which is the only kind no interface describes.
   drivers read one property on the root empty. Computed from the manifest, so it cannot go stale.
 * **One key is one control.** The same socket offered by two roles' groups draws one row; the first role wins
   (`default` first, then by name) and the collision is reported.
+* **A role may wear several groups.** `groups = { eye = ["Cry system", "NodeGroup"] }` derives one interface from all of
+  them, in the declared order - the eye's cry controls live on the first graph and its highlight colours on the second.
+  The first group wins a socket two of them offer. **A socket is fed only when every group offering it links it**: the
+  eye's `Highlight threshold` is a link on one graph and a free socket on the other, and a union of the fed sets would
+  have dropped the knob. `ShaderManifest.merge_interfaces` owns the rule; the gate's selftest holds both halves of it.
 * **A stated row wins field by field.** A row naming a node inside a material is passed through untouched.
 * **A derived row never drives a link.** On a copy that wires its socket the link decides the value.
 * **A socket that set no range of its own is not given the float type's.** Blender reports `±3.4e38` for an interface item
@@ -77,10 +82,16 @@ against the recorded panel, **63 checks**.
 
 | | Looper | Spork |
 |---|---|---|
-| rows the panel draws | **26** - 27 until the eye graph was rebuilt (two colour knobs gone, `Highlight threshold` arrived) | 13 (12 + `spork_base`) |
-| drivers on 1001/00, before → after | 301 → **294** (205 body, 11 → 4 eye, 85 decal) | 128 → **128** (24 body, 8 face, 11 eye, 85 decal) |
-| keys held on the root | 27/27 → **26/26** | 12/13 → **12/13** (`spork_base` is the one a shaded character never gets) |
-| `verify()` | 135 checked, 0 wrong → **134 checked, 0 wrong** | 63 → **58 checked, 0 wrong** |
+| rows the panel draws | **28** - the eye role wears two groups, so its four cry controls and two highlight colours are six rows | **14**, six of them eye rows it had lost while the shared `groups` still named `Eye Controls` |
+| drivers on 1001/00, before → after | 294 → **302** (205 body, 4 → 12 eye, 85 decal) | 128 → **129** (24 body, 8 face, 11 → 12 eye, 85 decal) |
+| keys held on the root | 26/26 → **28/28** | 12/13 → **13/14** (`spork_base` is the one a shaded character never gets) |
+| `verify()` | 134 → **136 checked, 0 wrong** | 58 → **59 checked, 0 wrong** |
+
+Spork's eye rows came back with the shared `groups` fix rather than with any change to its own manifest: the eyeballed
+`Eye Controls` its inherited table named had stopped existing, so the role resolved to nothing and its controls were
+drawn from no interface at all. Its decals also came back - `Uma Decal` had arrived in Spork's library with
+`Decal Map.001`, and a recipe naming `Decal Map` found nothing, which left every decal on mmd_tools' lit material in
+silence (`Umashader.image_node` now matches Blender's `.###` suffix).
 
 The eye role's count falls because four rows now drive four sockets on **one** group - `Cry system` - where eleven
 targets used to be written across two materials.

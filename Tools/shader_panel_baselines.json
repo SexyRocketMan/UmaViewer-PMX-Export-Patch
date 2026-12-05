@@ -51,7 +51,7 @@
       "label": "Decal opacity",
       "kind": "number",
       "section": "Decals",
-      "description": "How strongly every decal is painted - the blush, the eye manga, the tears. It multiplies the map's own alpha, so 1 is the map as drawn and 0 hides them all. One value for all of them; the same row the Looper manifest drives, so a scene wearing both shaders shares it.",
+      "description": "How strongly every decal is painted - the blush, the eye manga, the tears. It multiplies the map's own alpha, so 1 is the map as drawn and 0 hides them all. One value for all of them",
       "default": 1.0
     },
     {
@@ -72,7 +72,7 @@
       "label": "Eye Cry",
       "kind": "number",
       "section": "Eye highlights",
-      "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. The eye is Looper's graph in Spork's library, so this is the same `CrySwitch` the Looper shader's own row drives",
+      "description": "0 rests the eyes dry, 1 is the wet-eye look: the highlights grow and start to wander. This is the library's own `CrySwitch` - the highlight graph reads it by link, so this is the only thing that decides whether the highlights move",
       "default": 0.0
     },
     {
@@ -80,7 +80,7 @@
       "label": "Eye Tremble Rate",
       "kind": "number",
       "section": "Eye highlights",
-      "description": "How fast the highlight angles wander (the shared NoiseGenerator group's TimeScale). 2 is the shipped value; 0 freezes the wander",
+      "description": "How fast the highlight angles wander (the library's NoiseGenerator TimeScale). 2 is the shipped value; 0 freezes the wander and leaves only the size change",
       "default": 2.0
     },
     {
@@ -88,15 +88,23 @@
       "label": "Eye Tremble Amount",
       "kind": "number",
       "section": "Eye highlights",
-      "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0.15 is the shipped value",
+      "description": "How far the highlights wander from where they rest (NoiseGenerator Gain). 0 holds them still, 0.15 is the shipped value, and larger values start to slide the highlights off the eye",
       "default": 0.15
     },
     {
-      "key": "spork_eye_color_hi0",
-      "label": "Eye Color Hi0",
-      "kind": "colour",
+      "key": "spork_highlight_threshold",
+      "label": "Highlight threshold",
+      "kind": "number",
       "section": "Eye highlights",
-      "description": "Tint multiplied into the first highlight layer. White leaves the map alone",
+      "description": "",
+      "default": 0.3
+    },
+    {
+      "key": "spork_highlight_0_color",
+      "label": "Highlight 0 color",
+      "kind": "colour",
+      "section": "Highlight values",
+      "description": "",
       "default": [
         1.0,
         1.0,
@@ -105,11 +113,11 @@
       ]
     },
     {
-      "key": "spork_eye_color_hi1",
-      "label": "Eye Color Hi1",
+      "key": "spork_highlight_1_color",
+      "label": "Highlight 1 color",
       "kind": "colour",
-      "section": "Eye highlights",
-      "description": "Tint multiplied into the second highlight layer",
+      "section": "Highlight values",
+      "description": "",
       "default": [
         1.0,
         1.0,
@@ -378,7 +386,33 @@
       "kind": "number",
       "section": "Eye highlights",
       "description": "",
-      "default": 0.0
+      "default": 0.3
+    },
+    {
+      "key": "uma_shader_highlight_0_color",
+      "label": "Highlight 0 color",
+      "kind": "colour",
+      "section": "Highlight values",
+      "description": "",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "key": "uma_shader_highlight_1_color",
+      "label": "Highlight 1 color",
+      "kind": "colour",
+      "section": "Highlight values",
+      "description": "",
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   ]
 }

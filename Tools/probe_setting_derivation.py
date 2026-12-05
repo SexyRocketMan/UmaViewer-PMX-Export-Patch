@@ -106,16 +106,18 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     driveable = shaders.SOCKET_KINDS
     for role, material_name in sorted((manifest.get("materials") or {}).items()):
         material = find_material(library, material_name)
-        node = control.shader_group_of(material, manifest, role=role)
-        if node is None:
+        nodes = control.shader_groups_of(material, manifest, role=role)
+        if not nodes:
             per_role[role] = ({}, set(), material_name)
             say("   role %-8s %-22s no group node matching %s" % (role, material_name, hints))
             continue
-        interface = control.interface_of(node)
-        fed = control.fed_sockets(node)
+        # A role may wear several groups, and the report has to be the same interface the panel derives from: the
+        # first group wins a shared name and a socket is fed only when every group offering it links it.
+        interface, fed = shaders.merge_interfaces(
+            [(control.interface_of(node), control.fed_sockets(node)) for node in nodes])
         per_role[role] = (interface, fed, material_name)
         say("   role %-8s %-22s group %-26s %d socket(s), %d fed by the material"
-            % (role, material_name, node.node_tree.name, len(interface), len(fed)))
+            % (role, material_name, " + ".join(node.node_tree.name for node in nodes), len(interface), len(fed)))
         for name in sorted(interface):
             mark = "fed" if name in fed else driveable.get(interface[name]["type"], "vector/other")
             say("      socket %-28s %-22s %-12s default=%r" % (name, interface[name]["type"], mark,
