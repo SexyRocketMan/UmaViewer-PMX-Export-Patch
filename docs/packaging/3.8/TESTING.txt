@@ -69,3 +69,14 @@ The viewer
     behind the menus.
 15. Settings shows version 3.8. Export 1001 costume 00 (`--char 1001 --costume 00`) and check the
     model comment in the resulting PMX names 3.8.
+
+The command line
+----------------
+16. Open a terminal in the extracted folder and run `AgemaViewer.exe --help`: the help prints and the app does not
+    open a window. Run `AgemaViewer.exe --char 1001 --costume 00`: while it works, the loading panel shows
+    "exporting special_week_<costume>.pmx (Special Week)" rather than a blank splash screen, and the file it writes
+    is named after the uma and the costume, not `1001_00.pmx`.
+17. Run `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: the panel counts through the costumes
+    ("[2/4] ..."), and the folder ends up with one file per costume, each named after the uma and that costume.
+18. Run `AgemaViewer.exe --list-chars`: it prints the list. (This one still boots the viewer, so it takes a few
+    seconds longer than `--help` - expected, not a hang.)

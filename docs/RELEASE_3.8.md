@@ -5,11 +5,11 @@ substance is the add-on's shading system, whose notes are `docs/RELEASE_2.43.0.m
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.8-win64.zip` (51,057,778 B, 48.7 MB) |
-| sha256 | `36EF1B746BBB706EF76AD79D591A9319D885FEDF92E2447DF6F3259063D494DE` |
+| file | `BuildDev/AgemaViewer-3.8-win64.zip` (51,059,105 B, 48.7 MB) |
+| sha256 | `AB44294F023F922A949893041CF9872C05FB68FBDD1F7E8530F61011B8C97C24` |
 | version | `bundleVersion` **3.8** - in Settings, in the log, in every exported PMX's model comment and every saved pose |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
-| add-on | `BuildDev/uma_addon-2.43.0.zip` (7,309,939 B, sha256 `1919D8884EA12D2C…01CB60C221`) |
+| add-on | `BuildDev/uma_addon-2.43.0.zip` (7,310,488 B, sha256 `87E8350C3D0800F0…2BCA3F26B`) |
 | change list | [`packaging/3.8/CHANGELOG.txt`](packaging/3.8/CHANGELOG.txt) |
 | what to test | [`packaging/3.8/TESTING.txt`](packaging/3.8/TESTING.txt) |
 
@@ -51,6 +51,8 @@ Both archives were extracted/installed into an empty place and used from **there
 | viewer: `--about` from the extracted copy | `[AgemaViewer] command line mode: 2 argument(s), AgemaViewer 3.8`, then `[UmaHeadlessExport] UmaViewer headless CLI, 2022.3.62f1, 84 flag(s)` |
 | viewer: export 1001 costume 00 through the extracted player | 5,965,867 B; **26 materials, 50,283 indices**, 14,492 vertices, 437 bones, 205 morphs — the same counts as 3.7 |
 | viewer: that export through the gate | `verify_body_duplication.py` → `RESULT: PASS - no material in 1 file(s) repeats another's index slice` |
+| viewer: what the default export is called | `special_week_スペシャルドリーマー.pmx` beside the executable — the uma and the costume, not `1001_00.pmx` |
+| viewer: `--char 1001 --all-costumes --out <folder>` | four files, one per costume: `special_week_スペシャルドリーマー`, `…ほっぴん_ビタミンハート`, `…日之本一の総大将`, `…私服_スペシャルウィーク`; the log counts `[3/4] …` per model and ends `batch: 4 model(s) written, 0 failed, 23 MB` |
 | add-on: `blender --command extension validate` on the archive | `Success parsing TOML`, `version = "2.43.0"` |
 | add-on: what the archive carries | 73 entries; the four libraries (`Umashaders-0.2.6`, `SporkShaders`, `ExampleShader`, `Umashaders.blend` with the reference outline), all three TOML manifests, and the shared interface |
 
@@ -76,6 +78,21 @@ release nobody checked.
 | `verify_spork_library.py`, `verify_brows.py` | broken tools, not gates: the first opens `shaders/SporkShaders.blend`, which moved into `spork-1.0/`; the second loses its model argument to Blender's own flags |
 | `verify_static_outline_group.py`, `verify_outline_cutout.py`, `verify_outline_routing.py` | need mini models or `--selftest`; run before publishing the outline behaviour |
 
+## The command line, polished
+
+Two things a user met on the command line were answered here.
+
+**Exports are named after the model.** `--char 1001 --costume 00` writes `special_week_スペシャルドリーマー.pmx`
+instead of `1001_00.pmx`, and a batch writes one named file per costume. It is the name the in-app save dialog always
+suggested, with the ids kept as the fallback where a name is missing and the costume id appended when two costumes share
+a name. `--out` is untouched: an explicit path is written exactly as given. A batch skips what is already on disk *by
+name*, so a folder written by the previous build under id names is written again rather than skipped.
+
+**A run says what it is doing.** The loading panel - the one the boot sequence already drives - now follows the work:
+`[3/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)`, and it is taken down on every exit path. The same
+line goes to the log, so a headless run reads the same way. `--help`, `--about` and the `--list-*` flags never
+touch it: `--help` prints and exits after Unity's own 4.4 s engine start without booting the viewer, while the
+listings do boot it (measured, 10.9 s) because the ids come from the loaded manifest.
 ## Measurements this release rests on
 
 * **The panel is the shader's interface.** 1001/00 shaded through Looper: 28 rows, 302 drivers (205 body, 12 eye, 85

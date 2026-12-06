@@ -1,9 +1,10 @@
 AgemaViewer 3.8 - release, 6 December 2026
 ==========================================
 
-This is a release. It pairs with the Blender add-on 2.43.0, and that add-on is where this
-release's substance is: the shader system it applies to a model was rebuilt. The viewer itself
-exports the same files it did in 3.7 - what changed here is the splash and background art.
+This is a release. It pairs with the Blender add-on 2.43.0, and that add-on is where most of this
+release's substance is: the shader system it applies to a model was rebuilt. This half changes the
+splash and background art, the names exports are written under, and what a run tells you while it
+works.
 
 The build calls itself "3.8" - in Settings, in the log, in the model comment of every exported
 PMX and in every pose file it saves. Please quote that number in a report.
@@ -28,6 +29,28 @@ The values are still plain Custom Properties on the character's own root empty
 are still driven, still editable under Object Properties > Custom Properties, and still saved. A
 shape that lived inside the add-on was measured and rejected for exactly that reason.
 
+
+Exports are named after the model
+---------------------------------
+A dumped model used to be `<character id>_<costume id>.pmx` - `1001_00.pmx` - which says nothing to anyone
+sorting a folder. It is now the name the in-app save dialog always suggested: the uma's own name and the
+costume's, so `--char 1001 --costume 00` writes `special_week_スペシャルドリーマー.pmx`, and a batch writes
+`special_week_ほっぴん_ビタミンハート.pmx`, `special_week_日之本一の総大将.pmx` and so on. The ids are still the
+fallback where a name is missing, and two costumes whose names collide get the costume id appended instead of
+overwriting each other. `--out` is unchanged: an explicit path is written exactly as given.
+
+The one thing to know: a batch skips what is already on disk by name, so a resumed batch written by the
+previous build (id names) will be written again under the new names rather than skipped.
+
+
+A run says what it is doing
+---------------------------
+The app used to sit on the splash screen with no way to tell a long export from a hang. The loading panel -
+the one the boot sequence already uses - now follows the work: which model of how many, and which one it is,
+for `--all-chars`, `--all-costumes` and `--dump-models` alike. The same line goes to the log, so a headless run
+reads the same way, and `--help`/`--list-*` never touch it.
+
+    [3/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)
 
 If you wrote your own shader
 ----------------------------

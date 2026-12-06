@@ -2193,10 +2193,11 @@ public static class UmaHeadlessExport
                     }
 
                     string exportPath = string.IsNullOrEmpty(options.OutPath)
-                        ? Path.Combine(Path.GetDirectoryName(Application.dataPath), "HeadlessExports", $"{chara.Id}_{costumeId}.pmx")
+                        ? Path.Combine(Path.GetDirectoryName(Application.dataPath), "HeadlessExports", ModelFileName(chara.Id, costumeId) + ".pmx")
                         : options.OutPath;
                     exportPath = Path.GetFullPath(exportPath);
                     Directory.CreateDirectory(Path.GetDirectoryName(exportPath));
+                    Status($"exporting {Path.GetFileName(exportPath)} ({chara.Name})", 1, 1);
                     CliState.SetString(KeyOutPath, exportPath);
                     CliState.SetInt(KeyIsProp, 0);
 
@@ -5097,7 +5098,7 @@ public static class UmaHeadlessExport
         CliState.SetString(KeyOutPath, target);
         CliState.SetString(KeyPropName, job.kind == "prop" ? job.key : "");
         CliState.SetInt(KeyIsProp, job.kind == "prop" ? 1 : 0);
-        Debug.Log($"{Tag} [{index + 1}/{plan.Count}] dumping {job.model}");
+        Status($"[{index + 1}/{plan.Count}] {job.model}", index + 1, plan.Count);
         // one deadline for the whole run would kill any dump longer than --timeout; per model it still catches a hang
         CliState.SetString(KeyDeadline, DateTime.UtcNow.AddSeconds(options.TimeoutSeconds).Ticks.ToString());
         if (index == 0) ResetLaps();          // the first model has no idle lap to close
@@ -5127,7 +5128,7 @@ public static class UmaHeadlessExport
                 return;
             }
             job.key = costumeId;
-            job.model = $"characters/{job.id}_{costumeId}.pmx";
+            job.model = $"characters/{ModelFileName(job.id, costumeId)}.pmx";
             CliState.SetString(KeyOutPath, Path.Combine(root, job.model));
             StartLoad(chara, costumeId);
         }
@@ -5871,9 +5872,12 @@ public static class UmaHeadlessExport
             .ToList();
     }
 
-    /// <summary>Where a batch writes one model: `&lt;out folder&gt;/&lt;id&gt;_&lt;costume&gt;.pmx`.</summary>
+    /// <summary>
+    /// Where a batch writes one model: `&lt;out folder&gt;/&lt;uma name&gt;_&lt;costume name&gt;.pmx`, the same name the in-app save
+    /// dialog suggests, with the ids kept for an install whose names are missing.
+    /// </summary>
     private static string BatchPath(string folder, BatchJob job) =>
-        Path.Combine(folder, $"{job.id}_{job.costume}.pmx");
+        ModelPath(folder, job.id, job.costume);
 
     /// <summary>
     /// Walks one model of a batch: plans the run if it has not been planned, skips what is already on disk, and
@@ -5973,7 +5977,7 @@ public static class UmaHeadlessExport
         CliState.SetString(KeyOutPath, target);
         CliState.SetInt(KeyIsProp, 0);
         CliState.SetString(KeyPropName, "");
-        Debug.Log($"{Tag} [{index + 1}/{plan.Count}] exporting {chara.Id}_{costumeId} ({chara.Name})");
+        Status($"[{index + 1}/{plan.Count}] {Path.GetFileNameWithoutExtension(target)} ({chara.Name})", index + 1, plan.Count);
         StartLoad(chara, costumeId);
         CurrentStage = Stage.WaitModel;
     }
@@ -6426,9 +6430,53 @@ public static class UmaHeadlessExport
         return "export";
     }
 
+    /// <summary>
+    /// Shows what the run is doing in the app's own loading panel - the same one the boot sequence drives - so a long
+    /// export stops looking like a frozen splash screen. Nothing to do when there is no panel (a build without the UI,
+    /// or a run that never entered play mode), which is why every call is guarded.
+    /// </summary>
+    private static void Status(string message, int current = 0, int total = 0)
+    {
+        Debug.Log($"{Tag} {message}");
+        var ui = UmaSceneController.instance;
+        if (ui != null && total > 0) ui.LoadingProgressChange(current, total, message);
+    }
+
+    /// <summary>Takes the loading panel down again, for every way a run can end.</summary>
+    private static void StatusClear()
+    {
+        var ui = UmaSceneController.instance;
+        if (ui != null) ui.LoadingProgressChange(-1, 0);
+    }
+
+    /// <summary>
+    /// The file name a model export gets: the uma's name and the costume's, as the in-app save dialog suggests it -
+    /// "special_week_race_shorts" - with the ids kept as the fallback for an install where a name is missing. Two
+    /// costumes whose names collide (two "Default"s on one uma) get the costume id appended rather than overwriting.
+    /// </summary>
+    private static string ModelFileName(int charaId, string costumeId)
+    {
+        var chara = FindCharacter(charaId);
+        string uma = ExportNaming.Sanitize(chara != null ? chara.GetName() : "", "");
+        string costume = ExportNaming.Sanitize(CostumeLabel(charaId, costumeId), "");
+        if (string.IsNullOrEmpty(uma) || string.IsNullOrEmpty(costume)) return $"{charaId}_{costumeId}";
+        return $"{uma}_{costume}";
+    }
+
+    /// <summary>`ModelFileName` with the ids appended when that name is already taken on disk.</summary>
+    private static string ModelPath(string folder, int charaId, string costumeId)
+    {
+        string name = ModelFileName(charaId, costumeId);
+        string path = Path.Combine(folder, name + ".pmx");
+        if (!File.Exists(path)) return path;
+        string identified = $"{name}_{charaId}_{costumeId}";
+        return Path.Combine(folder, identified + ".pmx");
+    }
+
     private static void Succeed()
     {
         CurrentStage = Stage.Done;
+        StatusClear();
         // the result line is written first: it reads the options back out of the session, and clearing them is what makes the next run start clean
         EmitResult(null);
         CliState.SetString(KeyOptions, "");
@@ -6441,6 +6489,7 @@ public static class UmaHeadlessExport
     private static void Fail(string message)
     {
         CurrentStage = Stage.Done;
+        StatusClear();
         EmitResult(message);
         CliState.SetString(KeyOptions, "");
         CliHost.Disarm();
