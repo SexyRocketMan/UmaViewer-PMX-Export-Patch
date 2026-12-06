@@ -26,8 +26,13 @@ was done in with the traps that cost time.
 
 | repository | branch | state |
 |---|---|---|
-| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt` | viewer + exporter, `bundleVersion` **3.7**, built and install-tested (`docs/RELEASE_3.7.md`) |
-| `../uma_addon_agemasen` | `shading/outline-cutout-wip` | Blender add-on, `blender_manifest.toml` **2.42.0** in both manifests, built and install-tested (`docs/RELEASE_2.42.0.md`) |
+| `UmaViewer-PMX-Export-Patch` (this checkout) | `shading/remove-wet-dirt`, merged into **`master`** | viewer + exporter, `bundleVersion` **3.8**, released as tag `v3.8` (`docs/RELEASE_3.8.md`) |
+| `../uma_addon_agemasen` | `shading/outline-cutout-wip`, merged into **`main`** | Blender add-on, `blender_manifest.toml` **2.43.0** in both manifests, released as tag `v2.43.0` (`docs/RELEASE_2.43.0.md`) |
+
+**Both default branches carry the released history from 3.8 / 2.43.0 on.** The viewer's `master` fast-forwarded to
+`shading/remove-wet-dirt`. The add-on's `main` was moved onto `shading/outline-cutout-wip`, because its only other
+commit (`7b62dc0`, "Initial after the forward port…", 19 September) shares no history with this work - it stays reachable
+by that SHA. Tags `v3.8` and `v2.43.0` point at commits on those branches.
 
 The add-on is symlinked into Blender (`extensions/user_default/uma_addon` -> the repository), so Blender runs the
 working tree. Several `Tools/verify_*` in this repository test that repository rather than this one.
