@@ -1,6 +1,8 @@
 # AgemaViewer 3.8
 
-Released 6 December 2026, paired with the Blender add-on **2.43.0**. The player half of this release is its art; the
+Released 6 December 2026, paired with the Blender add-on **2.43.0**. Published as
+<https://github.com/SexyRocketMan/UmaViewer-PMX-Export-Patch/releases/tag/v3.8>, with the add-on at
+<https://github.com/SexyRocketMan/uma_addon_agemasen/releases/tag/v2.43.0>. The player half of this release is its art; the
 substance is the add-on's shading system, whose notes are `docs/RELEASE_2.43.0.md` in `../uma_addon_agemasen`.
 
 | | |

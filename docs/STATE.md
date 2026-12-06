@@ -36,7 +36,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 | artifact | where | notes |
 |---|---|---|
-| `AgemaViewer-3.7-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.7.md` — command, sha256 (`FCC2BB17…86C557`), gates, install test. 51,059,115 B. **This is the build that writes an exported surface once**, and the one the four held findings were closed for: its own export of 1001 costume 00 reads 26 materials and 50,283 indices, and `verify_body_duplication.py` passes on it |
+| `AgemaViewer-3.8-win64.zip` | `BuildDev/` (git-ignored), published as tag **v3.8** | `docs/RELEASE_3.7.md` — command, sha256 (`FCC2BB17…86C557`), gates, install test. 51,059,115 B. **This is the build that writes an exported surface once**, and the one the four held findings were closed for: its own export of 1001 costume 00 reads 26 materials and 50,283 indices, and `verify_body_duplication.py` passes on it |
 | `uma_addon-2.42.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.42.0.md` in the add-on repository — `4187325E…6C97`, 7,259,749 B. A chibi wears its own `Solidify` shell again and `Fix mini` survives a shaded neighbour; `Uma Outline v2` is the full-size shell, with its instances realized (the 5.3 Edit Mode crash). Staged from commit `58baec6`, so **both `.blend` libraries are in it**: the example library's `Uma Decal` is a material now, which is what makes a mini's cheek, brows and mouth shade as decal copies |
 | `AgemaViewer-3.6-dev.4-win64.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_3.6_DEV_4.md` — the previous build, `D352B9CA…C974`. Superseded by 3.7 |
 | `uma_addon-2.41.0.zip` | `BuildDev/` (git-ignored) | `docs/RELEASE_2.41.0.md` — `9D719EB2…FA75`, the chibi set and the rebuilt outline group |
