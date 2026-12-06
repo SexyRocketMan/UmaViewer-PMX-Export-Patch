@@ -1,0 +1,71 @@
+AgemaViewer 3.8 / add-on 2.43.0 - what to test
+==============================================
+
+Ordered so that a failure early makes the later ones uninteresting. Install the add-on from its zip
+in a clean Blender, import a full-size model (Special Week 1001 costume 00 is the reference), and
+work down the list. Everything under "Blender" happens in the 3D Viewport sidebar, tab UMA.
+
+The add-on does the shading, so most of this is Blender-side. The viewer half of the release is its
+art; check it once at the end.
+
+
+Blender - the panel
+-------------------
+1. Select the model's body and press Shading, then Hook up. The panel should draw 28 rows for
+   Looper, in these sections: World Light, Light Threshold, Global Color, Diffuse, Shaded,
+   Metallic, Highlight, Ambient Rimlight, Rimlight, Emission, Decals, Eye highlights, Highlight
+   values.
+2. Move Diffuse Intensity, then Rimlight Size, then Global Color: the material follows each. A
+   slider that moves and changes nothing is the failure this release is about.
+3. Hover a row: the tooltip is the socket's description. Check two - Diffuse Intensity and, under
+   Eye highlights, Eye Cry.
+4. In Highlight values, move Eye Color Hi0 and Hi1. On a character shaded before this release
+   those two keep their saved values (their Custom Properties are `uma_shader_eye_color_hi0/hi1`).
+5. In Decals, move Decal opacity to 0 and back. Every decal (the cheek, the tears, the eye manga)
+   fades together.
+6. Open Object Properties > Custom Properties on the character's root empty: 28 properties, named
+   `uma_shader_*`. Change one there and the material should follow.
+
+Blender - the eye
+-----------------
+7. With Eye Cry at 1, the highlights on the eyes should grow and start to wander; Eye Tremble Rate
+   and Eye Tremble Amount control how fast and how far.
+8. Select the eye material's copy (it ends in `[eye]`) and open the Shader Editor: two group nodes,
+   `Cry system` and `NodeGroup`. The four cry/threshold sockets are driven on the first and the two
+   colours on the second.
+
+Blender - two shaders in one file
+---------------------------------
+9. Shade a second character with Spork. Its panel is 14 rows, and the decals' two rows are named
+   the same as Looper's on purpose (`uma_shader_decal_opacity`, `uma_shader_decal_tint`) - one decal
+   value across both shaders, not two.
+10. Press Shading on the first character again and confirm the second one's sliders did not move.
+
+Blender - the outline
+---------------------
+11. Press Outlines (not Shading - Shading no longer builds the shell). A full-size model gets
+    Uma Outline v2.
+12. Press Outlines on the same model a second time: it refreshes rather than stacking a second
+    modifier.
+
+Blender - a file without the add-on
+-----------------------------------
+13. Save the file, disable the add-on entirely, reopen it, and render. The character should look
+    shaded - not grey, not black - and the Custom Properties should still be there. This is the
+    property that decided how the values are stored.
+
+
+Known, do not report
+--------------------
+* A mini cannot be shaded: Shading is refused with a reason, by design.
+* The chibi outline width is the library default until Outlines is pressed.
+* The lace veil reads lighter in Blender than in the viewer (known since 3.6).
+* A decal that looks wrong *before* Shading is pressed is mmd_tools' material, not ours.
+
+
+The viewer
+----------
+14. Start AgemaViewer.exe from the extracted folder: the new splash screen, then the new background
+    behind the menus.
+15. Settings shows version 3.8. Export 1001 costume 00 (`--char 1001 --costume 00`) and check the
+    model comment in the resulting PMX names 3.8.

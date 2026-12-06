@@ -1,0 +1,63 @@
+AgemaViewer 3.8 - release, 6 December 2026
+==========================================
+
+This is a release. It pairs with the Blender add-on 2.43.0, and that add-on is where this
+release's substance is: the shader system it applies to a model was rebuilt. The viewer itself
+exports the same files it did in 3.7 - what changed here is the splash and background art.
+
+The build calls itself "3.8" - in Settings, in the log, in the model comment of every exported
+PMX and in every pose file it saves. Please quote that number in a report.
+
+
+The settings panel is the shader
+--------------------------------
+In Blender, the sliders a shader offers are no longer a list the shader's manifest writes down.
+They are the shader's own node group: every input socket it exposes is a control, its name is the
+Custom Property it saves, the interface panel it sits in is the section, its description is the
+tooltip, its range is the slider's, and its default is what a freshly shaded character starts at.
+
+Two consequences worth knowing before you look at it.
+
+The eye and the decal have controls of their own, because their materials are separate graphs:
+the eye's cry and tremble on one group, its two highlight colours on another, the decal's opacity
+and tint on a third. A shader's manifest now says which group each role wears, and a role may wear
+more than one.
+
+The values are still plain Custom Properties on the character's own root empty
+(`uma_shader_eye_cry` and friends). Open the file in a Blender without this add-on and the sliders
+are still driven, still editable under Object Properties > Custom Properties, and still saved. A
+shape that lived inside the add-on was measured and rejected for exactly that reason.
+
+
+If you wrote your own shader
+----------------------------
+The format changed and old manifests do not carry over. A shader is a folder under
+`operators/shaders/` holding one `.blend` and one `manifest.toml`; the id and the library are read
+from the folder name and the file beside it. The vocabulary is `uma_types`, `property_prefix`,
+`shader_group`, `role_materials`, `role_groups`, `bodyparts` (with `name_contains` and `role`),
+`[[maps]] part = "..."`, `bodypart_sockets` and `model_map_nodes`.
+
+There is no compatibility layer, because nothing shipped while the format was being reworked. The
+add-on repository's `docs/MANIFEST_FORMAT.md` is the whole contract, with a copyable template beside
+it, and the two shipped shaders are worked examples.
+
+
+The original outline is still in the library
+--------------------------------------------
+The outline group the upstream add-on shipped is kept inside the shader library as
+`Uma Outlines (upstream)`, with its own material, so its behaviour can be compared against ours
+without fetching it again. A tool in the viewer repository renders one model through both graphs
+and through the render pass, and reports what each covers; on Curren Chan costume 26 the two lines
+are the same thickness where both draw (median run 4 pixels, 21,228 of our 22,501 ink pixels inside
+upstream's), and upstream draws 12,405 pixels we do not, on the hair, skirt, shoes and head -
+because it has no cutout and inks every part whatever its mask says.
+
+
+Known
+-----
+* A mini still has no shading path. Pressing Shading on one is refused with a reason; the
+  diffuse-only example shader is the pattern for a mini shader and the only one that will shade one.
+* The chibi outline width is still the library default - `Outlines` builds the shell, `Shading`
+  does not.
+* The face reads lighter in Blender than in the viewer on the alpha-blended lace parts. Known since
+  3.6, unchanged here.
