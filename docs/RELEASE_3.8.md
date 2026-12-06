@@ -1,6 +1,21 @@
 # AgemaViewer 3.8
 
-Released 6 December 2026. Pairs with the Blender add-on **2.43.0**.
+I haven't done releases here in a while, so I'll note down all the major changes I remember since last one:
+* Added quick scrolling in menus using the arrow keys, hotkeys for export (E), autorecord (A). Keybinds exposed in the config file
+* Added an option to export the morphs from the extra section that were missing before (manga eyes, tears, blush)
+* Added an option to export extra texture sets (wet textures and the dirt overlay)
+* Fixed an export bug for scenes containing geometry with corrupted normals
+* Fixed a head jerking motion recorded into the vmd
+* Previously missing prop paths (toon_prop and rich_prop) made reachable in the props menu
+* Voicelines use the transcription as the name, display the transcription as subtitles and export it as metadata inside the mp3 files
+* Added an option to export the outline normals into the uv4 channel of the pmx model
+* Fixed a bug with the exported body mesh duplicate - present since umaviewer
+* Cli mode updated, added a small guide on running asset dumps next to the shipped binary (CLI-EXAMPLES.txt)
+<img width="3064" height="3448" alt="__silence_suzuka_and_special_week_umamusume_drawn_by_hong_kirin__f764550047fdd2deb87a69e0f8b70393" src="https://github.com/user-attachments/assets/6e8a3a6e-6d13-4172-a88e-cae265fb7896" />
+
+---
+
+The release record.
 
 | | |
 |---|---|
@@ -40,7 +55,6 @@ Released 6 December 2026. Pairs with the Blender add-on **2.43.0**.
 * `docs/MANIFEST_FORMAT.md` — the shader manifest format.
 * `docs/SETTING_DERIVATION.md` — how the settings panel is derived, and the four value storages measured.
 * Four rows added to `docs/REGRESSIONS.md`; derivation, roles, guide and manifest-directory gates added to `Tools/`.
-
 ## Build
 
 ```powershell
