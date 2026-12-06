@@ -298,7 +298,7 @@ def main():
     say("built %r (%d node(s)) and %r with %d map slot(s), carrier in %r"
         % (group.name, len(group.nodes), material.name, len(MAPS), COLLECTION))
     say("manifest: %d key(s), %d part rule(s), %d recipe(s), parses as TOML"
-        % (len(manifest), len(manifest["parts"]), len(manifest["textures"])))
+        % (len(manifest), len(manifest["bodyparts"]), len(manifest["maps"])))
     if not options.write:
         say("nothing written: pass --write")
         return 0

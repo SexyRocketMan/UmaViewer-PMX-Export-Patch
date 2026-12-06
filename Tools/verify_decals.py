@@ -104,15 +104,15 @@ manifest, problems = ShaderManifest.load(ShaderManifest.DEFAULT_ID)
 say("=" * 100)
 say("1. the manifest")
 check("loads with no problems", not problems, "; ".join(problems) or "clean")
-check("declares a 'decal' role", (manifest.get("materials") or {}).get("decal") == "Uma Decal",
-      repr((manifest.get("materials") or {}).get("decal")))
-check("has a 'decal' texture recipe", "decal" in (manifest.get("textures") or {}))
+check("declares a 'decal' role", (manifest.get("role_materials") or {}).get("decal") == "Uma Decal",
+      repr((manifest.get("role_materials") or {}).get("decal")))
+check("has a 'decal' texture recipe", "decal" in (manifest.get("maps") or {}))
 # The decal's controls are the sockets of the group its role wears, not rows the manifest states: a row is only there to
 # rename a property, and there are none. This section runs before the library is in the scene, so what it can ask is
 # which group the role wears - the controls themselves are counted where the library exists, further down.
 check("the decal role wears a declared group",
-      (manifest.get("groups") or {}).get("decal") == "Decal Controls",
-      repr((manifest.get("groups") or {}).get("decal")))
+      (manifest.get("role_groups") or {}).get("decal") == "Decal Controls",
+      repr((manifest.get("role_groups") or {}).get("decal")))
 
 
 # --- the scene a decal is measured in: imported, shaded, cheek deployed, camera on the face -----------------
@@ -123,7 +123,7 @@ def prepare(with_decal_role, label):
     if not with_decal_role:
         # the apply step looks the decal master up by role, so a manifest without the role leaves the decals to
         # mmd_tools - which is exactly the "before" of this comparison
-        local_manifest["materials"].pop("decal", None)
+        local_manifest["role_materials"].pop("decal", None)
     context = bpy.context
     bpy.ops.mmd_tools.import_model(filepath=pmx)
     mesh = max([obj for obj in context.scene.objects if obj.type == 'MESH'],

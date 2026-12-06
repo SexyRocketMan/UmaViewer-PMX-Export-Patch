@@ -61,7 +61,7 @@ def ask_for_the_shell(module, blend, manifest):
     group second - because that is the order that produced the orphan.
     """
     outline = manifest["outline"]
-    material_name = (manifest.get("materials") or {}).get(outline.get("material")) or ""
+    material_name = (manifest.get("role_materials") or {}).get(outline.get("material")) or ""
     helper = getattr(module, "ensure_outline_library", None)
     if helper is not None:
         group, material = helper(blend, outline["group"], material_name, manifest["id"])
@@ -88,7 +88,7 @@ def main():
         return 1
     outline = manifest.get("outline") or {}
     blend = manifests.blend_path(outline.get("blend") or "")
-    material_name = (manifest.get("materials") or {}).get(outline.get("material")) or ""
+    material_name = (manifest.get("role_materials") or {}).get(outline.get("material")) or ""
     say("LIBRARY %r" % blend)
     if not os.path.exists(blend):
         say("CHECK %-62s FAIL   the manifest names a file that is not there" % "the outline library is installed")

@@ -148,7 +148,7 @@ def main():
     # answers for the empty file and reports every decal missing.
     decals = morph_drivers.decal_materials()
     print("manifest %s (supports %s), %d decal material(s) from the tokens: %s"
-          % (manifest["id"], ", ".join(manifest.get("supports") or []), len(decals), sorted(decals)))
+          % (manifest["id"], ", ".join(manifest.get("uma_types") or []), len(decals), sorted(decals)))
 
     folds = {"part": 0, "decal": 0, "stock": 0}
     print("")
@@ -180,7 +180,7 @@ def main():
         for obj in bpy.data.objects:
             obj.select_set(obj.type == 'MESH' and obj is body)
         bpy.context.view_layer.objects.active = body
-        if "mini" in (manifest.get("supports") or []):
+        if "mini" in (manifest.get("uma_types") or []):
             print("FIX MINI %s" % (bpy.ops.uma.fixmini(),))
         return apply_decal_from(library, umashader, morph_drivers, manifest, character_parts(body))
 
@@ -193,7 +193,7 @@ def main():
         for obj in bpy.data.objects:
             obj.select_set(obj.type == 'MESH' and obj is body)
         bpy.context.view_layer.objects.active = body
-        if "mini" in (manifest.get("supports") or []) and body.data.polygons:
+        if "mini" in (manifest.get("uma_types") or []) and body.data.polygons:
             print("FIX MINI %s" % (bpy.ops.uma.fixmini(),))
         # `Fix mini` separates the parts, so the object the pass is started from has to be resolved again - and the
         # operator insists on exactly one selected.

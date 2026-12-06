@@ -173,7 +173,7 @@ def build(manifests, module):
     if materials:
         interface["materials"] = materials
     if same(left.get("parts"), right.get("parts")):
-        interface["parts"] = [dict(rule, **({"material": None} if rule.get("material") == "default" else {}))
+        interface["parts"] = [dict(rule, **({"material": None} if rule.get("role") == "default" else {}))
                               for rule in left["parts"]]
         for rule in interface["parts"]:
             if rule.get("material", "keep") is None:
@@ -192,7 +192,7 @@ def build(manifests, module):
     for name in SHADERS:
         manifest = manifests[name]
         child = {"extends": INTERFACE_ID, "id": manifest.get("id") or name, "name": manifest.get("name"),
-                 "supports": manifest.get("supports")}
+                 "supports": manifest.get("uma_types")}
         if manifest.get("blend"):
             child["blend"] = manifest["blend"]
         if prefix_of[name]:
@@ -200,13 +200,13 @@ def build(manifests, module):
         for key in ("group_hints", "part_inputs"):
             if key in manifest:
                 child[key] = manifest[key]
-        own_materials = {role: value for role, value in (manifest.get("materials") or {}).items()
+        own_materials = {role: value for role, value in (manifest.get("role_materials") or {}).items()
                          if not same(value, (interface.get("materials") or {}).get(role))}
         if own_materials:
             child["materials"] = own_materials
-        if not same(manifest.get("parts"), interface.get("parts")):
+        if not same(manifest.get("bodyparts"), interface.get("parts")):
             parts = []
-            for rule in manifest.get("parts") or []:
+            for rule in manifest.get("bodyparts") or []:
                 entry = dict(rule)
                 if entry.get("material") == "default":
                     entry.pop("material")
@@ -215,7 +215,7 @@ def build(manifests, module):
         for key in ("source_image_nodes", "shipped_textures"):
             if key in manifest and not same(manifest[key], interface.get(key)):
                 child[key] = manifest[key]
-        own_recipes = {recipe: rows for recipe, rows in (manifest.get("textures") or {}).items()
+        own_recipes = {recipe: rows for recipe, rows in (manifest.get("maps") or {}).items()
                        if not same(rows, (interface.get("textures") or {}).get(recipe))}
         if own_recipes:
             child["textures"] = own_recipes

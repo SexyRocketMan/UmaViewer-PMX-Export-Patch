@@ -126,8 +126,8 @@ def main():
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(library))
     say("== %s, %s" % (os.path.basename(library), "writing" if write else "dry run"))
     seen = set()
-    for role in sorted((manifest.get("materials") or {}), key=control._role_order):
-        material = bpy.data.materials.get((manifest.get("materials") or {}).get(role) or "")
+    for role in sorted((manifest.get("role_materials") or {}), key=control._role_order):
+        material = bpy.data.materials.get((manifest.get("role_materials") or {}).get(role) or "")
         # A role may wear several groups: the eye's cry controls and its highlight colours are on different graphs, so
         # walking only the first one leaves half of a role's sockets unrenamed.
         for node in control.shader_groups_of(material, manifest, role=role):

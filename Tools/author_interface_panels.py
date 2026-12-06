@@ -178,12 +178,12 @@ def main():
         return 2
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(library))
     say("== %s, %s" % (os.path.basename(library), "writing" if write else "dry run"))
-    for role in sorted((manifest.get("materials") or {}), key=control._role_order):
+    for role in sorted((manifest.get("role_materials") or {}), key=control._role_order):
         rows = [row for row in manifest.get("settings") or []
                 if isinstance(row, dict) and row.get("material", "default") == role]
         if not rows:
             continue
-        material = bpy.data.materials.get((manifest.get("materials") or {}).get(role) or "")
+        material = bpy.data.materials.get((manifest.get("role_materials") or {}).get(role) or "")
         node = control.shader_group_of(material, manifest, role=role)
         if node is None or node.node_tree is None:
             say("")

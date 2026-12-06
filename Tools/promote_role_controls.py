@@ -199,10 +199,10 @@ def main():
             say("")
             say("-- role %s: no inner-target rows in this manifest, nothing to promote" % role)
             continue
-        material = material_in_library((manifest.get("materials") or {}).get(role) or "")
+        material = material_in_library((manifest.get("role_materials") or {}).get(role) or "")
         if material is None:
             check("role %s: its material is in this library" % role, False,
-                  (manifest.get("materials") or {}).get(role))
+                  (manifest.get("role_materials") or {}).get(role))
             continue
         promote(material, role, rows, write)
 

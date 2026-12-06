@@ -142,7 +142,7 @@ def main():
                 continue
             by_role.setdefault(row.get("material", "default"), []).append(
                 (target.get("node") or target.get("group"), target.get("socket")))
-        for role, material_name in sorted((manifest.get("materials") or {}).items()):
+        for role, material_name in sorted((manifest.get("role_materials") or {}).items()):
             material = find_material(library, material_name)
             if material is None:
                 say("")

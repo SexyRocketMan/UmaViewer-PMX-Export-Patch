@@ -55,16 +55,16 @@ say("1. the manifest")
 manifest, problems = ShaderManifest.load(ShaderManifest.DEFAULT_ID)
 if not check("loads with no problems", not problems, "; ".join(problems) or "clean"):
     failures.append("manifest problems")
-roles = sorted((manifest.get("materials") or {}))
+roles = sorted((manifest.get("role_materials") or {}))
 say("     roles: %s" % roles)
 check("declares a 'brows' role", "brows" in roles,
-      "%r" % (manifest.get("materials") or {}).get("brows", "<missing>"))
-recipes = sorted((manifest.get("textures") or {}))
+      "%r" % (manifest.get("role_materials") or {}).get("brows", "<missing>"))
+recipes = sorted((manifest.get("maps") or [{}]) and {rule.get("part") or "default" for rule in manifest.get("maps") or []})
 say("     texture recipes: %s" % recipes)
 check("has a 'brows' texture recipe", "brows" in recipes)
-brows_rule = next((rule for rule in manifest["parts"] if rule.get("id") == "brows"), None)
-face_rule = next((rule for rule in manifest["parts"] if rule.get("id") == "face"), None)
-order = [rule.get("id") for rule in manifest["parts"]]
+brows_rule = next((rule for rule in manifest["bodyparts"] if rule.get("id") == "brows"), None)
+face_rule = next((rule for rule in manifest["bodyparts"] if rule.get("id") == "face"), None)
+order = [rule.get("id") for rule in manifest["bodyparts"]]
 say("     part order: %s" % order)
 check("rule order puts 'brows' before 'face'",
       brows_rule is not None and face_rule is not None and order.index("brows") < order.index("face"),

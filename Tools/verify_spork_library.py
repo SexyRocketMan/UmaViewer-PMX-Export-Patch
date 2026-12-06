@@ -74,30 +74,30 @@ check("exposes his three light sockets",
       {"spork_highlight_color", "spork_light_intensity", "spork_colored_light"} <= {row["key"] for row in rows},
       "%s" % [row["key"] for row in rows])
 check("15 rows in total", len(rows) == 15, "%d" % len(rows))
-eye_rules = [rule["node"] for rule in manifest["textures"]["eye"]]
+eye_rules = [rule["node"] for rule in manifest["maps"] if (rule.get("part") or "default") == "eye"]
 check("textures.eye addresses our node names",
       eye_rules == ["Iris Map", "Highlight Map 0", "Highlight Map 1", "Highlight Map 2"], "%s" % (eye_rules,))
 check("group_hints names both of his groups, exactly",
-      manifest["group_hints"] == ["Simple Diff + Shaded", "Simple Diff + Shaded FACE"],
-      "%s" % (manifest["group_hints"],))
+      manifest["shader_group"] == ["Simple Diff + Shaded", "Simple Diff + Shaded FACE"],
+      "%s" % (manifest["shader_group"],))
 say()
 say("   the roles the port added")
 check("declares a 'face' role on his FACE variant",
-      (manifest.get("materials") or {}).get("face") == "Spork Shader Face",
-      repr((manifest.get("materials") or {}).get("face")))
-order = [rule.get("id") for rule in manifest["parts"]]
-check("the face rule maps to that role", any(rule["id"] == "face" and rule.get("material") == "face"
-                                             for rule in manifest["parts"]), "%s" % (order,))
+      (manifest.get("role_materials") or {}).get("face") == "Spork Shader Face",
+      repr((manifest.get("role_materials") or {}).get("face")))
+order = [rule.get("id") for rule in manifest["bodyparts"]]
+check("the face rule maps to that role", any(rule["id"] == "face" and rule.get("role") == "face"
+                                             for rule in manifest["bodyparts"]), "%s" % (order,))
 check("a 'brows' rule for mayu, before 'face'",
       "brows" in order and order.index("brows") < order.index("face"), "%s" % (order,))
-check("has a texture recipe for the face", "face" in (manifest.get("textures") or {}))
+check("has a map rule for the face", any((rule.get("part") or "default") == "face" for rule in manifest.get("maps") or []))
 say()
 say("   the decal role, which the Spork manifest went without until 2.35.18")
-check("declares 'decal'", (manifest.get("materials") or {}).get("decal") == "Uma Decal",
-      repr((manifest.get("materials") or {}).get("decal")))
+check("declares 'decal'", (manifest.get("role_materials") or {}).get("decal") == "Uma Decal",
+      repr((manifest.get("role_materials") or {}).get("decal")))
 check("has a decal texture recipe naming its own node",
-      [rule.get("node") for rule in (manifest.get("textures") or {}).get("decal") or []] == ["Decal Map"],
-      "%s" % ([rule.get("node") for rule in (manifest.get("textures") or {}).get("decal") or []],))
+      [rule.get("node") for rule in manifest.get("maps") or [] if (rule.get("part") or "default") == "decal"] == ["Decal Map"],
+      "%s" % ([rule.get("node") for rule in manifest.get("maps") or [] if (rule.get("part") or "default") == "decal"],))
 check("ships the blush for multiply decals",
       (manifest.get("shipped_textures") or {}).get("blush") == "shipped_textures/blush.png",
       repr((manifest.get("shipped_textures") or {}).get("blush")))
@@ -235,7 +235,7 @@ if check("Uma Brows is in his library", brows is not None and brows.node_tree is
 say()
 say("3. the hint matcher (exact names, not substrings)")
 plain = ("Simple Diff + Shaded",)
-declared = tuple(manifest["group_hints"])
+declared = tuple(manifest["shader_group"])
 for name, hints, wanted in (("Simple Diff + Shaded", plain, True),
                             ("Simple Diff + Shaded.001", plain, True),
                             ("Simple Diff + Shaded FACE", plain, False),
