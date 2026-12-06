@@ -104,7 +104,7 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
     per_role, invented, key_mismatch = {}, [], []
     counts = {"derived": 0, "fed": 0, "inner": 0, "none": 0}
     driveable = shaders.SOCKET_KINDS
-    for role, material_name in sorted((manifest.get("materials") or {}).items()):
+    for role, material_name in sorted((manifest.get("role_materials") or {}).items()):
         material = find_material(library, material_name)
         nodes = control.shader_groups_of(material, manifest, role=role)
         if not nodes:
@@ -186,7 +186,7 @@ def report_shader(shader_id, manifest, stated_raw, shaders, control, umashader):
             "derived": [{"key": row.get("key"), "input": row.get("input"), "kind": row.get("kind"),
                          "section": row.get("section"), "derived": bool(row.get("derived")),
                          "target": row.get("target")} for row in derived_rows],
-            "prefix": (stated_raw or {}).get("key_prefix") or "",
+            "prefix": (stated_raw or {}).get("property_prefix") or "",
             "name": manifest.get("name") or shader_id}
     return counts, invented, dump
 

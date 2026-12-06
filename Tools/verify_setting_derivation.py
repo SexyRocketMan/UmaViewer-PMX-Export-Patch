@@ -207,9 +207,9 @@ def selftest(module):
 
     # A socket the manifest sets *itself*, per part or per texture rule, is not a per-character knob: `Toggle If Face`
     # is 1 on the face and 0 on the body, and one value on the root empty drives both copies to the same number.
-    per_part = {"part_inputs": [{"part": "face", "input": "Toggle If Face", "value": 1}],
-                "textures": {"default": [{"node": "Emi Map",
-                                          "set_inputs": [{"group": "Uma Shader", "input": "Emi Toggle", "value": 1}]}]}}
+    per_part = {"bodypart_sockets": [{"bodypart": "face", "input": "Toggle If Face", "value": 1}],
+                "maps": [{"node": "Emi Map",
+                          "set_inputs": [{"group": "Uma Shader", "input": "Emi Toggle", "value": 1}]}]}
     names = module.per_part_sockets(per_part)
     check("a manifest's per-part sockets are read out of its own rules", names == {"Toggle If Face", "Emi Toggle"},
           names)
@@ -240,7 +240,7 @@ def selftest(module):
     check("a stated row no group offers is reported rather than passed over", ok, detail)
     # A role the manifest maps to a group of its own is a claim about the library. If no material of that role wears the
     # group, that role's controls are simply not in the panel - and nothing else says so.
-    declared = {"settings": [stated_row], "groups": {"eye": "Eye Controls"}}
+    declared = {"settings": [stated_row], "role_groups": {"eye": "Eye Controls"}}
     lost = module.derivation_problems(declared, [("default", {"Exposure": float_socket}, set())], healthy,
                                       healthy_report)
     ok, detail = judge_reports(lost, ["no eye material wears it"])
@@ -251,12 +251,12 @@ def selftest(module):
 
     # A role may wear more than one group: the eye's cry controls are on one graph and its highlight colours on another.
     # Two rules make that one interface, and both are silent when wrong - the panel simply loses a knob.
-    per_role = module.groups_by_role({"groups": {"eye": "Cry system", "decal": ["Decal Shader", "NodeGroup"]}})
+    per_role = module.groups_by_role({"role_groups": {"eye": "Cry system", "decal": ["Decal Shader", "NodeGroup"]}})
     check("a role's groups are read as a list, a bare name being one of them",
           per_role == {"eye": ("Cry system",), "decal": ("Decal Shader", "NodeGroup")}, per_role)
     check("...and an entry that names no group is dropped rather than trusted",
-          module.groups_by_role({"groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}})
-          == {"decal": ("Decal Shader",)}, module.groups_by_role({"groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}}))
+          module.groups_by_role({"role_groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}})
+          == {"decal": ("Decal Shader",)}, module.groups_by_role({"role_groups": {"eye": "", "decal": ["", 3, "Decal Shader"]}}))
 
     first = {"Threshold": dict(float_socket, panel="Eye highlights"), "Cry": float_socket}
     second = {"Threshold": dict(float_socket, panel="Highlight values"), "Hi0": colour_socket}

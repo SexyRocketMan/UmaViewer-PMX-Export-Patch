@@ -120,23 +120,23 @@ PARENT = {
     "blend": "Probe.blend",
     "collection": "Icosphere of Materials Collection",
     "sun": "Uma Sun [DO NOT DELETE]",
-    "materials": {"default": "Uma Shader", "brows": "Uma Brows", "outline": "Uma Outline Material",
-                  "eye": "Uma Eye"},
+    "role_materials": {"default": "Uma Shader", "brows": "Uma Brows", "outline": "Uma Outline Material",
+                       "eye": "Uma Eye"},
     # A row that names a socket is driven through a group node, so the manifest has to say which group that is - the
     # loader refuses the combination otherwise, and these rows name sockets.
-    "group_hints": ["Uma Shader"],
+    "shader_group": ["Uma Shader"],
     "shipped_textures": {"blush": "shipped_textures/blush.png"},
-    "parts": [{"id": "bdy", "match": ["bdy"], "material": "default"},
-              {"id": "eye", "match": ["eye"], "material": "eye"}],
-    "textures": {"default": [{"node": "Base Map", "replace": ["diff", "base"]}],
-                 "eye": [{"node": "Iris Map", "source": "eye"}]},
+    "bodyparts": [{"id": "bdy", "name_contains": ["bdy"], "role": "default"},
+                {"id": "eye", "name_contains": ["eye"], "role": "eye"}],
+    "maps": [{"node": "Base Map", "replace": ["diff", "base"]},
+             {"part": "eye", "node": "Iris Map", "source": "eye"}],
     "settings": [
         {"key": "uma_shader_decal_opacity", "input": "Decal Opacity", "section": "Decals", "kind": "number",
          "default": 1.0},
         {"key": "uma_shader_shadow", "input": "Shadow", "section": "Shader", "kind": "number", "default": 0.5},
         {"key": "uma_shader_rim", "input": "Rim", "section": "Shader", "kind": "number", "default": 0.0},
     ],
-    "supports": ["mini"],
+    "uma_types": ["mini"],
 }
 
 CHILD = {
@@ -144,10 +144,10 @@ CHILD = {
     "id": "probe-1.0",
     "name": "Probe",
     "blend": "Probe.blend",
-    "supports": ["big"],
-    "materials": {"eye": "Probe Eye", "outline": None},
-    "parts": [{"id": "hair", "match": ["hair"], "material": "default"}],
-    "textures": {"eye": [{"node": "Probe Iris", "source": "eye"}]},
+    "uma_types": ["full-size"],
+    "role_materials": {"eye": "Probe Eye", "outline": None},
+    "bodyparts": [{"id": "hair", "name_contains": ["hair"], "role": "default"}],
+    "maps": [{"part": "eye", "node": "Probe Iris", "source": "eye"}],
     "settings": [
         {"key": "uma_shader_decal_tint", "input": "Decal Tint", "section": "Decals", "kind": "colour",
          "default": [1, 1, 1, 1]},
@@ -174,19 +174,19 @@ def selftest(module, scratch):
         check("a child expands without a problem", expanded is not None and not problems, "; ".join(problems))
 
         check("the parent's table keeps the entries the child does not name",
-              expanded["materials"].get("brows") == "Uma Brows", str(expanded["materials"]))
-        check("the child's entry wins over the parent's", expanded["materials"].get("eye") == "Probe Eye",
-              str(expanded["materials"]))
-        check("a null removes a role instead of inheriting it", "outline" not in expanded["materials"],
-              str(sorted(expanded["materials"])))
+              expanded["role_materials"].get("brows") == "Uma Brows", str(expanded["role_materials"]))
+        check("the child's entry wins over the parent's", expanded["role_materials"].get("eye") == "Probe Eye",
+              str(expanded["role_materials"]))
+        check("a null removes a role instead of inheriting it", "outline" not in expanded["role_materials"],
+              str(sorted(expanded["role_materials"])))
         check("a part list is replaced whole, not appended to",
-              [rule["id"] for rule in expanded["parts"]] == ["hair"], str(expanded["parts"]))
+              [rule["id"] for rule in expanded["bodyparts"]] == ["hair"], str(expanded["bodyparts"]))
         check("a recipe is replaced per recipe, the parent's others staying",
               [row["node"] for row in expanded["textures"]["eye"]] == ["Probe Iris"]
               and [row["node"] for row in expanded["textures"]["default"]] == ["Base Map"],
               str({key: [row["node"] for row in rows] for key, rows in expanded["textures"].items()}))
         check("a shader's own keys are never inherited: supports",
-              expanded["supports"] == ["big"], str(expanded.get("supports")))
+              expanded["uma_types"] == ["full-size"], str(expanded.get("uma_types")))
         check("...nor its blend, which the parent has not got",
               expanded["blend"] == "Probe.blend", str(expanded.get("blend")))
 
@@ -205,10 +205,10 @@ def selftest(module, scratch):
         # `validate` refuses and `Umashader.part_rule` would read as no role at all: the split therefore needs that
         # fallback in both places. Pinned here so the day it changes, someone decides it on purpose.
         bare = {"id": "bare", "name": "Bare", "blend": "Probe.blend", "collection": "x", "sun": "y",
-                "materials": {"default": "Uma Shader"}, "textures": {"default": []},
-                "parts": [{"id": "bdy", "match": ["bdy"]}]}
-        check("a part rule with no 'material' is refused today, so the split must add the fallback",
-              any("names the material" in problem for problem in module.validate(bare)),
+                "role_materials": {"default": "Uma Shader"}, "maps": [],
+                "bodyparts": [{"id": "bdy", "name_contains": ["bdy"]}]}
+        check("a bodypart with no 'role' is refused today, so the split must add the fallback",
+              any("role_materials" in problem for problem in module.validate(bare)),
               "; ".join(module.validate(bare))[:160])
 
         # the machinery the split itself needs: key_prefix + stem, the block form, and the range defaults
@@ -218,11 +218,11 @@ def selftest(module, scratch):
             "blend": "Probe.blend",
             "collection": "Icosphere of Materials Collection",
             "sun": "Uma Sun [DO NOT DELETE]",
-            "materials": {"default": "Uma Shader", "eye": "Uma Eyes"},
-            "parts": [{"id": "bdy", "match": ["bdy"]}],
-            "textures": {"default": []},
+            "role_materials": {"default": "Uma Shader", "eye": "Uma Eyes"},
+            "bodyparts": [{"id": "bdy", "name_contains": ["bdy"]}],
+            "maps": [],
             # `block-1.0` states a row that names a socket, and a socket is driven through a named group.
-            "group_hints": ["Uma Shader"],
+            "shader_group": ["Uma Shader"],
             "settings": {
                 "Eye highlights": [
                     {"stem": "eye_cry", "material": "eye", "target": {"node": "Cry Switch", "socket": "Value"},
@@ -240,7 +240,7 @@ def selftest(module, scratch):
             "id": "block-1.0",
             "name": "Block",
             "blend": "Probe.blend",
-            "key_prefix": "probe_",
+            "property_prefix": "probe_",
             "settings": {"Mine": [{"stem": "rim", "input": "Rim", "kind": "number", "default": 1.0}]},
         }
         for name, data in (("block-interface", block_parent), ("block-1.0", block_child)):
@@ -299,7 +299,7 @@ def selftest(module, scratch):
         ok, detail = judge_expansion_identity(plain, PARENT)
         check("a manifest with no 'extends' expands to itself", ok and not plain_problems, detail)
         moved = copy.deepcopy(PARENT)
-        moved["parts"] = moved["parts"][:1]
+        moved["bodyparts"] = moved["bodyparts"][:1]
         ok, detail = compare_manifests(plain, moved)
         check("a dropped part rule is caught as a difference", not ok, detail)
         notes = copy.deepcopy(PARENT)
@@ -385,9 +385,9 @@ def main():
                 case = " (none stated: the library supplies the controls)"
             check("%s inherits its shared half" % name,
                   (expanded or {}).get("extends") is None
-                  and bool((expanded or {}).get("materials")),
+                  and bool((expanded or {}).get("role_materials")),
                   "extends %r, %d role(s), %d row(s)%s" % (
-                      shipped.get("extends"), len((expanded or {}).get("materials") or {}), len(rows), case))
+                      shipped.get("extends"), len((expanded or {}).get("role_materials") or {}), len(rows), case))
             check("%s carries no prose of its own" % name, "notes" not in shipped,
                   "the file still holds %d character(s) of notes" % len(shipped.get("notes") or ""))
         else:
@@ -395,7 +395,7 @@ def main():
             check("%s expands to itself" % name, ok, detail)
         if expanded is not None:
             check("%s still declares what it shades" % name,
-                  module.supports(expanded) == tuple(shipped.get("supports") or module.DEFAULT_SUPPORTS),
+                  module.supports(expanded) == tuple(shipped.get("uma_types") or module.DEFAULT_SUPPORTS),
                   "%r" % (module.supports(expanded),))
 
     interface_path = module.path_for(INTERFACE_ID)

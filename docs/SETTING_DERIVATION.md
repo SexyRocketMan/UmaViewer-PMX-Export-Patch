@@ -25,7 +25,7 @@ Everything a row used to carry, and each moved there *from the rows* before they
 * **the controls themselves**, for the seven that used to target a node *inside* a material: the eye and decal knobs are
   sockets on the eye role's own group and the decal role's, built by
   [`Tools/promote_role_controls.py`](../Tools/promote_role_controls.py). Each role declares the group it wears with the
-  manifest's `groups` table - `groups = { eye = "Cry system", decal = "Decal Shader" }`. The nodes they replaced
+  manifest's `role_groups` table - `role_groups = { eye = ["Cry system", "NodeGroup"], decal = "Decal Shader" }`. The nodes they replaced
   (`Cry Switch`, `Highlight Colour 0/1`, `UMA Decal Opacity`, `UMA Decal Tint`) are gone: one value, one place.
 * **the sections**, as interface **panels** - ten on Looper's `Uma Shader`, three on Spork's, and one on each role group
   (`Eye highlights`, `Decals`), so a role's controls are grouped the way the file grouped them. Socket order inside a
@@ -41,7 +41,7 @@ Everything a row used to carry, and each moved there *from the rows* before they
 
 ## What the manifest still states, and why
 
-Only what a name cannot. The key is the socket name snaked plus `key_prefix`, so:
+Only what a name cannot. The key is the socket name snaked plus `property_prefix`, so:
 
 * `Eye Cry` → `uma_shader_eye_cry` (Looper) and `spork_eye_cry` (Spork): the prefix does the work, no rows.
 * `Decal opacity` → `uma_shader_decal_opacity` (Looper) but `spork_decal_opacity` (Spork) - and the two decal controls
@@ -54,7 +54,7 @@ inside a material, which is the only kind no interface describes.
 ## The rules
 
 * **A socket the material feeds is data flowing in, not a knob.** One test keeps every map input out of the panel.
-* **A socket the manifest sets itself is not a per-character knob.** `part_inputs` and a texture rule's `set_inputs`
+* **A socket the manifest sets itself is not a per-character knob.** `bodypart_sockets` and a texture rule's `set_inputs`
   name sockets whose value is a *part's*: `Toggle If Face [0=Off,1=On]` is 1 on the face and 0 on the body, and the
   drivers read one property on the root empty. Computed from the manifest, so it cannot go stale.
 * **One key is one control.** The same socket offered by two roles' groups draws one row; the first role wins
@@ -82,12 +82,12 @@ against the recorded panel, **63 checks**.
 
 | | Looper | Spork |
 |---|---|---|
-| rows the panel draws | **28** - the eye role wears two groups, so its four cry controls and two highlight colours are six rows | **14**, six of them eye rows it had lost while the shared `groups` still named `Eye Controls` |
+| rows the panel draws | **28** - the eye role wears two groups, so its four cry controls and two highlight colours are six rows | **14**, six of them eye rows it had lost while the shared `role_groups` still named `Eye Controls` |
 | drivers on 1001/00, before → after | 294 → **302** (205 body, 4 → 12 eye, 85 decal) | 128 → **129** (24 body, 8 face, 11 → 12 eye, 85 decal) |
 | keys held on the root | 26/26 → **28/28** | 12/13 → **13/14** (`spork_base` is the one a shaded character never gets) |
 | `verify()` | 134 → **136 checked, 0 wrong** | 58 → **59 checked, 0 wrong** |
 
-Spork's eye rows came back with the shared `groups` fix rather than with any change to its own manifest: the eyeballed
+Spork's eye rows came back with the shared `role_groups` fix rather than with any change to its own manifest: the eyeballed
 `Eye Controls` its inherited table named had stopped existing, so the role resolved to nothing and its controls were
 drawn from no interface at all. Its decals also came back - `Uma Decal` had arrived in Spork's library with
 `Decal Map.001`, and a recipe naming `Decal Map` found nothing, which left every decal on mmd_tools' lit material in
@@ -213,7 +213,7 @@ save** - `use_fake_user` is not optional.
   `Group Input` nodes** (built by merging graphs), and an instrument that asks "the" group input reports 26 unread.
 * **Scoping a derived row to the role it came from.** `spork_shadow_softness` is derived from the body's group and the
   FACE variant offers it too; scoping it to `default` would stop the face following the slider.
-* **Reading `key_prefix` off the expanded manifest.** `expand` drops it once the rows' keys are complete, so
+* **Reading `property_prefix` off the expanded manifest.** `expand` drops it once the rows' keys are complete, so
   `spork_base` came out as `base`.
 * **A dump with `sort_keys=True`**, and roles sorted by name: the probe wrote both sorted, so the gate measured an
   alphabetical fiction of the interface order and of the role order the panel takes.
@@ -223,7 +223,7 @@ save** - `use_fake_user` is not optional.
 
 ## Still open
 
-* **Per-role `groups` for a role that has none.** Spork's `face` and `eye_inner` roles still wear the body's group or
+* **Per-role `role_groups` for a role that has none.** Spork's `face` and `eye_inner` roles still wear the body's group or
   their own unnamed ones.
 * **`Highlight threshold` on `Cry system`** is the panel's one undocumented control: it has no socket `description`, and
   its default is `0.0` while the socket of that name on the eye material's other group sits at `0.3`. It feeds a group's

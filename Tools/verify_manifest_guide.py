@@ -114,8 +114,8 @@ def run(module, guide_path, template_path, base_path):
         check("...and it loads through the real loader", not problems, "; ".join(problems) or "clean")
         if manifest:
             say("     id %r, %d role(s), %d part(s), %d texture recipe(s)"
-                % (manifest.get("id"), len(manifest.get("materials") or {}), len(manifest.get("parts") or []),
-                   len(manifest.get("textures") or {})))
+                % (manifest.get("id"), len(manifest.get("role_materials") or {}), len(manifest.get("bodyparts") or []),
+                   len(manifest.get("maps") or {})))
 
     manifest, problems = stage_and_load(module, template_text, base_path, scratch)
     check("the template an author copies loads", not problems, "; ".join(problems) or "clean")
@@ -138,18 +138,18 @@ def selftest(module, guide_path, template_path, base_path):
     template_text = open(template_path, encoding="utf-8").read()
 
     # a guide with one key's row deleted must fail the coverage question
-    row = re.search(r"^\| `group_hints`.*\n", guide_text, re.M)
+    row = re.search(r"^\| `shader_group`.*\n", guide_text, re.M)
     if check("the guide has a row to delete", row is not None):
         broken = os.path.join(scratch, "guide_missing_key.md")
         with open(broken, "w", encoding="utf-8") as handle:
             handle.write(guide_text.replace(row.group(0), "", 1))
         missing = sorted((set(module.KNOWN_KEYS) - set(DERIVED)) - documented_keys(open(broken, encoding="utf-8").read()))
-        check("...and deleting it is reported as undocumented", "group_hints" in missing, "%s" % (missing,))
+        check("...and deleting it is reported as undocumented", "shader_group" in missing, "%s" % (missing,))
 
     # a template with a value the loader refuses must fail the load question
     broken = os.path.join(scratch, "template_broken.toml")
     with open(broken, "w", encoding="utf-8") as handle:
-        handle.write(template_text.replace('supports = ["big"]', 'supports = ["chibi", "big"]', 1))
+        handle.write(template_text.replace('uma_types = ["full-size"]', 'uma_types = ["chibi", "full-size"]', 1))
     staged = os.path.join(scratch, "shaders")
     _manifest, problems = stage_and_load(module, open(broken, encoding="utf-8").read(), base_path, staged)
     check("...and a class no shader may claim is reported", bool(problems), "%s" % (problems,))

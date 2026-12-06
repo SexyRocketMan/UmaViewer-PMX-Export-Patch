@@ -127,18 +127,18 @@ def check_manifest_names(pair):
     problems = []
     for name, (manifest, library) in pair.items():
         materials, groups = library["materials"], library["groups"]
-        roles = manifest.get("materials") or {}
+        roles = manifest.get("role_materials") or {}
         # Only the recipes a part rule can actually wear. A manifest inherits the base's `textures.brows` and
         # `textures.decal` whether or not it has a brows or decal part, so checking every inherited recipe reports dead
         # config as if it were the library's fault - measured on `example-1.0`, whose parts wear `default` and `eye`
         # while its stub `Uma Brows` has no `Diffuse Map` node, a recipe nothing can reach.
-        worn = {"default"} | {(rule.get("material") or "default") for rule in manifest.get("parts") or []}
-        for part, recipes in (manifest.get("textures") or {}).items():
+        worn = {"default"} | {(rule.get("role") or "default") for rule in manifest.get("bodyparts") or []}
+        for part, recipes in ShaderManifest.maps_by_part(manifest).items():
             if part not in worn:
                 continue
             material = roles.get(part, part)
             if material not in materials:
-                problems.append("%s: textures.%s resolves to material %r, which the library has not got"
+                problems.append("%s: a maps rule for %r resolves to material %r, which the library has not got"
                                 % (name, part, material))
                 continue
             for row in recipes:

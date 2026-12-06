@@ -8,7 +8,7 @@ after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on
 and **both artifacts in `BuildDev/` are now built from them and install-tested**.
 
 **A shader manifest rework is in flight and is not in those archives.** Manifests are TOML in one directory per shader,
-the loader derives the id and the library from the folder, and a `groups` table lets a role wear a group of its own -
+the loader derives the id and the library from the folder, and a `role_groups` table lets a role wear a group of its own -
 Looper declares `groups = { eye = "Cry system", decal = "Decal Shader" }`. The settings *derivation* is **wired and the
 settings are gone**: the panel is the shader's interface - socket names are the labels *and* the properties, interface
 panels are the sections, socket descriptions are the tooltips - so **Looper states no row at all and Spork states two**,
@@ -83,7 +83,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 ## Open
 
-* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `groups` declaration, a
+* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `role_groups` declaration, a
   settings deriver that is **wired into the panel and derives per character**, and **no settings rows in Looper's
   manifest at all**: Spork states two, the decal names it shares with Looper. The controls that used to target nodes
   inside the eye and decal materials are sockets on the eye and decal roles' own groups, their sections and tooltips are
@@ -92,7 +92,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
   properties - four storages were measured against a file opened without the add-on and each of the others costs
   either the tooltips and colour pickers or the values themselves. The traps are in
   [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md). Three things worth knowing
-  from the state page alone: **`group_hints` is not optional** (a manifest without it silently drives nothing — 86
+  from the state page alone: **`shader_group` is not optional** (a manifest without it silently drives nothing — 86
   drivers became 332 when it was restored), **count drivers per role, never in total**, and **a socket the manifest sets
   per part is never a per-character knob** (one value on the root empty would drive the face and the body to the same
   number). Two things the reshape left behind: **`Highlight threshold` on `Cry system` is the one control with no
@@ -192,8 +192,8 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 * **A mini now has exactly one shading path, and it is the worked example.** A mini's texture set is `_diff` only (34
   files) while `Uma Shader` and Spork are built around `_ctrl`, `_base`, `_shad_c` and `_emi`, none of which exist in a
-  mini export - so shading one used to produce nonsense rather than failing, and `supports` (absent meaning `["big"]`)
-  plus a `poll_message_set` refusal stopped it. **The example shader claims `["big", "mini"]`**: it reads the diffuse
+  mini export - so shading one used to produce nonsense rather than failing, and `uma_types` (absent meaning `["full-size"]`)
+  plus a `poll_message_set` refusal stopped it. **The example shader claims `["full-size", "mini"]`**: it reads the diffuse
   map alone, which is the one map both classes carry, so it shades a chibi correctly and doubles as the pattern for a
   mini shader of anyone's own. The two shipped shaders still refuse a mini, which the gate pins
   (`Tools/verify_shader_supports.py` asks the declaration, then *runs* the example on a mini and requires its `_diff`
