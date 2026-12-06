@@ -1,0 +1,103 @@
+AgemaViewer - the command line, by example
+==========================================
+
+AgemaViewer.exe is both the viewer and a command line tool. Run it with flags and it does that job and
+exits; run it with no flags and it opens the viewer. Every command below is a single line, and the
+executable is the one in this folder.
+
+    AgemaViewer.exe --help
+
+prints every flag, grouped, and exits without opening the viewer. That is the reference; this file is
+the handful of commands most people want.
+
+
+Before the first run
+--------------------
+The viewer needs to know where the game is. It looks in the usual place first and remembers the answer
+in Config.json, which sits beside the executable and is created on the first run. If a command says
+"no game data at '<folder>'", open the viewer once (double-click, no flags) and set the game folder in
+Settings. The same file can be edited by hand: the field is MainPath.
+
+Every command writes logs\AgemaViewer-cli.log beside the executable, and keeps the previous run as
+logs\AgemaViewer-cli.prev.log. If a run behaves oddly, that file is what to read - or to send.
+
+
+Find out what is there
+----------------------
+    AgemaViewer.exe --list-chars                     every character id and name
+    AgemaViewer.exe --list-costumes --char 1001      the costumes that character has
+    AgemaViewer.exe --list-props                     props and scenes, by asset path
+    AgemaViewer.exe --list-props race                ...filtered by a substring
+    AgemaViewer.exe --list-families                  the 3d/chara families and how many assets each holds
+
+These boot the viewer to answer, so they take a few seconds. --help does not.
+
+
+Export a character
+------------------
+    AgemaViewer.exe --char 1001 --costume 00
+    AgemaViewer.exe --char 1001 --costume 00 --out D:\dump\my_model.pmx
+
+Without --out the file lands in HeadlessExports\ beside the executable, named after the uma and the
+costume: special_week_スペシャルドリーマー.pmx. With --out you name the file yourself.
+
+Add --a-pose to export in the A-pose rest pose rather than the pose the game loads with.
+
+
+Export every costume of one character
+-------------------------------------
+    AgemaViewer.exe --char 1001 --all-costumes --out D:\dump\1001
+
+One file per costume, each named after the uma and that costume. --out is a *folder* here.
+
+
+Export every character
+----------------------
+    AgemaViewer.exe --all-chars --out D:\dump\chars
+    AgemaViewer.exe --all-chars --all-costumes --out D:\dump\everything
+
+169 characters is a long run: it prints "[12/169] ..." as it goes, writes one file per model, and skips
+what is already there by name, so an interrupted run resumes where it stopped.
+
+
+Export props and scenes
+-----------------------
+    AgemaViewer.exe --prop pfb_env_home10001_main000_000 --out D:\dump\home.pmx
+    AgemaViewer.exe --list-families richprop
+    AgemaViewer.exe --scan-props "3d/env/race" --scan-count 40 --scan-export --scan-out D:\dump\race
+
+--scan-props loads every asset matching the substring and reports it; add --scan-export to write each
+one as well. Use --list-props first to see the exact asset paths.
+
+
+A browser-shaped dump
+---------------------
+    AgemaViewer.exe --dump-models D:\dump\web
+
+Characters and props in one folder, one subfolder per kind, textures shared between models, and one
+index.json describing what is there - the shape a model browser wants. Add --thumbs for a preview per
+model, or --refresh to rewrite the index of a dump that is already there.
+
+
+Screenshots
+-----------
+    AgemaViewer.exe --char 1001 --costume 00 --screenshot D:\shot.png
+    AgemaViewer.exe --char 1001 --costume 00 --shot-view face --shot-only --screenshot D:\face.png
+    AgemaViewer.exe --char 1001 --costume 00 --shot-view face --shot-yaws 0,45,-45,90 --screenshot D:\face.png
+
+--shot-only renders without the model being the subject of an export, so the screenshot is the only
+output. --shot-view picks the framing (whole body, face, ...), and --shot-yaws takes a comma-separated
+list of angles for a sheet.
+
+
+The rest
+--------
+    --packs                 a packed asset alongside each dumped model
+    --refresh               rewrite a dump's index from the models already on disk
+    --json                  results as JSON, for a script
+    --timeout <seconds>     per-model limit, default 600
+    --boot-timeout <sec>    how long to wait for the viewer to start, default 120
+    --scene <path>          which viewer scene to boot
+
+A run that cannot start says why and exits non-zero; every run also says OK or FAILED on its last line,
+so a script can wait for that marker instead of guessing.

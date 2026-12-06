@@ -22,6 +22,9 @@ public static class CliConsole
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr GetStdHandle(int handle);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FreeConsole();
+
     private const int AttachParentProcess = -1;
     private const int StdOutputHandle = -11;
 
@@ -104,6 +107,23 @@ public static class CliConsole
 
     /// <summary>Logs one line; the subscription opened by `Engage` mirrors it to the file and the console.</summary>
     public static void Line(string message) => Debug.Log(message);
+
+    /// <summary>
+    /// Flushes and releases everything this opened, just before the process ends.
+    ///
+    /// Both halves matter. The log file is the record of the run and has to be complete on disk; the console is the
+    /// other way round - a process that leaves itself attached to the shell it borrowed can leave that shell waiting on
+    /// it, which is what "the app closed but the prompt never came back" is. `FreeConsole` gives the console back.
+    /// </summary>
+    public static void Shutdown()
+    {
+        try { if (_file != null) { _file.Flush(); _file.Dispose(); } } catch { /* a full disk is not worth a hang */ }
+        _file = null;
+        if (!Engaged) return;
+        try { Console.Out.Flush(); } catch { /* as above */ }
+        try { FreeConsole(); } catch { /* the console may already be gone */ }
+        Engaged = false;
+    }
 
     private static void Write(string message)
     {

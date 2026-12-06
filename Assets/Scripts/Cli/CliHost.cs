@@ -67,7 +67,18 @@ public static class CliHost
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.Exit(code);
 #else
+        // The log is closed and the borrowed console handed back *before* the quit, so neither outlives the run.
+        CliConsole.Shutdown();
+        Environment.ExitCode = code;
         Application.Quit(code);
+        // And then a watchdog: a player that never reaches its own shutdown leaves the shell waiting on a process it
+        // can see and cannot end, which is reported as "the app closes but the prompt never comes back". Three seconds
+        // is longer than any exit path here needs.
+        System.Threading.Tasks.Task.Run(async () =>
+        {
+            await System.Threading.Tasks.Task.Delay(3000);
+            Environment.Exit(code);
+        });
 #endif
     }
 

@@ -108,3 +108,14 @@ The log also keeps stack traces now, and that is how two real defects were found
 raised a `NullReferenceException` every frame once the canvases were off, and the global shader update that raised one
 per fixed step when there is no camera. Measured on a fresh extraction with no `Config.json`: **971 exceptions in a
 40-second run before, 0 after**. They cost real time as well as filling the log.
+
+The command line has a page of examples
+---------------------------------------
+`CLI-EXAMPLES.txt` ships beside the executable: the handful of commands most people want, one line each, in
+plain language - export a character, every costume of one, every character, props and scenes, a browser-shaped
+dump, screenshots - plus where the log is and what to do if the first run says it cannot find the game. It is
+the file to read instead of working through `--help`.
+
+A run also hands the shell back when it is done. It borrows the console of the shell that started it in order to
+print there, and it now gives that console back and closes its log before quitting, with a watchdog behind it so
+a shutdown that stalls cannot leave the shell waiting on a process that looks closed.

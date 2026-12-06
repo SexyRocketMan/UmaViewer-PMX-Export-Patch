@@ -5,10 +5,10 @@ substance is the add-on's shading system, whose notes are `docs/RELEASE_2.43.0.m
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.8-win64.zip` (50,465,604 B, 48.1 MB) |
-| sha256 | `EBEDDD71F0E788E2B50DA8F1BFA4670690A397B2D8B45B57E59B4864271D0B16` |
+| file | `BuildDev/AgemaViewer-3.8-win64.zip` (50,467,823 B, 48.1 MB) |
+| sha256 | `161159C4D883210D0B3FA5F23AC486B7146D1DE3471CB621E70FE6DFBFFD465B` |
 | version | `bundleVersion` **3.8** - in Settings, in the log, in every exported PMX's model comment and every saved pose |
-| files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
+| files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt`, `CLI-EXAMPLES.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.43.0.zip` (7,310,488 B, sha256 `87E8350C3D0800F0…2BCA3F26B`) |
 | change list | [`packaging/3.8/CHANGELOG.txt`](packaging/3.8/CHANGELOG.txt) |
 | what to test | [`packaging/3.8/TESTING.txt`](packaging/3.8/TESTING.txt) |
@@ -96,6 +96,18 @@ models written.
 the reason and the folder it was given rather than writing nothing. Each run keeps the previous log as
 `logs/AgemaViewer-cli.prev.log`: the log used to be rewritten in place, which is exactly why the first failure left no
 evidence to read.
+## The command line hands the shell back
+
+A run borrows the console of the shell that started it in order to print there, and it now gives that console back
+(FreeConsole) and closes its log before quitting - a process that stays attached to a borrowed console can leave the
+shell waiting on something that already looks closed, which is what a reported "the app closes but the prompt never
+returns" is. Behind the quit there is a watchdog: three seconds, then Environment.Exit(code), so a shutdown that stalls
+cannot leave a process the shell will wait on for ever. Verified: a run finishes in 16 s, the log's last line is OK, and
+no AgemaViewer process is left behind.
+
+CLI-EXAMPLES.txt ships beside the executable for the same reason the log does - a user should not have to read
+`--help` to find out how to dump a character: one line per command, plain language, from a single export through every
+character to a browser-shaped dump, plus where the log is and what to do when the first run says it cannot find the game.
 ## The command line, polished
 
 Two things a user met on the command line were answered here.
