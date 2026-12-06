@@ -83,3 +83,10 @@ The command line
     costume, and the run ends with "batch: 4 model(s) written, 0 failed".
 18. Run `AgemaViewer.exe --list-chars`: it prints the list. (This one still boots the viewer, so it takes a few
     seconds longer than `--help` - expected, not a hang.)
+19. Delete `Config.json` and `translations_en.json` from the extracted folder and run
+    `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: this is a first run. The window counts up
+    ("starting the viewer: 3s, ... asset(s), ... shader(s)"), the four models are written, and
+    `logs/AgemaViewer-cli.log` ends with "batch: 4 model(s) written" **with no exceptions in it**. If the run cannot
+    start it now says why - "no game data at '<folder>'" - instead of writing nothing.
+20. Point the game folder somewhere wrong (edit `MainPath` in `Config.json`) and run it again: it fails with that
+    sentence naming the folder, and `logs/AgemaViewer-cli.prev.log` still holds the run before it.

@@ -70,6 +70,18 @@ public static class UmaCliBootstrap
             // nothing to look at, and the run drives its own camera when it needs one: do not spend a render on it
             if (camera && camera.targetTexture == null) camera.enabled = false;
         }
+        // The orbit controller is the viewer's mouse-driven camera, and it reads the user interface's camera settings
+        // every frame. With the canvases off that reference is gone, so it raised a NullReferenceException per frame -
+        // measured at 971 in one 40 s run, which buried every useful line in the log and cost the run real time. It has
+        // nothing to do here: a screenshot sets the camera's transform directly.
+        int orbits = 0;
+        foreach (var orbit in UnityEngine.Object.FindObjectsOfType<CameraOrbit>(true))
+        {
+            if (!orbit) continue;
+            orbit.enabled = false;
+            orbits++;
+        }
+        if (orbits > 0) Debug.Log($"[AgemaViewer] headless: {orbits} orbit controller(s) switched off");
 
         Cursor.visible = false;
         Cursor.lockState = CursorLockMode.Locked;

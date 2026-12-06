@@ -65,7 +65,12 @@ public static class CliConsole
 #endif
     }
 
-    /// <summary>Opens (or truncates) `logs/AgemaViewer-cli.log` beside the executable.</summary>
+    /// <summary>
+    /// Opens `logs/AgemaViewer-cli.log` beside the executable, keeping the previous run as `AgemaViewer-cli.prev.log`.
+    ///
+    /// It used to truncate, which threw away the only record of a run that failed - a first-run defect was reported with
+    /// no evidence left to read. The previous log now survives one run.
+    /// </summary>
     private static void OpenLogFile()
     {
         try
@@ -73,13 +78,22 @@ public static class CliConsole
             string folder = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "logs");
             Directory.CreateDirectory(folder);
             LogPath = Path.Combine(folder, "AgemaViewer-cli.log");
+            string previous = Path.Combine(folder, "AgemaViewer-cli.prev.log");
+            try
+            {
+                if (File.Exists(LogPath)) File.Copy(LogPath, previous, true);
+            }
+            catch { /* a locked previous log is not worth failing a run over */ }
             _file = new StreamWriter(new FileStream(LogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
             {
                 AutoFlush = true
             };
             // one subscription for both channels: `Line` only logs, and this mirrors every line to the file and the
             // console exactly once. Two subscriptions wrote each line twice, which is what a first run showed.
-            Application.logMessageReceived += (message, stackTrace, type) => Write(message);
+            // The stack trace comes along: an exception with its frames is the difference between a bug report and a
+            // shrug, and dropping them is what made the first failed run unreadable.
+            Application.logMessageReceived += (message, stackTrace, type) =>
+                Write(string.IsNullOrEmpty(stackTrace) ? message : message + Environment.NewLine + stackTrace);
         }
         catch (Exception error)
         {

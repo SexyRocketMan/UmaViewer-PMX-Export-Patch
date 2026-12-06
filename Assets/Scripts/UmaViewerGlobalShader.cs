@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class UmaViewerGlobalShader : MonoBehaviour
 {
-    //仅用于设置游戏开局shader全局变量的初始值，若想即时调整请使用Editor内部工具
+    //仅用于设置游戏开局shader全局变量的初始值，若蟻E词钡髡丒褂肊ditor内部工具
     public float _Global_MaxDensity = 1.0f;
     public float _Global_MaxHeight = 10.0f;
     public float _GlobalOutlineOffset = 1f;
@@ -143,7 +143,11 @@ public class UmaViewerGlobalShader : MonoBehaviour
         {
             var upBone = umaContainer.UpBodyBone;
             var aniCamera = UmaViewerBuilder.Instance.AnimationCamera;
-            var camera = aniCamera.enabled ? aniCamera : Camera.main;
+            var camera = aniCamera != null && aniCamera.enabled ? aniCamera : Camera.main;
+            // A command line run switches every camera off, so `Camera.main` is null there and this raised once per
+            // fixed step - 239 in one measured run, all of it noise in a log somebody has to read. Nothing is drawn in
+            // that run, so the global this sets has nothing to say.
+            if (camera == null) return;
             var distance = Vector3.Distance(camera.transform.position, upBone.transform.position);
             var outlineWidth = (umaContainer.IsMini ? 20f : 40.0f) * (distance * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad));
             Shader.SetGlobalFloat("_GlobalCameraFov", outlineWidth);

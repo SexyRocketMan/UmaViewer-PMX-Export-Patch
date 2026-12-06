@@ -1394,6 +1394,8 @@ public static class UmaHeadlessExport
     private static int _settleFramesLeft;
     private static bool _attachmentsApplied;
     private static bool _translationWarned;
+    //: When the last "still starting" line went out, so a slow boot reports once a second rather than once a frame.
+    private static double _lastBootBeat = -1.0;
 
     // ---- UMA_HIDEUI_PROBE=1: does a coroutine survive the UI being hidden? -------------------------------------
     //
@@ -1827,7 +1829,36 @@ public static class UmaHeadlessExport
                         : 0;
                     bool namesSettled = !wantNames || nameCount > 0 || bootSeconds >= TranslationWaitSeconds;
 
-                    if (!usable || !namesSettled || (!fullyBooted && bootSeconds < options.BootTimeoutSeconds)) return;
+                    // A boot that never produced an asset index cannot run anything: no game data at the configured
+                    // folder, a folder the config points at that does not exist, or a first run whose downloads never
+                    // arrived. It used to fall through to the job, which then found no characters and wrote nothing -
+                    // the report "the dump runs fine after the app has been opened at least once" is this path, because
+                    // opening the app is what sets the folder. Say what is wrong and where, rather than writing nothing.
+                    if (!usable && bootSeconds >= options.BootTimeoutSeconds)
+                    {
+                        string folder = Config.Instance != null ? Config.Instance.MainPath : "(no config)";
+                        string advice = Directory.Exists(folder)
+                            ? "the folder is there but holds no asset index - check that it is the game's `Persistent` folder"
+                            : "that folder does not exist - open AgemaViewer once and set the game folder in Settings";
+                        Fail($"the viewer never booted after {bootSeconds:F0}s: no game data at '{folder}'. "
+                             + $"{advice} (Config.json beside the executable holds MainPath)");
+                        return;
+                    }
+
+                    if (!usable || !namesSettled || (!fullyBooted && bootSeconds < options.BootTimeoutSeconds))
+                    {
+                        // A first run spends its first seconds downloading the asset index and the english names, and
+                        // with nothing said it reads as a dead window. One line a second, with the numbers that move.
+                        if (bootSeconds - _lastBootBeat >= 1.0)
+                        {
+                            _lastBootBeat = bootSeconds;
+                            int assets = main.AbList != null ? main.AbList.Count : 0;
+                            int shaders = builder.ShaderList != null ? builder.ShaderList.Count : 0;
+                            Status($"starting the viewer: {bootSeconds:F0}s, {assets} asset(s), {shaders} shader(s)"
+                                   + (namesSettled ? "" : ", waiting for the english names"), 0, 0);
+                        }
+                        return;
+                    }
 
                     // once per run: a -umaScanExport sweep comes back here for every prop, and the boot summary is about the run, not the prop
                     if (CliState.GetInt(KeyBootReported, 0) == 0)

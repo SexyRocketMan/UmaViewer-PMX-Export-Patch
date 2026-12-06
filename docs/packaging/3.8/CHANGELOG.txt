@@ -92,3 +92,19 @@ Known
   does not.
 * The face reads lighter in Blender than in the viewer on the alpha-blended lace parts. Known since
   3.6, unchanged here.
+
+A first run no longer looks like a broken one
+---------------------------------------------
+Three things made the command line look half-broken before this build, and all three are gone.
+
+The window now says what it is doing from the moment it starts - "starting the viewer: 5s, 360456 asset(s), 497
+shader(s)" - so the first run, which has to fetch the asset index and the english names, reads as a slow start rather
+than a dead one. If it never gets there, the run now fails with the reason instead of writing nothing: it names the
+game folder it was given and says whether the folder is missing or simply holds no game data. Every run keeps the
+previous run's log as `logs/AgemaViewer-cli.prev.log`, because the log used to be rewritten in place - which is how a
+first-run failure left nothing to read.
+
+The log also keeps stack traces now, and that is how two real defects were found and fixed: an orbit controller that
+raised a `NullReferenceException` every frame once the canvases were off, and the global shader update that raised one
+per fixed step when there is no camera. Measured on a fresh extraction with no `Config.json`: **971 exceptions in a
+40-second run before, 0 after**. They cost real time as well as filling the log.

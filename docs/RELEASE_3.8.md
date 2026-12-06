@@ -5,8 +5,8 @@ substance is the add-on's shading system, whose notes are `docs/RELEASE_2.43.0.m
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.8-win64.zip` (51,047,307 B, 48.7 MB) |
-| sha256 | `771E64640ED69872AC03DB05B45CE00D3113F5AF7E87757E3A4D8A8253373481` |
+| file | `BuildDev/AgemaViewer-3.8-win64.zip` (50,465,604 B, 48.1 MB) |
+| sha256 | `EBEDDD71F0E788E2B50DA8F1BFA4670690A397B2D8B45B57E59B4864271D0B16` |
 | version | `bundleVersion` **3.8** - in Settings, in the log, in every exported PMX's model comment and every saved pose |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.43.0.zip` (7,310,488 B, sha256 `87E8350C3D0800F0…2BCA3F26B`) |
@@ -78,6 +78,24 @@ release nobody checked.
 | `verify_spork_library.py`, `verify_brows.py` | broken tools, not gates: the first opens `shaders/SporkShaders.blend`, which moved into `spork-1.0/`; the second loses its model argument to Blender's own flags |
 | `verify_static_outline_group.py`, `verify_outline_cutout.py`, `verify_outline_routing.py` | need mini models or `--selftest`; run before publishing the outline behaviour |
 
+## First runs, and the noise that buried them
+
+A reported first-run failure - no models written, a log full of exceptions - turned out to be two separate things, and
+both are fixed.
+
+**The exceptions were real and ran on every run, not only the first.** The log kept no stack traces, so they said
+nothing; with traces on, the top of each was a viewer component dereferencing what a headless run had switched off:
+CameraOrbit.Update once a frame (its camera-settings reference is the user interface's, and every canvas is off) and
+UmaViewerGlobalShader.FixedUpdate once a fixed step (it reads Camera.main, and every camera is off). The orbit
+controller is now shut down with the cameras, and the global shader update returns when there is no camera. Measured on a
+fresh extraction with no Config.json: **971 exceptions in one 40-second run before, 0 after**, with the same four
+models written.
+
+**A first run needed to say what it was waiting for.** It now prints a heartbeat while the viewer starts -
+"starting the viewer: 5s, 360456 asset(s), 497 shader(s)" - and, if the boot never produces an asset index, it fails with
+the reason and the folder it was given rather than writing nothing. Each run keeps the previous log as
+`logs/AgemaViewer-cli.prev.log`: the log used to be rewritten in place, which is exactly why the first failure left no
+evidence to read.
 ## The command line, polished
 
 Two things a user met on the command line were answered here.
