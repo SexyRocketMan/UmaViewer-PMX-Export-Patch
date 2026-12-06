@@ -3,27 +3,24 @@
 The current state of the two repositories, the shipped builds, and what is open. One page; each entry points at the
 document that carries the detail.
 
-Last updated with the 3.7 / add-on 2.42.0 release, which carries everything below. Both working trees hold what landed
-after 3.6-dev.4 — the shader scope rework, the eye panel, the chibi outline on its own shell again, the scoped face step —
-and **both artifacts in `BuildDev/` are now built from them and install-tested**.
+Last updated with the 3.8 / add-on 2.43.0 release, which carries everything below. It is the release where the shader
+manifest rework landed in full: manifests are TOML in one directory per shader, the loader derives the id and the library
+from the folder, and **the settings panel is derived per character from the groups her copies wear**, so a shader states
+its controls in its node group and nothing at all in the file.
 
-**A shader manifest rework is in flight and is not in those archives.** Manifests are TOML in one directory per shader,
-the loader derives the id and the library from the folder, and a `role_groups` table lets a role wear a group of its own -
-Looper declares `groups = { eye = "Cry system", decal = "Decal Shader" }`. The settings *derivation* is **wired and the
-settings are gone**: the panel is the shader's interface - socket names are the labels *and* the properties, interface
-panels are the sections, socket descriptions are the tooltips - so **Looper states no row at all and Spork states two**,
-the decal names it shares with Looper. The controls that used to target nodes inside the eye and decal materials are
-sockets on the eye and decal roles' own groups, with the tooltips and shipped defaults carried onto those sockets, since
-a promoted socket otherwise starts at the group's own `0`. Measured as a same-fixture A/B: Looper's panel is **26 rows**
-(27 before the eye graph was rebuilt: two colour knobs gone, `Highlight threshold` arrived), **301 → 294 drivers** and
-`verify()` **135 → 134 checked, 0 wrong**; Spork is unchanged at 13 rows and 128 drivers. The values themselves are loose
-custom properties, and **that is settled**: three other storages were built and measured against a file opened with the
-add-on disabled, and each one loses something a user needs. The shipped manifests carry **no comments** - the owner
-writes those. What is left of the rework is `docs/MANIFEST_FORMAT.md`.
-[`SETTING_DERIVATION.md`](SETTING_DERIVATION.md) is the mechanism and the numbers;
-[`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) carries the order of the
-remaining steps and the traps that cost time. Archives are stale by all of it and the owner has asked for them to stay
-that way until the shading system is finished.
+**What a shader's file says now.** A `role_groups` table lets a role wear a group of its own - or several: Looper's eye
+is `eye = ["Cry system", "NodeGroup"]`, cry and tremble on the first graph and the highlight colours on the second. Socket
+names are the labels *and* the properties, interface panels are the sections, socket descriptions are the tooltips, and a
+promoted socket carries the tooltip and the shipped default it used to state as a row - otherwise it starts at the group's
+own `0`. **Looper states no row at all and Spork states two**, the decal names it shares with Looper. Measured on 1001/00:
+Looper **28 rows / 302 drivers / `verify()` 136 checked, 0 wrong**, Spork **14 rows / 129 / 59**. The vocabulary is
+`uma_types`, `property_prefix`, `shader_group`, `role_materials`, `role_groups`, `bodyparts` with `name_contains`/`role`,
+`[[maps]] part = "..."`, `bodypart_sockets` and `model_map_nodes`; no legacy spellings are carried, because nothing
+shipped while the format was being reworked. The values are loose Custom Properties, and **that is settled**: three other
+storages were measured against a file opened with the add-on disabled and each loses something a user needs.
+[`MANIFEST_FORMAT.md`](MANIFEST_FORMAT.md) is the format, [`SETTING_DERIVATION.md`](SETTING_DERIVATION.md) the mechanism
+and the numbers, and [`archive/HANDOFF_SHADER_MANIFEST_REWORK.md`](archive/HANDOFF_SHADER_MANIFEST_REWORK.md) the order it
+was done in with the traps that cost time.
 
 ## The two repositories
 
@@ -83,7 +80,7 @@ working tree. Several `Tools/verify_*` in this repository test that repository r
 
 ## Open
 
-* **The shader manifest rework is mid-flight** — TOML, one directory per shader, a per-role `role_groups` declaration, a
+* **The shader manifest rework shipped in 3.8** — TOML, one directory per shader, a per-role `role_groups` declaration, a
   settings deriver that is **wired into the panel and derives per character**, and **no settings rows in Looper's
   manifest at all**: Spork states two, the decal names it shares with Looper. The controls that used to target nodes
   inside the eye and decal materials are sockets on the eye and decal roles' own groups, their sections and tooltips are
