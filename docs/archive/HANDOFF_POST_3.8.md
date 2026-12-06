@@ -62,3 +62,27 @@ SHA and as the local branch `pre-remote-snapshot`). The viewer's `master` fast-f
   `SETTING_DERIVATION.md` differ from the 3.7 figures.
 * Outline behaviour is compared against upstream's graph with `Tools/compare_upstream_outline.py`; the difference it
   shows is the cutout, and that is intended.
+
+## Upstream, and the one thing worth taking
+
+[`UPSTREAM_REVIEW_2026-12-06.md`](UPSTREAM_REVIEW_2026-12-06.md) compares `katboi01/UmaViewer` with this fork: 65 upstream
+commits after the 2025-11-11 merge base, none of them newer than this fork's head. **`git fetch upstream` first** - the
+fork's `refs/remotes/upstream/master` had been stale since July, which made 48 of those commits invisible and every
+`upstream/master..master` check read as "already up to date".
+
+Ranked shortlist, all measured in that page:
+
+1. **Trim zero vertex offsets from morphs** (upstream `c394489c`) - `ModelExporter.cs:645` writes every vertex of every
+   mesh for every morph; on this fork's own 3.8 export that is 260,208 exact zeros of 302,268 entries, 3.64 MB of a
+   5.97 MB file. Take their `1e-12` threshold, not `1e-6` (their postmortem records `1e-6` losing subtle face motion).
+   Half a day. The check before believing it: import a trimmed export in Blender and run `verify_eye_structure.py`, since
+   the add-on must tolerate shape keys that cover only non-zero vertices.
+2. **Camera helper shader per region** (`b6ef66ba`) - `UmaViewerUI.cs:196` here is byte-identical to the line they fixed.
+   An afternoon, no interaction with the exporter.
+3. **Read `docs/pmx-export-standard-and-postmortem.md`** from their repository (`6fbeddf7`) - an hour, no code: a
+   hierarchy-wide transform snapshot before the preview animation, keeping position/direction/angle on separate
+   converters, and an explicit post-build index validation.
+
+Everything else upstream is a deliberate conflict: their MMD control hierarchy and leg IK rename the skeleton the
+add-on's structure step and the morph gates look up, their rigid-body export would be a second physics description
+beside the add-on's, and the live-performance pipeline is a second application.
