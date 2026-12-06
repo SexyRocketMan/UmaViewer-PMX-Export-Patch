@@ -1,92 +1,63 @@
 AgemaViewer 3.8 / add-on 2.43.0 - what to test
 ==============================================
 
-Ordered so that a failure early makes the later ones uninteresting. Install the add-on from its zip
-in a clean Blender, import a full-size model (Special Week 1001 costume 00 is the reference), and
-work down the list. Everything under "Blender" happens in the 3D Viewport sidebar, tab UMA.
-
-The add-on does the shading, so most of this is Blender-side. The viewer half of the release is its
-art; check it once at the end.
+Install the add-on from its zip in a clean Blender and import a full-size model (Special Week 1001 costume 00 is the
+reference). Everything under "Blender" is the 3D Viewport sidebar, tab UMA.
 
 
 Blender - the panel
 -------------------
-1. Select the model's body and press Shading, then Hook up. The panel should draw 28 rows for
-   Looper, in these sections: World Light, Light Threshold, Global Color, Diffuse, Shaded,
-   Metallic, Highlight, Ambient Rimlight, Rimlight, Emission, Decals, Eye highlights, Highlight
-   values.
-2. Move Diffuse Intensity, then Rimlight Size, then Global Color: the material follows each. A
-   slider that moves and changes nothing is the failure this release is about.
-3. Hover a row: the tooltip is the socket's description. Check two - Diffuse Intensity and, under
-   Eye highlights, Eye Cry.
-4. In Highlight values, move Eye Color Hi0 and Hi1. On a character shaded before this release
-   those two keep their saved values (their Custom Properties are `uma_shader_eye_color_hi0/hi1`).
-5. In Decals, move Decal opacity to 0 and back. Every decal (the cheek, the tears, the eye manga)
-   fades together.
-6. Open Object Properties > Custom Properties on the character's root empty: 28 properties, named
-   `uma_shader_*`. Change one there and the material should follow.
+1. Select the body, press Shading, then Hook up. Looper draws 28 rows in these sections: World Light, Light Threshold,
+   Global Color, Diffuse, Shaded, Metallic, Highlight, Ambient Rimlight, Rimlight, Emission, Decals, Eye highlights,
+   Highlight values.
+2. Move Diffuse Intensity, Rimlight Size, Global Color: the material follows each.
+3. Hover two rows for the tooltip: Diffuse Intensity, and Eye Cry under Eye highlights.
+4. Under Highlight values, move Eye Color Hi0 and Hi1. A character shaded before this release keeps the values it had.
+5. Under Decals, take Decal opacity to 0 and back: the cheek, the tears and the eye manga fade together.
+6. Object Properties > Custom Properties on the root empty: 28 properties named `uma_shader_*`. Change one there and the
+   material follows.
 
 Blender - the eye
 -----------------
-7. With Eye Cry at 1, the highlights on the eyes should grow and start to wander; Eye Tremble Rate
-   and Eye Tremble Amount control how fast and how far.
-8. Select the eye material's copy (it ends in `[eye]`) and open the Shader Editor: two group nodes,
-   `Cry system` and `NodeGroup`. The four cry/threshold sockets are driven on the first and the two
-   colours on the second.
+7. Eye Cry at 1: the eye highlights grow and start to wander. Eye Tremble Rate and Eye Tremble Amount set how fast and
+   how far.
+8. Select the eye copy (its name ends `[eye]`) and open the Shader Editor: two group nodes, `Cry system` and
+   `NodeGroup`. Four sockets are driven on the first, the two colours on the second.
 
 Blender - two shaders in one file
 ---------------------------------
-9. Shade a second character with Spork. Its panel is 14 rows, and the decals' two rows are named
-   the same as Looper's on purpose (`uma_shader_decal_opacity`, `uma_shader_decal_tint`) - one decal
-   value across both shaders, not two.
+9. Shade a second character with Spork: 14 rows. Its two decal rows carry Looper's names on purpose
+   (`uma_shader_decal_opacity`, `uma_shader_decal_tint`), so one decal value serves both shaders.
 10. Press Shading on the first character again and confirm the second one's sliders did not move.
 
 Blender - the outline
 ---------------------
-11. Press Outlines (not Shading - Shading no longer builds the shell). A full-size model gets
-    Uma Outline v2.
-12. Press Outlines on the same model a second time: it refreshes rather than stacking a second
-    modifier.
+11. Press Outlines (Shading does not build the shell). A full-size model gets `Uma Outline v2`.
+12. Press Outlines again: it refreshes rather than stacking a second modifier.
 
-Blender - a file without the add-on
------------------------------------
-13. Save the file, disable the add-on entirely, reopen it, and render. The character should look
-    shaded - not grey, not black - and the Custom Properties should still be there. This is the
-    property that decided how the values are stored.
+Blender - without the add-on
+----------------------------
+13. Save, disable the add-on, reopen and render: the character is still shaded, and the Custom Properties are still
+    there.
 
-
-Known, do not report
---------------------
-* A mini cannot be shaded: Shading is refused with a reason, by design.
+Blender - known, do not report
+------------------------------
+* A mini cannot be shaded; Shading is refused with a reason.
 * The chibi outline width is the library default until Outlines is pressed.
-* The lace veil reads lighter in Blender than in the viewer (known since 3.6).
-* A decal that looks wrong *before* Shading is pressed is mmd_tools' material, not ours.
+* The lace veil reads lighter in Blender than in the viewer.
+* A decal that looks wrong before Shading is pressed wears mmd_tools' material, not ours.
 
 
-The viewer
-----------
-14. Start AgemaViewer.exe from the extracted folder: the new splash screen, then the new background
-    behind the menus.
-15. Settings shows version 3.8. Export 1001 costume 00 (`--char 1001 --costume 00`) and check the
-    model comment in the resulting PMX names 3.8.
-
-The command line
-----------------
-16. Open a terminal in the extracted folder and run `AgemaViewer.exe --help`: the help prints and the app does not
-    open a window. Run `AgemaViewer.exe --char 1001 --costume 00`: the window draws a line at the top left
-    ("exporting special_week_<costume>.pmx (Special Week)") over whatever is behind it rather than showing a blank
-    splash screen, and the file it writes is named after the uma and the costume, not `1001_00.pmx`. Afterwards,
-    `logs/AgemaViewer-cli.log` beside the executable holds the same lines, and the run printed that path in its
-    first two lines.
-17. Run `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: the line counts through the costumes
-    ("[2/4] ...") and the bar moves, the folder ends up with one file per costume each named after the uma and that
-    costume, and the run ends with "batch: 4 model(s) written, 0 failed".
-18. Run `AgemaViewer.exe --list-chars`: it prints the list. (This one still boots the viewer, so it takes a few
-    seconds longer than `--help` - expected, not a hang.)
-19. Delete `Config.json` and `translations_en.json` from the extracted folder and run
-    `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: this is a first run. The window counts up
-    ("starting the viewer: 3s, ... asset(s), ... shader(s)"), the four models are written, and
-    `logs/AgemaViewer-cli.log` ends with "batch: 4 model(s) written" **with no exceptions in it**. If the run cannot
-    start it now says why - "no game data at '<folder>'" - instead of writing nothing.
-20. Point the game folder somewhere wrong (edit `MainPath` in `Config.json`) and run it again: it fails with that
-    sentence naming the folder, and `logs/AgemaViewer-cli.prev.log` still holds the run before it.
+Viewer
+------
+14. Start AgemaViewer.exe: the new splash screen, then the new background.
+15. Settings shows 3.8. `--char 1001 --costume 00` writes a file named after the uma and the costume, and while it
+    works the window draws a status line rather than a blank splash screen.
+16. `logs\AgemaViewer-cli.log` beside the exe holds those lines; the run prints that path in its first two lines.
+17. `--char 1001 --all-costumes --out <an empty folder>`: the line counts through the costumes, the folder gets one file
+    per costume, and the run ends `batch: 4 model(s) written, 0 failed`.
+18. `--list-chars` prints the list. It boots the viewer to answer, so it takes a few seconds longer than `--help`.
+19. Delete `Config.json` and `translations_en.json`, then run step 17 again: this is a first run. The window counts up
+    while the viewer starts, the models are written, and the log ends with the batch line and no exceptions.
+20. Point `MainPath` in `Config.json` somewhere wrong and run again: the run fails naming that folder, and
+    `logs\AgemaViewer-cli.prev.log` still holds the run before it.

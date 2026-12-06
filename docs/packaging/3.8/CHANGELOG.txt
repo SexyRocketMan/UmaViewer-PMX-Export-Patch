@@ -1,121 +1,58 @@
-AgemaViewer 3.8 - release, 6 December 2026
-==========================================
+AgemaViewer 3.8
+===============
 
-This is a release. It pairs with the Blender add-on 2.43.0, and that add-on is where most of this
-release's substance is: the shader system it applies to a model was rebuilt. This half changes the
-splash and background art, the names exports are written under, and what a run tells you while it
-works.
+Released 6 December 2026, with the Blender add-on 2.43.0. The build reports "3.8" in Settings, in the log, in
+every exported PMX's model comment and in every saved pose. Please quote that number in a report.
 
-The build calls itself "3.8" - in Settings, in the log, in the model comment of every exported
-PMX and in every pose file it saves. Please quote that number in a report.
+Whole release: https://github.com/SexyRocketMan/UmaViewer-PMX-Export-Patch/releases/tag/v3.8
+Add-on:        https://github.com/SexyRocketMan/uma_addon_agemasen/releases/tag/v2.43.0
 
 
-The settings panel is the shader
---------------------------------
-In Blender, the sliders a shader offers are no longer a list the shader's manifest writes down.
-They are the shader's own node group: every input socket it exposes is a control, its name is the
-Custom Property it saves, the interface panel it sits in is the section, its description is the
-tooltip, its range is the slider's, and its default is what a freshly shaded character starts at.
-
-Two consequences worth knowing before you look at it.
-
-The eye and the decal have controls of their own, because their materials are separate graphs:
-the eye's cry and tremble on one group, its two highlight colours on another, the decal's opacity
-and tint on a third. A shader's manifest now says which group each role wears, and a role may wear
-more than one.
-
-The values are still plain Custom Properties on the character's own root empty
-(`uma_shader_eye_cry` and friends). Open the file in a Blender without this add-on and the sliders
-are still driven, still editable under Object Properties > Custom Properties, and still saved. A
-shape that lived inside the add-on was measured and rejected for exactly that reason.
+Artwork
+-------
+New splash screen and background.
 
 
 Exports are named after the model
 ---------------------------------
-A dumped model used to be `<character id>_<costume id>.pmx` - `1001_00.pmx` - which says nothing to anyone
-sorting a folder. It is now the name the in-app save dialog always suggested: the uma's own name and the
-costume's, so `--char 1001 --costume 00` writes `special_week_スペシャルドリーマー.pmx`, and a batch writes
-`special_week_ほっぴん_ビタミンハート.pmx`, `special_week_日之本一の総大将.pmx` and so on. The ids are still the
-fallback where a name is missing, and two costumes whose names collide get the costume id appended instead of
-overwriting each other. `--out` is unchanged: an explicit path is written exactly as given.
+    AgemaViewer.exe --char 1001 --costume 00   ->   special_week_スペシャルドリーマー.pmx
 
-The one thing to know: a batch skips what is already on disk by name, so a resumed batch written by the
-previous build (id names) will be written again under the new names rather than skipped.
+The uma's name and the costume's, instead of `1001_00.pmx`. The ids stay the fallback where a name is missing, and
+a name already taken gets the costume id appended rather than overwriting. `--out` is unchanged: an explicit path
+is written exactly as given.
+
+A batch skips what is already on disk by name, so a folder written by 3.7 under id names is written again.
 
 
 A run says what it is doing
 ---------------------------
-The app used to sit on the splash screen with no way to tell a long export from a hang, and a run started from a
-shell printed nothing there at all - a Unity player's log goes to `Player.log` under AppData, never to the terminal
-that started it. Three channels now, because a user can be looking at any of them:
+A command line run used to look frozen on the splash screen and print nothing in the shell. It now has three
+channels:
 
-  * the window draws one line over whatever is behind it, with a progress bar - which model of how many, and
-    which one: `[3/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)`. It is drawn with IMGUI, because a
-    command line run switches the viewer's canvases off and the loading panel alone therefore drew nothing;
-  * `logs/AgemaViewer-cli.log` beside the executable, rewritten by each run, holds every line including the ones
-    Unity itself logs. Every run prints its path in the first two lines, so it can be found from the log;
-  * the terminal, when the run was started from one - the process attaches to its parent console and mirrors
-    there. Started by double-click or from a launcher that pipes output, there is no console and the file is the
-    record.
+  * the window - one line and a progress bar, "[2/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)";
+  * logs\AgemaViewer-cli.log beside the exe, rewritten per run, with the run before it kept as
+    AgemaViewer-cli.prev.log. Exceptions are written with their stack traces;
+  * the terminal that started it, where the run prints and then gives the console back.
 
-The line is taken down on every exit path, success or failure, and `--help`/`--about`/`--list-*` never show it.
-
-If you wrote your own shader
-----------------------------
-The format changed and old manifests do not carry over. A shader is a folder under
-`operators/shaders/` holding one `.blend` and one `manifest.toml`; the id and the library are read
-from the folder name and the file beside it. The vocabulary is `uma_types`, `property_prefix`,
-`shader_group`, `role_materials`, `role_groups`, `bodyparts` (with `name_contains` and `role`),
-`[[maps]] part = "..."`, `bodypart_sockets` and `model_map_nodes`.
-
-There is no compatibility layer, because nothing shipped while the format was being reworked. The
-add-on repository's `docs/MANIFEST_FORMAT.md` is the whole contract, with a copyable template beside
-it, and the two shipped shaders are worked examples.
+The first seconds report progress too - "starting the viewer: 5s, 360456 asset(s), 497 shader(s)" - and a run that
+cannot find the game says so, naming the folder, instead of writing nothing.
 
 
-The original outline is still in the library
---------------------------------------------
-The outline group the upstream add-on shipped is kept inside the shader library as
-`Uma Outlines (upstream)`, with its own material, so its behaviour can be compared against ours
-without fetching it again. A tool in the viewer repository renders one model through both graphs
-and through the render pass, and reports what each covers; on Curren Chan costume 26 the two lines
-are the same thickness where both draw (median run 4 pixels, 21,228 of our 22,501 ink pixels inside
-upstream's), and upstream draws 12,405 pixels we do not, on the hair, skirt, shoes and head -
-because it has no cutout and inks every part whatever its mask says.
+Two per-frame exceptions
+------------------------
+An orbit controller and the global shader update raised a NullReferenceException on every run, because a command
+line run switches the canvases and the cameras off: 971 exceptions in one measured run. Fixed - the same run now
+raises none and finishes sooner.
 
 
-Known
------
-* A mini still has no shading path. Pressing Shading on one is refused with a reason; the
-  diffuse-only example shader is the pattern for a mini shader and the only one that will shade one.
-* The chibi outline width is still the library default - `Outlines` builds the shell, `Shading`
-  does not.
-* The face reads lighter in Blender than in the viewer on the alpha-blended lace parts. Known since
-  3.6, unchanged here.
+CLI-EXAMPLES.txt
+----------------
+Ships beside the executable: the common commands, one line each - one character, every costume of one, every
+character, props and scenes, a browser-shaped dump, screenshots - plus where the log is and what a first-run
+failure means.
 
-A first run no longer looks like a broken one
----------------------------------------------
-Three things made the command line look half-broken before this build, and all three are gone.
 
-The window now says what it is doing from the moment it starts - "starting the viewer: 5s, 360456 asset(s), 497
-shader(s)" - so the first run, which has to fetch the asset index and the english names, reads as a slow start rather
-than a dead one. If it never gets there, the run now fails with the reason instead of writing nothing: it names the
-game folder it was given and says whether the folder is missing or simply holds no game data. Every run keeps the
-previous run's log as `logs/AgemaViewer-cli.prev.log`, because the log used to be rewritten in place - which is how a
-first-run failure left nothing to read.
-
-The log also keeps stack traces now, and that is how two real defects were found and fixed: an orbit controller that
-raised a `NullReferenceException` every frame once the canvases were off, and the global shader update that raised one
-per fixed step when there is no camera. Measured on a fresh extraction with no `Config.json`: **971 exceptions in a
-40-second run before, 0 after**. They cost real time as well as filling the log.
-
-The command line has a page of examples
----------------------------------------
-`CLI-EXAMPLES.txt` ships beside the executable: the handful of commands most people want, one line each, in
-plain language - export a character, every costume of one, every character, props and scenes, a browser-shaped
-dump, screenshots - plus where the log is and what to do if the first run says it cannot find the game. It is
-the file to read instead of working through `--help`.
-
-A run also hands the shell back when it is done. It borrows the console of the shell that started it in order to
-print there, and it now gives that console back and closes its log before quitting, with a watchdog behind it so
-a shutdown that stalls cannot leave the shell waiting on a process that looks closed.
+The shader system
+-----------------
+The substance of this release is in Blender: the settings panel is derived from each character's own node groups,
+and a shader's manifest is a small TOML file in its own folder. See the add-on's release notes.
