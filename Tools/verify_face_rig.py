@@ -321,19 +321,41 @@ class Recorder:
 
 recorded = []
 scene_props = getattr(context.scene, "uma_scene", None)
+
+
+def draw_switches(log):
+    """One draw of the switches block into a fresh recorder, so a hidden row and a drawn one are two runs."""
+    AddonPanels._draw_shading_switches(Recorder(log=log), scene_props, context)
+    return {args[0] for _method, _text, args in log if args}, {text for _m, text, _a in log}
+
+
 try:
     AddonPanels._draw_shading_switches(Recorder(log=recorded), scene_props, context)
     say("  [PASS] the switches block draws")
 except Exception as error:  # noqa: BLE001 - the point is to report it rather than take the gate down
     check("the switches block draws", False, "%s: %s" % (type(error).__name__, error))
 else:
-    called = {args[0] for _method, _text, args in recorded if args}
-    check("the panel draws a build button", FaceRig.FaceRigBuild.bl_idname in called,
-          "%s" % (FaceRig.FaceRigBuild.bl_idname,))
-    check("the panel draws a remove button", FaceRig.FaceRigRemove.bl_idname in called,
+    # The face rig is work in progress and is hidden from users: the row is drawn only when the add-on's preferences say
+    # to show such rows, and both halves of that are checked - hidden by default, present when asked for.
+    called, labels = draw_switches(recorded)
+    check("the face-rig row is hidden by default", FaceRig.FaceRigBuild.bl_idname not in called
+          and "Face rig" not in labels,
+          "drawn: %s" % (FaceRig.FaceRigBuild.bl_idname in called,))
+    preferences = context.preferences.addons["bl_ext.user_default.uma_addon"].preferences
+    preferences.debug = True
+    shown = []
+    try:
+        called, labels = draw_switches(shown)
+    finally:
+        preferences.debug = False
+    check("the panel draws a build button when work-in-progress rows are on",
+          FaceRig.FaceRigBuild.bl_idname in called, "%s" % (FaceRig.FaceRigBuild.bl_idname,))
+    check("...a remove button", FaceRig.FaceRigRemove.bl_idname in called,
           "%s" % (FaceRig.FaceRigRemove.bl_idname,))
-    check("the panel asks for the control count", "Face rig" in {text for _m, text, _a in recorded},
-          "labels seen: %s" % sorted({str(text) for _m, text, _a in recorded if text})[:4])
+    check("...and asks for the control count", "Face rig" in labels,
+          "labels seen: %s" % sorted({str(text) for _m, text, _a in shown if text})[:4])
+    check("...and no longer draws the retired containment row",
+          all("fix_outlines" not in method for method in called | {m for m, _t, _a in shown}), "the row is drawn")
 
 
 say()
