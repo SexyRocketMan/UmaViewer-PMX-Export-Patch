@@ -314,7 +314,7 @@ class Recorder:
 
     def __getattr__(self, attribute):
         def call(*args, **kwargs):
-            self._log.append((self._name + "." + attribute, kwargs.get("text"), args[:1]))
+            self._log.append((self._name + "." + attribute, kwargs.get("text"), args))
             return Recorder(self._name + "." + attribute, self._log)
         return call
 
@@ -354,8 +354,14 @@ else:
           "%s" % (FaceRig.FaceRigRemove.bl_idname,))
     check("...and asks for the control count", "Face rig" in labels,
           "labels seen: %s" % sorted({str(text) for _m, text, _a in shown if text})[:4])
-    check("...and no longer draws the retired containment row",
-          all("fix_outlines" not in method for method in called | {m for m, _t, _a in shown}), "the row is drawn")
+    # The containment switch is load-bearing - it points the shell at the camera, writes the model's own width and
+    # assigns the shell's material - so a change that quietly stops drawing it is the failure this pins. Checked on the
+    # default draw, where the face rig is hidden and the switch must still be there.
+    default_log = []
+    AddonPanels._draw_shading_switches(Recorder(log=default_log), scene_props, context)
+    drawn = [arguments[1] for _method, _text, arguments in default_log
+             if len(arguments) > 1 and isinstance(arguments[1], str)]
+    check("the containment switch is still drawn by default", "fix_outlines" in drawn, "%s" % (sorted(drawn)[:6],))
 
 
 say()
