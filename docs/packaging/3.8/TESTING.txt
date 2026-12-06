@@ -73,10 +73,13 @@ The viewer
 The command line
 ----------------
 16. Open a terminal in the extracted folder and run `AgemaViewer.exe --help`: the help prints and the app does not
-    open a window. Run `AgemaViewer.exe --char 1001 --costume 00`: while it works, the loading panel shows
-    "exporting special_week_<costume>.pmx (Special Week)" rather than a blank splash screen, and the file it writes
-    is named after the uma and the costume, not `1001_00.pmx`.
-17. Run `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: the panel counts through the costumes
-    ("[2/4] ..."), and the folder ends up with one file per costume, each named after the uma and that costume.
+    open a window. Run `AgemaViewer.exe --char 1001 --costume 00`: the window draws a line at the top left
+    ("exporting special_week_<costume>.pmx (Special Week)") over whatever is behind it rather than showing a blank
+    splash screen, and the file it writes is named after the uma and the costume, not `1001_00.pmx`. Afterwards,
+    `logs/AgemaViewer-cli.log` beside the executable holds the same lines, and the run printed that path in its
+    first two lines.
+17. Run `AgemaViewer.exe --char 1001 --all-costumes --out <an empty folder>`: the line counts through the costumes
+    ("[2/4] ...") and the bar moves, the folder ends up with one file per costume each named after the uma and that
+    costume, and the run ends with "batch: 4 model(s) written, 0 failed".
 18. Run `AgemaViewer.exe --list-chars`: it prints the list. (This one still boots the viewer, so it takes a few
     seconds longer than `--help` - expected, not a hang.)

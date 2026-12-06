@@ -5,8 +5,8 @@ substance is the add-on's shading system, whose notes are `docs/RELEASE_2.43.0.m
 
 | | |
 |---|---|
-| file | `BuildDev/AgemaViewer-3.8-win64.zip` (51,059,105 B, 48.7 MB) |
-| sha256 | `AB44294F023F922A949893041CF9872C05FB68FBDD1F7E8530F61011B8C97C24` |
+| file | `BuildDev/AgemaViewer-3.8-win64.zip` (51,047,307 B, 48.7 MB) |
+| sha256 | `771E64640ED69872AC03DB05B45CE00D3113F5AF7E87757E3A4D8A8253373481` |
 | version | `bundleVersion` **3.8** - in Settings, in the log, in every exported PMX's model comment and every saved pose |
 | files | `AgemaViewer.exe`, `AgemaViewer_Data/`, `MonoBleedingEdge/`, `Poses/`, `translations_en.json`, `UnityCrashHandler64.exe`, `UnityPlayer.dll`, `CHANGELOG.txt`, `TESTING.txt` — **no `Config.json`** |
 | add-on | `BuildDev/uma_addon-2.43.0.zip` (7,310,488 B, sha256 `87E8350C3D0800F0…2BCA3F26B`) |

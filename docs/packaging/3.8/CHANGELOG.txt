@@ -45,12 +45,20 @@ previous build (id names) will be written again under the new names rather than 
 
 A run says what it is doing
 ---------------------------
-The app used to sit on the splash screen with no way to tell a long export from a hang. The loading panel -
-the one the boot sequence already uses - now follows the work: which model of how many, and which one it is,
-for `--all-chars`, `--all-costumes` and `--dump-models` alike. The same line goes to the log, so a headless run
-reads the same way, and `--help`/`--list-*` never touch it.
+The app used to sit on the splash screen with no way to tell a long export from a hang, and a run started from a
+shell printed nothing there at all - a Unity player's log goes to `Player.log` under AppData, never to the terminal
+that started it. Three channels now, because a user can be looking at any of them:
 
-    [3/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)
+  * the window draws one line over whatever is behind it, with a progress bar - which model of how many, and
+    which one: `[3/4] special_week_ほっぴん_ビタミンハート (スペシャルウィーク)`. It is drawn with IMGUI, because a
+    command line run switches the viewer's canvases off and the loading panel alone therefore drew nothing;
+  * `logs/AgemaViewer-cli.log` beside the executable, rewritten by each run, holds every line including the ones
+    Unity itself logs. Every run prints its path in the first two lines, so it can be found from the log;
+  * the terminal, when the run was started from one - the process attaches to its parent console and mirrors
+    there. Started by double-click or from a launcher that pipes output, there is no console and the file is the
+    record.
+
+The line is taken down on every exit path, success or failure, and `--help`/`--about`/`--list-*` never show it.
 
 If you wrote your own shader
 ----------------------------

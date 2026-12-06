@@ -36,9 +36,15 @@ public static class UmaCliBootstrap
         if (!Application.isPlaying) return;
 
         Engaged = true;
+        // before the first log line, so the run is readable in the shell that started it and not only in Player.log
+        CliConsole.Engage();
         MakeHeadless();
         Debug.Log($"[AgemaViewer] command line mode: {argv.Length} argument(s), "
                   + $"{Application.productName} {Application.version}");
+        if (!string.IsNullOrEmpty(CliConsole.LogPath))
+        {
+            Debug.Log($"[AgemaViewer] this run's log: {CliConsole.LogPath}");
+        }
 
         // the driver has to outlive the scene: a run crosses several scene loads' worth of waiting
         var host = CliHost.KeepAlive("UmaCliDriver");
@@ -81,4 +87,7 @@ public class UmaCliDriver : MonoBehaviour
     private void Awake() => DontDestroyOnLoad(gameObject);
 
     private void Update() => CliHost.Tick();
+
+    // Draws the run's one status line. IMGUI, because a run disables every canvas and so draws nothing else.
+    private void OnGUI() => CliStatus.Draw();
 }

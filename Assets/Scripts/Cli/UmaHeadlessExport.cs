@@ -6431,20 +6431,23 @@ public static class UmaHeadlessExport
     }
 
     /// <summary>
-    /// Shows what the run is doing in the app's own loading panel - the same one the boot sequence drives - so a long
-    /// export stops looking like a frozen splash screen. Nothing to do when there is no panel (a build without the UI,
-    /// or a run that never entered play mode), which is why every call is guarded.
+    /// Says what the run is doing, in the three places a user can be looking: the shell that started it, the window it
+    /// draws in, and (when there is one) the viewer's own loading panel. The window is the one that matters for a
+    /// double-clicked run: a CLI run disables every canvas, so the loading panel alone drew nothing and the app sat on
+    /// its splash screen looking hung.
     /// </summary>
     private static void Status(string message, int current = 0, int total = 0)
     {
-        Debug.Log($"{Tag} {message}");
+        CliConsole.Line($"{Tag} {message}");
+        CliStatus.Set(message, total > 0 ? (float)current / total : 0f);
         var ui = UmaSceneController.instance;
         if (ui != null && total > 0) ui.LoadingProgressChange(current, total, message);
     }
 
-    /// <summary>Takes the loading panel down again, for every way a run can end.</summary>
+    /// <summary>Takes the status down again, for every way a run can end.</summary>
     private static void StatusClear()
     {
+        CliStatus.Clear();
         var ui = UmaSceneController.instance;
         if (ui != null) ui.LoadingProgressChange(-1, 0);
     }
